@@ -1814,7 +1814,7 @@ index a23d257..af00035 100644
 +		port_wait_note(DISK9_STABBED, disk9, sound->samples.size, sound->cache_tag_index);
  		sound_cache_last_blown_time = system_milliseconds();
 diff --git a/source/cache/xbox_texture_cache.c b/source/cache/xbox_texture_cache.c
-index 3b184bb..48f76c1 100644
+index 3b184bb..81298f3 100644
 --- a/source/cache/xbox_texture_cache.c
 +++ b/source/cache/xbox_texture_cache.c
 @@ -34,3 +34,6 @@ enum
@@ -1833,7 +1833,12 @@ index 3b184bb..48f76c1 100644
 +#define PORT_BITMAP_SEEN 14
 +
  /* ---------- macros */
-@@ -86,2 +94,11 @@ boolean debug_texture_cache = FALSE;
+@@ -77,2 +85,4 @@ static void render_inverse_transform_screen_point(real_point2d const *screen_pos
+ 
++static void small12_idle(void); static boolean small12_load(struct bitmap_data *bitmap);		/* port/small12.h */
++
+ /* ---------- globals */
+@@ -86,2 +96,11 @@ boolean debug_texture_cache = FALSE;
  static unsigned long last_stabbed_time = 0; /* fake name */
 +#ifndef DISK9_AHEAD	/* agents/disk9.on.sh gives it */
 +#define DISK9_AHEAD port_opt[O_disk9_ahead]
@@ -1845,7 +1850,7 @@ index 3b184bb..48f76c1 100644
 +extern long port_texture_pages_kept;
 +void port_tex8_test(void);
  
-@@ -95,3 +112,9 @@ void texture_cache_new(
+@@ -95,3 +114,9 @@ void texture_cache_new(
  
 -	xbox_texture_cache_globals.cache = lruv_new("xbox texture cache", TEXTURE_CACHE_PAGE_COUNT, TEXTURE_CACHE_PAGE_SIZE_BITS,
 +	{
@@ -1856,33 +1861,36 @@ index 3b184bb..48f76c1 100644
 +
 +	xbox_texture_cache_globals.cache = lruv_new("xbox texture cache", port_texture_pages * PORT_SMALL_PAGES, TEXTURE_CACHE_PAGE_SIZE_BITS - 2,
  		MAXIMUM_CACHE_TEXTURES, texture_cache_delete_block_proc, texture_cache_locked_block_proc);
-@@ -127,2 +150,3 @@ void texture_cache_close(
+@@ -127,2 +152,3 @@ void texture_cache_close(
  
 +	if (tex8_count) tex8_close();
  	texture_cache_flush();
-@@ -137,2 +161,6 @@ void texture_cache_idle(
+@@ -137,2 +163,7 @@ void texture_cache_idle(
  	lruv_idle(xbox_texture_cache_globals.cache);
++	small12_idle();
 +	{ static int pictures; void ahead9_look(void); if (DISK9_AHEAD & 2 && ++pictures >= 120) { pictures = 0; ahead9_look(); } }
 +#ifdef TEX8_TEST
 +	port_tex8_test();
 +#endif
  
-@@ -180,3 +208,5 @@ void texture_cache_bitmap_delete(
+@@ -180,3 +211,5 @@ void texture_cache_bitmap_delete(
  
 -void *_texture_cache_bitmap_get_hardware_format(
 +#include "../../../port/disk9_ahead.h"
 +
 +static __attribute__((noinline)) void *port_texture_get_slowly(
  	struct bitmap_data const *bitmap,
-@@ -186,2 +216,3 @@ void *_texture_cache_bitmap_get_hardware_format(
+@@ -186,2 +219,3 @@ void *_texture_cache_bitmap_get_hardware_format(
  	void *hardware_format = NULL;
 +	unsigned pace6 = PACE6_NOW();
  
-@@ -194,2 +225,3 @@ void *_texture_cache_bitmap_get_hardware_format(
- 			texture_cache_start_loading_bitmap((struct bitmap_data *)bitmap, block);
+@@ -193,3 +227,4 @@ void *_texture_cache_bitmap_get_hardware_format(
+ 		{
+-			texture_cache_start_loading_bitmap((struct bitmap_data *)bitmap, block);
++			if (!texture_cache_start_loading_bitmap((struct bitmap_data *)bitmap, block) && block) small12_load((struct bitmap_data *)bitmap);
 +			ahead9_group(bitmap);
  		}
-@@ -241,10 +273,22 @@ void *_texture_cache_bitmap_get_hardware_format(
+@@ -241,10 +276,22 @@ void *_texture_cache_bitmap_get_hardware_format(
  
 +	port_wait_note(PACE6_TEXTURE, pace6, bitmap->pixels_size, bitmap->tag_index);
 +
@@ -1906,11 +1914,11 @@ index 3b184bb..48f76c1 100644
 +#endif
 +			if (!(port_opt[O_disk9_quiet] & 1)) lruv_debug_to_file(	/* the original reads its game from a disc and never can write this file; here it is on the disk */
  				"d:\\stabbed.txt",
-@@ -255,2 +299,3 @@ void *_texture_cache_bitmap_get_hardware_format(
+@@ -255,2 +302,3 @@ void *_texture_cache_bitmap_get_hardware_format(
  				texture_cache_name_block_proc);
 +			port_wait_note(DISK9_STABBED, disk9, bitmap->pixels_size, bitmap->tag_index);
  			last_stabbed_time = system_milliseconds();
-@@ -265,2 +310,156 @@ void *_texture_cache_bitmap_get_hardware_format(
+@@ -265,2 +313,157 @@ void *_texture_cache_bitmap_get_hardware_format(
  
 +/* 2,900 times in a step and its two pictures, and all but never anything else: the texture is there and ready */
 +void *_texture_cache_bitmap_get_hardware_format(
@@ -1936,6 +1944,7 @@ index 3b184bb..48f76c1 100644
 +enum { PORT_LOANS = 8, PORT_LOAN_AGE = 60 };
 +static struct bitmap_data port_loan[PORT_LOANS];
 +static long port_loan_count;
++#include "../../../port/small12.h"
 +
 +void port_texture_loan_end(
 +	void)
@@ -2067,12 +2076,12 @@ index 3b184bb..48f76c1 100644
 +}
 +
  void *texture_cache_steal_memory(
-@@ -269,3 +468,3 @@ void *texture_cache_steal_memory(
+@@ -269,3 +472,3 @@ void *texture_cache_steal_memory(
  	long stolen_page_count = size / TEXTURE_CACHE_PAGE_SIZE + 1;
 -	long remaining_page_count = TEXTURE_CACHE_PAGE_COUNT - 2 * TEXTURE_CACHE_STOLEN_MEMORY_GUARD_SIZE / TEXTURE_CACHE_PAGE_SIZE - stolen_page_count;
 +	long remaining_page_count = port_texture_pages - 2 * TEXTURE_CACHE_STOLEN_MEMORY_GUARD_SIZE / TEXTURE_CACHE_PAGE_SIZE - stolen_page_count;
  	char *lower_guard_address = (char *)physical_memory_get_texture_cache_base_address() + (remaining_page_count << TEXTURE_CACHE_PAGE_SIZE_BITS);
-@@ -278,3 +477,25 @@ void *texture_cache_steal_memory(
+@@ -278,3 +481,25 @@ void *texture_cache_steal_memory(
  
 -	lruv_resize(xbox_texture_cache_globals.cache, remaining_page_count);
 +	/* lent twice, both would write to the same memory (a film is playing and the copy of a map starts) */
@@ -2099,7 +2108,7 @@ index 3b184bb..48f76c1 100644
 +	tex8_leave(0);
 +	lruv_resize(xbox_texture_cache_globals.cache, remaining_page_count * PORT_SMALL_PAGES);
  	XPhysicalProtect(stolen_address, stolen_size, PAGE_READWRITE);
-@@ -292,8 +513,16 @@ void texture_cache_return_memory(
+@@ -292,8 +517,16 @@ void texture_cache_return_memory(
  
 -	lruv_resize(xbox_texture_cache_globals.cache, TEXTURE_CACHE_PAGE_COUNT);
 +	if (port_depth_lent)
@@ -2118,7 +2127,7 @@ index 3b184bb..48f76c1 100644
  	xbox_texture_cache_globals.stolen_memory = FALSE;
 +	tex8_enter();
  
-@@ -305,5 +534,8 @@ void texture_cache_flush(
+@@ -305,5 +538,8 @@ void texture_cache_flush(
  {
 +	port_pace6_finish();	/* its copies lie here */
  	IDirect3DDevice8_KickPushBuffer(global_d3d_device);
@@ -2127,12 +2136,12 @@ index 3b184bb..48f76c1 100644
  	lruv_flush(xbox_texture_cache_globals.cache);
 +	tex8_enter();
  
-@@ -325,3 +557,3 @@ static void texture_cache_delete_block_proc(
+@@ -325,3 +561,3 @@ static void texture_cache_delete_block_proc(
  
 -	while (texture_cache_locked_block_proc(block_index));
 +	{ unsigned pace6 = PACE6_NOW(); while (texture_cache_locked_block_proc(block_index)) if (port_opt[O_pace6_reads]) SwitchToThread(); port_wait_note(PACE6_TEXTURE_FREE, pace6, texture->bitmap->pixels_size, texture->bitmap->tag_index); }
  
-@@ -349,3 +581,22 @@ static boolean texture_cache_start_loading_bitmap(
+@@ -349,3 +585,22 @@ static boolean texture_cache_start_loading_bitmap(
  	long cache_block_index;
 -	long size = rasterizer_xbox_bitmap_get_pixel_data_size(bitmap);
 +	long size;
@@ -2156,12 +2165,12 @@ index 3b184bb..48f76c1 100644
 +	}
 +	size = rasterizer_xbox_bitmap_get_pixel_data_size(bitmap);
  
-@@ -356,3 +607,3 @@ static boolean texture_cache_start_loading_bitmap(
+@@ -356,3 +611,3 @@ static boolean texture_cache_start_loading_bitmap(
  	{
 -		char *base_address = (char *)xbox_texture_cache_globals.base_address + lruv_block_get_address(xbox_texture_cache_globals.cache, cache_block_index);
 +		char *base_address = tex8_address(lruv_block_get_address(xbox_texture_cache_globals.cache, cache_block_index));
  		long new_texture_index = datum_new_at_index(xbox_texture_cache_globals.textures, cache_block_index);
-@@ -667 +918,3 @@ static void render_inverse_transform_screen_point(
+@@ -667 +922,3 @@ static void render_inverse_transform_screen_point(
  }
 +
 +#include "../../../port/tex8_test.h"
@@ -7821,7 +7830,7 @@ index 447dd29..e3b23ff 100644
 +	qsort(transparent_geometry_group_sorted_indices, transparent_geometry_group_count, sizeof(short), port_sort_compare);
  
 diff --git a/source/rasterizer/xbox/rasterizer_xbox.c b/source/rasterizer/xbox/rasterizer_xbox.c
-index e160c96..3434658 100644
+index e160c96..3e3d96c 100644
 --- a/source/rasterizer/xbox/rasterizer_xbox.c
 +++ b/source/rasterizer/xbox/rasterizer_xbox.c
 @@ -29,2 +29,3 @@ RASTERIZER_XBOX.C
@@ -7876,16 +7885,27 @@ index e160c96..3434658 100644
 -		&(IDirect3DCubeTexture8*)default_cm_hardware_format));
 +		(IDirect3DCubeTexture8**)&default_cm_hardware_format));
  
-@@ -347,3 +367,3 @@ boolean _rasterizer_initialize(
+@@ -264,3 +284,4 @@ static void rasterizer_filthy_bitmap_defaults_initialize(
+ 		short face_index;
+-		unsigned short const checkers[2] = { 0x0f00, 0xf0f0 };
++		/* drawn for a texture that finds no place in memory. The original: 0x0f00, 0xf0f0, red and green; a player should rather not notice. Reflections: none */
++		unsigned short const checkers[2] = { 0x0444, 0x0444 };
+ 
+@@ -290,3 +311,3 @@ static void rasterizer_filthy_bitmap_defaults_initialize(
+ 			{
+-				((unsigned short *)d3d_locked_rect.pBits)[pixel_index] = checkers[pixel_index & 1];
++				((unsigned short *)d3d_locked_rect.pBits)[pixel_index] = 0;
+ 			}
+@@ -347,3 +368,3 @@ boolean _rasterizer_initialize(
  		memset(&d3d_present_parameters, 0, sizeof(d3d_present_parameters));
 -		d3d_present_parameters.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
 +		d3d_present_parameters.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER | port_present_flag;
  		d3d_present_parameters.Windowed = FALSE;
-@@ -381,2 +401,3 @@ boolean _rasterizer_initialize(
+@@ -381,2 +402,3 @@ boolean _rasterizer_initialize(
  
 +		port_choose_mode(&d3d_present_parameters);
  		D3DCALL(success, IDirect3D8_CreateDevice(d3d,
-@@ -388,2 +409,16 @@ boolean _rasterizer_initialize(
+@@ -388,2 +410,16 @@ boolean _rasterizer_initialize(
  			&global_d3d_device));
 +		if (!global_d3d_device && port_present_flag && !port_hd)
 +		{
@@ -7902,7 +7922,7 @@ index e160c96..3434658 100644
 +			&global_d3d_device));
 +		}
  
-@@ -422,2 +457,9 @@ boolean _rasterizer_initialize(
+@@ -422,2 +458,9 @@ boolean _rasterizer_initialize(
  				IDirect3DDevice8_GetBackBuffer(global_d3d_device, 0, D3DBACKBUFFER_TYPE_MONO, &global_d3d_surface_render_primary);
 +				if (port_hd)
 +				{
@@ -7912,7 +7932,7 @@ index e160c96..3434658 100644
 +				}
 +				else
  				D3DCALL(success, IDirect3DDevice8_GetDepthStencilSurface(global_d3d_device, &global_d3d_surface_render_primary_z));
-@@ -436,6 +478,6 @@ boolean _rasterizer_initialize(
+@@ -436,6 +479,6 @@ boolean _rasterizer_initialize(
  						texture->Common = D3DCOMMON_TYPE_TEXTURE | 1;
 -						texture->Data = (texture_index == 1) ? global_d3d_surface_render_primary->Data : 0;
 +						texture->Data = (texture_index == 1 || port_hd) ? global_d3d_surface_render_primary->Data : 0;
@@ -7922,65 +7942,65 @@ index e160c96..3434658 100644
 +						texture->Size = PORT_PRIMARY_SIZE;
 +						texture->Format = PORT_PRIMARY_FORMAT;
  					}
-@@ -453,2 +495,3 @@ boolean _rasterizer_initialize(
+@@ -453,2 +496,3 @@ boolean _rasterizer_initialize(
  					global_d3d_surface_z->Data = global_d3d_surface_render_primary_z->Data;
 +					if (port_hd) { global_d3d_surface_z->Size = PORT_DEPTH_SIZE; global_d3d_surface_z->Format = RASTERIZER_TARGET_RENDER_PRIMARY_FORMAT; }
  				}
-@@ -468,3 +511,3 @@ boolean _rasterizer_initialize(
+@@ -468,3 +512,3 @@ boolean _rasterizer_initialize(
  					texture_z->Lock = 0;
 -					texture_z->Size = RASTERIZER_TARGET_RENDER_PRIMARY_SIZE;
 +					texture_z->Size = PORT_DEPTH_SIZE;
  				}
-@@ -603,3 +646,3 @@ boolean _rasterizer_initialize(
+@@ -603,3 +647,3 @@ boolean _rasterizer_initialize(
  					SetTextureStageStateSmart(3, D3DTSS_TEXCOORDINDEX, 3);
 -					D3DDevice_SetFlickerFilter(5);
 +					if (!port_hd) D3DDevice_SetFlickerFilter(5);
  					D3DDevice_SetSoftDisplayFilter(FALSE);
-@@ -701,2 +744,3 @@ void _rasterizer_window_begin(
+@@ -701,2 +745,3 @@ void _rasterizer_window_begin(
  	global_window_parameters = *parameters;
 +	{ extern boolean port_fog_screen_known; port_fog_screen_known = FALSE; }
  
-@@ -769,2 +813,3 @@ void _rasterizer_window_set_fog(
+@@ -769,2 +814,3 @@ void _rasterizer_window_set_fog(
  	global_window_parameters.fog = *fog;
 +	{ extern boolean port_fog_screen_known; port_fog_screen_known = FALSE; }
  
-@@ -1007,3 +1052,5 @@ void _rasterizer_present(
+@@ -1007,3 +1053,5 @@ void _rasterizer_present(
  
 +	if (port_hd) port_scale_to_screen();
  	D3DCALL(success, IDirect3DDevice8_Present(global_d3d_device, NULL, NULL, window_globals.hWndPresentTarget, NULL));
 +	port_after_present();
  	rasterizer_globals.frame_index++;
-@@ -1151,3 +1198,3 @@ boolean rasterizer_set_texture_direct(
+@@ -1151,3 +1199,3 @@ boolean rasterizer_set_texture_direct(
  		{
 -			bitmap = bitmap_group_try_and_get_bitmap(bitmap_group_index, (short)(bitmap_index % bitmap_count));
 +			bitmap = bitmap_group_try_and_get_bitmap(bitmap_group_index, (short)((unsigned long)(long)bitmap_index < (unsigned long)bitmap_count ? bitmap_index : bitmap_index % bitmap_count));
  		}
-@@ -1185,3 +1232,3 @@ boolean rasterizer_set_texture_direct_non_blocking(
+@@ -1185,3 +1233,3 @@ boolean rasterizer_set_texture_direct_non_blocking(
  		{
 -			bitmap = bitmap_group_try_and_get_bitmap(bitmap_group_index, (short)(bitmap_index % bitmap_count));
 +			bitmap = bitmap_group_try_and_get_bitmap(bitmap_group_index, (short)((unsigned long)(long)bitmap_index < (unsigned long)bitmap_count ? bitmap_index : bitmap_index % bitmap_count));
  		}
-@@ -1230,3 +1277,3 @@ point2d *rasterizer_set_texture(
+@@ -1230,3 +1278,3 @@ point2d *rasterizer_set_texture(
  		{
 -			bitmap = bitmap_group_try_and_get_bitmap(bitmap_group_index, (short)(bitmap_index % bitmap_count));
 +			bitmap = bitmap_group_try_and_get_bitmap(bitmap_group_index, (short)((unsigned long)(long)bitmap_index < (unsigned long)bitmap_count ? bitmap_index : bitmap_index % bitmap_count));
  
-@@ -1295,3 +1342,3 @@ boolean rasterizer_set_texture_non_blocking(
+@@ -1295,3 +1343,3 @@ boolean rasterizer_set_texture_non_blocking(
  		{
 -			bitmap = bitmap_group_try_and_get_bitmap(bitmap_group_index, (short)(bitmap_index % bitmap_count));
 +			bitmap = bitmap_group_try_and_get_bitmap(bitmap_group_index, (short)((unsigned long)(long)bitmap_index < (unsigned long)bitmap_count ? bitmap_index : bitmap_index % bitmap_count));
  
-@@ -1389,2 +1436,3 @@ IDirect3DSurface8 *rasterizer_get_target(
+@@ -1389,2 +1437,3 @@ IDirect3DSurface8 *rasterizer_get_target(
  
 +int port_sky_fills;
  void rasterizer_set_target(
-@@ -1451,3 +1499,4 @@ void rasterizer_set_target(
+@@ -1451,3 +1500,4 @@ void rasterizer_set_target(
  
 -	IDirect3DDevice8_SetRenderTarget(global_d3d_device, d3d_surface, zbuffer ? d3d_surface_z : NULL);
 +	port_block_end();
 +	IDirect3DDevice8_SetRenderTarget(global_d3d_device, d3d_surface, zbuffer && !port_depth_lent ? d3d_surface_z : NULL); port_surface_again();
  
-@@ -1469,5 +1518,13 @@ void rasterizer_set_target(
+@@ -1469,5 +1519,13 @@ void rasterizer_set_target(
  
 +	if (port_native && rasterizer_target == _rasterizer_target_render_primary)
 +	{
@@ -7995,7 +8015,7 @@ index e160c96..3434658 100644
 +	if (rasterizer_target == _rasterizer_target_render_primary) port_band_again();
 +	else if (port_band_on) port_window_slices_end();		/* the strips beside the bars belong to the picture only */
  
-@@ -1480,5 +1537,11 @@ void rasterizer_set_target(
+@@ -1480,5 +1538,11 @@ void rasterizer_set_target(
  			clear_flags = D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL;
 +			if (port_native && port_opt[O_noclear] && rasterizer_target == _rasterizer_target_render_primary && port_sky_fills)
 +			{
@@ -8008,23 +8028,23 @@ index e160c96..3434658 100644
 +		if (port_depth_lent) clear_flags &= ~(D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL);
 +		if (clear_flags) IDirect3DDevice8_Clear(global_d3d_device, 0, NULL, clear_flags, clear_color, 1.f, 0);
  	}
-@@ -1505,2 +1568,3 @@ void rasterizer_set_target_as_texture(
+@@ -1505,2 +1569,3 @@ void rasterizer_set_target_as_texture(
  
 +		if (port_native) render_primary_texture->Data = global_d3d_surface_render_primary->Data;
  		if (!render_primary_texture->Data)
-@@ -1513,4 +1577,4 @@ void rasterizer_set_target_as_texture(
+@@ -1513,4 +1578,4 @@ void rasterizer_set_target_as_texture(
  			render_primary_texture->Lock = 0;
 -			render_primary_texture->Size = RASTERIZER_TARGET_RENDER_PRIMARY_SIZE;
 -			render_primary_texture->Format = RASTERIZER_TARGET_RENDER_PRIMARY_FORMAT;
 +			render_primary_texture->Size = PORT_PRIMARY_SIZE;
 +			render_primary_texture->Format = PORT_PRIMARY_FORMAT;
  			D3DCALL(success, IDirect3DSurface8_Release(d3d_backbuffer));
-@@ -1620,3 +1684,3 @@ void rasterizer_secondary_render_target_debug(
+@@ -1620,3 +1685,3 @@ void rasterizer_secondary_render_target_debug(
  
 -		memset(&pixel_shader, 0, sizeof(pixel_shader));
 +		port_clear_pixel_shader();
  		pixel_shader.PSTextureModes = PS_TEXTUREMODES(PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE);
-@@ -1692,5 +1756,36 @@ void rasterizer_set_pixel_shader(
+@@ -1692,5 +1757,36 @@ void rasterizer_set_pixel_shader(
  		boolean unique_c1 = (pixel_shader->PSCombinerCount & (PS_COMBINERCOUNT_UNIQUE_C1<<8)) != 0;
 +		unsigned long *p;
 +
@@ -8063,11 +8083,11 @@ index e160c96..3434658 100644
 +		{
 +		IDirect3DDevice8_SetRenderState(global_d3d_device, D3DRS_PSCOMBINERCOUNT, port_opt[O_combiners] ? (pixel_shader->PSCombinerCount & ~15ul) | 1 : pixel_shader->PSCombinerCount);
  		IDirect3DDevice8_SetRenderState(global_d3d_device, D3DRS_PSINPUTTEXTURE, pixel_shader->PSInputTexture);
-@@ -1719,2 +1814,3 @@ void rasterizer_set_pixel_shader(
+@@ -1719,2 +1815,3 @@ void rasterizer_set_pixel_shader(
  		}
 +		}
  
-@@ -1750,18 +1846,18 @@ void rasterizer_set_model_skinning(
+@@ -1750,18 +1847,18 @@ void rasterizer_set_model_skinning(
  	{
 -		real scale = skinning->node_matrices[node_index].scale;
 +		/* rows of scale * (forward, left, up), and the position */
@@ -8101,17 +8121,17 @@ index e160c96..3434658 100644
 +		t = _mm_shuffle_ps(a, b, _MM_SHUFFLE(1, 1, 2, 2));
 +		_mm_storeu_ps(constants + 8, _mm_shuffle_ps(t, c, _MM_SHUFFLE(3, 0, 2, 0)));
  	}
-@@ -1778,2 +1874,5 @@ void rasterizer_set_model_skinning(
+@@ -1778,2 +1875,5 @@ void rasterizer_set_model_skinning(
  
 +#include "../../../../port/draw6_on.h"
 +extern int port_no_lights_there;	/* xdk_fast.c */
 +
  void rasterizer_set_model_lighting_point_light(
-@@ -1833,2 +1932,3 @@ void rasterizer_set_model_lighting_distant_light(
+@@ -1833,2 +1933,3 @@ void rasterizer_set_model_lighting_distant_light(
  		lighting_constants->distant_lights[light_num].color = light->color;
 +		lighting_constants->distant_lights[light_num].pad0 = lighting_constants->distant_lights[light_num].pad1 = 0.f;	/* never read by a vertex program; the original sent stack leftovers */
  	}
-@@ -1865,2 +1965,18 @@ void rasterizer_set_model_lighting(
+@@ -1865,2 +1966,18 @@ void rasterizer_set_model_lighting(
  
 +		if (DRAW6(4) && lighting->point_light_count <= 0 && port_no_lights_there && lighting->distant_light_count == 2 && !rasterizer_debug_options.statistics_mode)
 +		{	/* the point lights' constants still stand on the chip: only what comes after them */
@@ -8130,11 +8150,11 @@ index e160c96..3434658 100644
 +		}
 +
  		for (light_num = 0; light_num < MAXIMUM_RENDERED_POINT_LIGHTS; light_num++)
-@@ -1876,2 +1992,3 @@ void rasterizer_set_model_lighting(
+@@ -1876,2 +1993,3 @@ void rasterizer_set_model_lighting(
  		vsh_constants__vertexlight.ambient = lighting->ambient_color;
 +		vsh_constants__vertexlight.pad = 0.f;
  	}
-@@ -1879,2 +1996,3 @@ void rasterizer_set_model_lighting(
+@@ -1879,2 +1997,3 @@ void rasterizer_set_model_lighting(
  	IDirect3DDevice8_SetVertexShaderConstant(global_d3d_device, VSH_CONSTANTS__VERTEXLIGHT_OFFSET, &vsh_constants__vertexlight, VSH_CONSTANTS__VERTEXLIGHT_COUNT);
 +	port_no_lights_there = lighting->point_light_count <= 0 && !(rasterizer_debug_options.model_lighting_ambient > 0.f);
  
@@ -8196,7 +8216,7 @@ index 297940e..1dfc84f 100644
 +		port_clear_pixel_shader();
  		pixel_shader.PSTextureModes = PS_TEXTUREMODES(PS_TEXTUREMODES_CUBEMAP, PS_TEXTUREMODES_DOTPRODUCT, PS_TEXTUREMODES_DOT_ST, PS_TEXTUREMODES_NONE);
 diff --git a/source/rasterizer/xbox/rasterizer_xbox_decals.c b/source/rasterizer/xbox/rasterizer_xbox_decals.c
-index 609706b..5e435a6 100644
+index 609706b..26ee0d3 100644
 --- a/source/rasterizer/xbox/rasterizer_xbox_decals.c
 +++ b/source/rasterizer/xbox/rasterizer_xbox_decals.c
 @@ -34,2 +34,4 @@ static long last_decal_index_queried_by_lruv_cache = NONE;
@@ -8239,7 +8259,7 @@ index 609706b..5e435a6 100644
  	return;
 @@ -122,2 +151,5 @@ void _rasterizer_decals_initialize_for_new_map(
  {
-+	{ void sharp10_forget(void); sharp10_forget(); }
++	{ void sharp10_forget(void), small12_forget(void); sharp10_forget(); small12_forget(); }
 +	small6_forget();
 +
  	return;
@@ -11694,7 +11714,7 @@ index 5fc1457..4a10cf0 100644
 +		if (port_opt[O_skylast] && port_full_window()) { port_sky_model = sky->model.index; port_sky_matrices = node_matrices; port_sky_values = shader_values; return; }
  		rasterizer_models_begin(TRUE);
 diff --git a/source/render/render_sprite.c b/source/render/render_sprite.c
-index a0000ae..106b342 100644
+index a0000ae..7f0c3f6 100644
 --- a/source/render/render_sprite.c
 +++ b/source/render/render_sprite.c
 @@ -14,2 +14,7 @@ RENDER_SPRITE.C
@@ -11868,7 +11888,7 @@ index a0000ae..106b342 100644
 +		if (port_trim_frame != render.frame_index) { port_trim_frame = render.frame_index; port_trim_work = 0; }
 +		if (port_trim_work >= 4096) return FALSE;                                /* not too many in one picture */
 +		texture = _texture_cache_bitmap_get_hardware_format(bitmap, FALSE, FALSE);
-+		if (!texture || r > w || d > h || l < 0 || u < 0) return FALSE;
++		if (!texture || r > w || d > h || l < 0 || u < 0 || 1 << (texture->Format >> 20 & 15) != w) return FALSE;		/* the last: a smaller one, small12.h */
 +		data = (byte const *)(texture->Data | 0x80000000); port_trim_work += (r - l) * (d - u);
 +		/* a cross through the middle and the two diagonals first: after them most of the rest lies inside */
 +		if (r > l && d > u)
