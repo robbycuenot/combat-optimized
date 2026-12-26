@@ -19,6 +19,7 @@ static boolean port_panel_process(void)
 	enum { up = 1, down = 2, left = 4, right = 8, a = 16, b = 32, y = 64 };
 	unsigned long now = 0, new_; short i, rows, count;
 
+	port_setup_frame();
 	if (!we_are_at_the_main_menu && game_time_get() > 90) port_settings_proven();
 	if (!port_panel_allowed()) { port_panel.open = FALSE; port_panel.held = ~0ul; return FALSE; }
 	for (i = 0; i < MAXIMUM_GAMEPADS; i++) if (input_has_gamepad(i))

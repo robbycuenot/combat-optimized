@@ -76,7 +76,7 @@ static IDirect3DBaseTexture8 *sharp10_find(struct rasterizer_dynamic_screen_geom
 	int m = q->doing_plasma_effect ? 2 : 0;		/* the menu draws its pictures as the third one, with a shimmer */ struct bitmap_data const *b = q->map[m]; struct sharp10_picture *p; IDirect3DBaseTexture8 *t; real s = PORT_OUT_H / 480.f, w, h; int i, meter = q->meter_parameters != NULL, coloured = b->format == _bitmap_format_dxt3 || b->format == _bitmap_format_dxt5;
 
 	if (m && !coloured) return NULL;
-	if (!(port_opt[O_sharp10] & (coloured ? 8 : 2)) || port_pictures < sharp10_rest || (PORT_OUT_H != 720 && PORT_OUT_H != 540) || (!m && q->map[1]) || q->map_wrapped[m] || q->map_anchor_screen[m] || q->map_offset[m] || q->offset || port_quad_opaque || !port_full_window() ||
+	if (!(port_opt[O_sharp10] & (coloured ? 8 : 2)) || port_pictures < sharp10_rest || (PORT_OUT_H != 720 && PORT_OUT_H != 540 && !(coloured && PORT_OUT_H == 480)) || (!m && q->map[1]) || q->map_wrapped[m] || q->map_anchor_screen[m] || q->map_offset[m] || q->offset || port_quad_opaque || !port_full_window() ||
 		b->type != _bitmap_type_2d || b->mipmap_count || (coloured ? meter || q->framebuffer_blend_function != _shader_framebuffer_blend_function_alpha_blend : b->width > SHARP10_WIDEST || b->height > SHARP10_WIDEST || (b->format != _bitmap_format_ay8 && b->format != _bitmap_format_a8y8)) ||
 		q->map_texture_scale[m].i != 1.f || q->map_texture_scale[m].j != 1.f || q->map_scale[m].i != 1.f || q->map_scale[m].j != 1.f) return NULL;
 	/* upright, and a dot of it is a dot of 640x480 */

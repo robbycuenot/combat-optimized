@@ -2,12 +2,15 @@
    Like the redrawn pictures of the HUD they lie in the texture cache and are the first to go when their place is needed. */
 #include "sharp12.h"
 enum { SHARP12_PICTURES = 32, SHARP12_CYCLES = 2000000 /* 2.7 ms of a picture at most, while one is being made */, SHARP12_LARGEST = 0x1a0000 };
+void *port_setup13_open(int size, unsigned long *info); int port_setup13_read(void *h, unsigned long at, void *to, unsigned long n); void port_setup13_close(void *h);	/* setup13.c: the logo, drawn from its shapes */
+static void *sharp12_file; static unsigned long sharp12_info[4], sharp12_at;
 struct sharp12_picture { struct bitmap_data const *source; struct bitmap_data own; int state, wait, x0, y0; };	/* state: 0 nothing yet, 1 being made, 2 there, 3 never */
 static struct sharp12_picture sharp12_pictures[SHARP12_PICTURES], *sharp12_busy; static struct sharp12_job sharp12_now; static int sharp12_count; int sharp12_made;
 
 static void sharp12_forget(void)
 {
-	int i; for (i = 0; i < sharp12_count; i++) if (sharp12_pictures[i].own.cache_block_index != NONE) port_texture_own_end(&sharp12_pictures[i].own);
+	int i; if (sharp12_file) { port_setup13_close(sharp12_file); sharp12_file = NULL; }
+	for (i = 0; i < sharp12_count; i++) if (sharp12_pictures[i].own.cache_block_index != NONE) port_texture_own_end(&sharp12_pictures[i].own);
 	sharp12_count = 0; sharp12_busy = 0;
 }
 static void sharp12_work(struct sharp12_picture *p)
@@ -16,6 +19,24 @@ static void sharp12_work(struct sharp12_picture *p)
 
 	if (when == port_pictures) return;
 	if (!p->state && (sharp12_busy || port_pictures < p->wait)) return;
+	if (!p->state && strstr(tag_get_name(p->source->tag_index), "main_menu\\halo_logo") && (sharp12_file = port_setup13_open(port_running[0], sharp12_info)))
+	{
+		p->wait = port_pictures + 30; p->x0 = p->y0 = 0;
+		if (sharp12_info[3] > SHARP12_LARGEST || !(to = port_texture_own(&p->own, sharp12_info[3], p->source->tag_index))) { port_setup13_close(sharp12_file); sharp12_file = NULL; return; }
+		to->Format = (D3DFMT_LIN_A8R8G8B8 << D3DFORMAT_FORMAT_SHIFT) | (1 << D3DFORMAT_MIPMAP_SHIFT) | (2 << D3DFORMAT_DIMENSION_SHIFT) | D3DFORMAT_BORDERSOURCE_COLOR | D3DFORMAT_DMACHANNEL_A;
+		to->Size = (sharp12_info[2] / 64 - 1) << D3DSIZE_PITCH_SHIFT | (sharp12_info[1] - 1) << D3DSIZE_HEIGHT_SHIFT | (sharp12_info[0] - 1);
+		p->state = 1; sharp12_busy = p; sharp12_at = 0; return;
+	}
+	if (sharp12_file && sharp12_busy == p)		/* read in pieces, one a picture */
+	{
+		unsigned long n = sharp12_info[3] - sharp12_at; if (n > 0x40000) n = 0x40000; when = port_pictures;
+		if (!_texture_cache_bitmap_get_hardware_format(&p->own, FALSE, FALSE)) p->state = 0;
+		else if (!port_setup13_read(sharp12_file, sharp12_at, (char *)p->own.base_address + sharp12_at, n)) { port_texture_own_end(&p->own); p->state = 0; p->wait = port_pictures + 600; }
+		else if ((sharp12_at += n) == sharp12_info[3]) { p->state = 2; sharp12_made++; }
+		if (p->state != 1) { port_setup13_close(sharp12_file); sharp12_file = NULL; sharp12_busy = 0; }
+		return;
+	}
+	if (PORT_OUT_H == 480) { p->state = 3; return; }		/* only the logo is better than the original there */
 	h = (unsigned long const *)_texture_cache_bitmap_get_hardware_format((struct bitmap_data *)p->source, FALSE, FALSE);
 	if (!p->state)
 	{
@@ -47,6 +68,7 @@ static IDirect3DBaseTexture8 *sharp12_find(struct bitmap_data const *b, real *to
 	p = sharp12_pictures + i;
 	if (i == sharp12_count)
 	{
+		if (PORT_OUT_H == 480 && !strstr(tag_get_name(b->tag_index), "main_menu\\halo_logo")) return NULL;
 		if (i == SHARP12_PICTURES)		/* a long walk through the menus: from the start */
 		{
 			if (!sharp12_busy) sharp12_forget();

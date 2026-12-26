@@ -4,16 +4,16 @@
 #define PORT_MM "ui\\shell\\main_menu\\"
 #define PORT_MP PORT_MM "multiplayer_type_select\\"
 #define PORT_PE PORT_MM "settings_select\\player_setup\\player_profile_edit\\"
-enum { PORT_ROWS = 7, PORT_EVENT_CREATED = 200, PORT_EVENT_ACCEPT, PORT_EVENT_RESTART, PORT_INPUT_SETTINGS = 200, PORT_INPUT_DISPLAY };
+enum { PORT_ROWS = 7, PORT_EVENT_CREATED = 200, PORT_EVENT_ACCEPT, PORT_EVENT_RESTART, PORT_EVENT_SETUP_CREATED, PORT_EVENT_SETUP_START, PORT_EVENT_NOTHING, PORT_INPUT_SETTINGS = 200, PORT_INPUT_DISPLAY, PORT_INPUT_SETUP };
 enum { W_settings, W_settings_header, W_settings_list, W_profiles_item, W_display_item, W_about, W_about_picture, W_about_text,
-	W_display, W_display_header, W_display_list, W_help, W_ask, W_ask_box, W_ask_text, W_row, W_label = W_row + PORT_ROWS, W_choice = W_label + PORT_ROWS, PORT_WIDGETS = W_choice + PORT_ROWS,
-	T_items = PORT_WIDGETS, T_about, T_labels, T_help, T_ask, T_choice, PORT_TAGS_USED = T_choice + PORT_ROWS };
+	W_display, W_display_header, W_display_list, W_help, W_ask, W_ask_box, W_ask_text, W_row, W_label = W_row + PORT_ROWS, W_choice = W_label + PORT_ROWS, W_setup = W_choice + PORT_ROWS, W_setup_header, W_setup_list, W_intro, W_setup_help, W_work, W_work_header, W_work_text, W_size, W_size_label = W_size + 3, W_size_choice = W_size_label + 3, PORT_WIDGETS = W_size_choice + 3,
+	T_items = PORT_WIDGETS, T_about, T_labels, T_help, T_ask, T_intro, T_sizes, T_size_help, T_yes, T_work, T_choice, PORT_TAGS_USED = T_choice + PORT_ROWS };
 #define PORT_ID(n) (PORT_TAG_BASE + (n))
 void *port_tag_table[PORT_TAGS];
 static struct ui_widget_definition port_widget[PORT_WIDGETS];
 static struct unicode_string_list_group_header port_list[PORT_TAGS_USED - PORT_WIDGETS];
-static struct unicode_string_list_string_reference port_ref[56]; static wchar_t port_text[1600];
-static struct child_widget_reference port_child[40]; static struct event_handler_reference port_event[10]; static struct game_data_input_reference port_input[2];
+static struct unicode_string_list_string_reference port_ref[80]; static wchar_t port_text[3000];
+static struct child_widget_reference port_child[64]; static struct event_handler_reference port_event[24]; static struct game_data_input_reference port_input[3];
 static short port_refs, port_chars, port_children, port_events; static boolean port_screens_ok;
 static short port_choice[PORT_ROWS]; static boolean port_keep_choices;
 static float port_crop_x, port_crop_y;
@@ -41,6 +41,16 @@ static char const *const port_text_help[] = {
 	"1080p always runs at 30 pictures\rper second, the most it allows.", NULL };
 static char const *const port_text_ask[] = { "The game must restart\rto change resolution.\rRestart now?", NULL };
 static char const *const port_text_choice[PORT_ROWS][6] = { { PORT_WITH_1080("1080P",) "720P", "540P", "480P", NULL }, { "16:9", "4:3 BARS", "4:3 DIRECT", NULL }, { "OFF", "ON", NULL }, { "30 FPS", "60 FPS", NULL }, { "FULL", "DYNAMIC", "REDUCED", NULL }, { "FULL", "LIGHT", NULL }, { "233 MHZ", "266 MHZ", NULL } };
+
+/* ---- the setup before the first menu, port/setup13.c */
+extern int port_setup13_holds; extern int volatile port_setup13_state, port_setup13_done, port_setup13_size; int port_setup13_have(int size); void port_setup13_start(int mask, unsigned char const *dxt);
+static char const *const port_text_intro[] = { "Some pictures are drawn again from your own game,\rsharp for your television. This happens once and takes\rabout a minute for each resolution you choose.", NULL };
+static char const *const port_text_sizes[] = { "480P:", "540P:", "720P:", NULL };
+static char const *const port_text_yes[] = { "YES", "NO", NULL };
+static char const *const port_text_size_help[] = { "The recommended choice: runs fastest.", "Between 720p and 480p.\rFits 1080p and 4K TVs evenly.", "The sharpest picture. Runs slowest.", "Your resolution now, so it is always made.\rPress A to start.", NULL };
+static char const *const port_text_work[] = { "Drawing the menu's logo for 480p.\rPlease leave the console on.", "Drawing the menu's logo for 540p.\rPlease leave the console on.", "Drawing the menu's logo for 720p.\rPlease leave the console on.",
+	"The pictures could not be saved: is the hard drive full?\rThe game goes on with its original pictures.", "There was not enough memory.\rThe game goes on with its original pictures.", NULL };
+static short const port_setup_sizes[3] = { 1, 2, 0 };		/* the rows, as numbers of the setting */
 
 /* the rows are the settings in their order; only the sizes are listed from large to small: 1080, 720, 540, 480 */
 static short const port_sizes[PORT_SIZES] = { PORT_WITH_1080(3,) 0, 2, 1 };
@@ -135,6 +145,31 @@ static void port_screens_make(void)
 	port_add(W_ask_box, PORT_ID(W_ask_text), 192, 176); port_add(W_ask_box, PORT_LOADED("ui\\shell\\error\\confirm_buttons"), 0, 16); port_add(W_ask_box, PORT_LOADED("ui\\shell\\error\\header_attention"), 201, 180);
 	port_copy(W_ask_text, "ui\\shell\\error\\confirm_empty_player_text_box"); port_label(W_ask_text, T_ask, 0);
 
+	port_strings(T_intro, port_text_intro); port_strings(T_sizes, port_text_sizes); port_strings(T_size_help, port_text_size_help); port_strings(T_yes, port_text_yes); port_strings(T_work, port_text_work);
+	port_copy(W_setup, PORT_PE "advanced_controls\\advanced_controls_screen");
+	port_add(W_setup, PORT_ID(W_setup_list), 0, 0); port_add(W_setup, PORT_ID(W_setup_header), 0, 0); port_add(W_setup, PORT_ID(W_intro), 0, -243); port_add(W_setup, PORT_LOADED(PORT_MM "a_butn"), 471, 414); port_add(W_setup, PORT_LOADED(PORT_MM "=accept"), 492, 414);
+	port_on(W_setup, _widget_event_button_b, run, PORT_EVENT_NOTHING, NONE); port_on(W_setup, _widget_event_button_back, run, PORT_EVENT_NOTHING, NONE);
+	port_copy(W_setup_header, PORT_PE "header_profile_settings")->background_bitmap.index = NONE;
+	port_copy(W_intro, PORT_PE "advanced_controls\\advanced_controls_help"); port_label(W_intro, T_intro, 0);
+	port_copy(W_setup_list, PORT_PE "advanced_controls\\advanced_controls_menu")->extended_description_widget_tag.index = PORT_ID(W_setup_help);
+	port_updates(W_setup_list, 2, PORT_INPUT_SETUP);
+	port_on(W_setup_list, _widget_event_created, run, PORT_EVENT_SETUP_CREATED, NONE); port_on(W_setup_list, _widget_event_button_a, run, PORT_EVENT_SETUP_START, NONE); port_on(W_setup_list, _widget_event_button_start, run, PORT_EVENT_SETUP_START, NONE);
+	port_on(W_setup_list, _widget_event_button_b, run, PORT_EVENT_NOTHING, NONE); port_on(W_setup_list, _widget_event_button_back, run, PORT_EVENT_NOTHING, NONE);		/* there is nothing to go back to */
+	for (i = 0; i < 3; i++) port_add(W_setup_list, PORT_ID(W_size + i), 54, 168 + 30 * i);
+	for (i = 0; i < 3; i++)
+	{
+		port_copy(W_size + i, PORT_PE "controller_edit\\op_joystick_config");
+		port_add(W_size + i, PORT_ID(W_size_label + i), 0, 0); port_add(W_size + i, PORT_ID(W_size_choice + i), 290, 1);
+		port_copy(W_size_label + i, PORT_PE "controller_edit\\joystick_config_label"); port_label(W_size_label + i, T_sizes, i);
+		port_copy(W_size_choice + i, PORT_PE "controller_edit\\joystick_config_spinner"); port_label(W_size_choice + i, T_yes, 0);
+	}
+	port_copy(W_setup_help, PORT_PE "advanced_controls\\advanced_controls_help"); port_label(W_setup_help, T_size_help, 0);
+	port_copy(W_work, PORT_PE "advanced_controls\\advanced_controls_screen");
+	port_add(W_work, PORT_ID(W_work_header), 0, 0); port_add(W_work, PORT_ID(W_work_text), 0, -160);
+	port_on(W_work, _widget_event_button_b, run, PORT_EVENT_NOTHING, NONE); port_on(W_work, _widget_event_button_back, run, PORT_EVENT_NOTHING, NONE);
+	port_copy(W_work_header, PORT_PE "header_profile_settings")->background_bitmap.index = NONE;
+	port_copy(W_work_text, PORT_PE "advanced_controls\\advanced_controls_help"); port_label(W_work_text, T_work, 0);
+
 	if (port_screens_ok)
 	{
 		struct ui_widget_definition *d = ui_widget_definition_get(item); struct event_handler_reference *e = d->event_handler_references.address;
@@ -187,6 +222,23 @@ boolean port_screen_event(struct widget_instance *widget, short function, boolea
 		ui_play_audio_feedback_sound(_audio_feedback_forward);
 		*widget_deleted = TRUE;
 	}
+	else if (function == PORT_EVENT_SETUP_CREATED)
+	{
+		for (i = 0, row = widget->children; row && i < 3; row = row->next, i++) if ((w = port_spinner(row)))
+		{
+			boolean must = port_setup_sizes[i] == port_running[0] || port_setup13_have(port_setup_sizes[i]);
+			w->parameters.list_parameters.current_list_item_index = !must; if (must) w->parameters.list_parameters.number_of_items = 1;
+		}
+	}
+	else if (function == PORT_EVENT_SETUP_START)
+	{
+		int mask = 1 << port_running[0]; long index = tag_loaded(BITMAP_GROUP_TAG, "ui\\shell\\main_menu\\halo_logo"); struct bitmap_data *logo = index == NONE ? NULL : bitmap_group_get_bitmap_from_sequence(index, 0, 0); unsigned long const *h = NULL;
+		for (i = 0, row = widget->children; row && i < 3; row = row->next, i++) if ((w = port_spinner(row)) && !w->parameters.list_parameters.current_list_item_index) mask |= 1 << port_setup_sizes[i];
+		if (logo && logo->width == 1024 && logo->height == 256 && logo->format == _bitmap_format_dxt5) h = _texture_cache_bitmap_get_hardware_format(logo, TRUE, TRUE);
+		port_setup13_start(mask, h ? (unsigned char const *)(0x80000000 | h[1]) : NULL);
+		ui_play_audio_feedback_sound(_audio_feedback_forward);
+		ui_widget_launch_widget(widget, PORT_ID(W_work)); *widget_deleted = TRUE;
+	}
 	else if (function == PORT_EVENT_RESTART)
 	{
 		for (i = 0; i < PORT_ROWS; i++) port_choice_set(i, port_choice[i]);
@@ -200,7 +252,8 @@ void port_screen_input(struct widget_instance *list, short function)
 	if (!about) return;
 	for (w = list->children; w && w != list->focused_child; w = w->next, i++) if (function == PORT_INPUT_DISPLAY && port_spinner(w)) n += i == PORT_ROW_RATE ? 2 : port_spinner(w)->parameters.list_parameters.number_of_items;
 	if (!w) return;
-	if (function == PORT_INPUT_DISPLAY) about->parameters.text_box_parameters.string_list_index = only && i == PORT_ROW_RATE ? PORT_HELP_1080 : n + (port_spinner(w) ? port_spinner(w)->parameters.list_parameters.current_list_item_index : 0);
+	if (function == PORT_INPUT_SETUP) about->parameters.text_box_parameters.string_list_index = i < 3 && port_setup_sizes[i] == port_running[0] ? 3 : i;
+	else if (function == PORT_INPUT_DISPLAY) about->parameters.text_box_parameters.string_list_index = only && i == PORT_ROW_RATE ? PORT_HELP_1080 : n + (port_spinner(w) ? port_spinner(w)->parameters.list_parameters.current_list_item_index : 0);
 	else if (about->children && about->children->next)
 	{
 		about->children->animation_data.current_frame_index = 3; about->children->visible = i == 0;            /* the soldier; the television is drawn below */
@@ -230,6 +283,19 @@ static void port_screen_draw(struct widget_instance *widget, point2d offset)
 	case W_display_header:
 		port_piece(title, 0, 0, 0, 28, 59, x, y, 28, 59, a); port_piece(title, 0, 50, 0, 30, 59, x + 28, y, 30, 59, a); port_piece(title, 0, 393, 0, 22, 59, x + 58, y, 22, 59, a);
 		port_piece(play, 0, 125, 0, 79, 59, x + 80, y, 79, 59, a); port_piece(title, 0, 245, 0, 210, 59, x + 159, y, 210, 59, a); break;
+	case W_setup_header: case W_work_header:
+		port_piece(title, 0, 0, 0, 26, 59, x, y, 26, 59, a); port_piece(title, 0, 255, 0, 44, 59, x + 26, y, 44, 59, a); port_piece(title, 0, 80, 0, 21, 59, x + 70, y, 21, 59, a); port_piece(play, 0, 57, 0, 23, 59, x + 91, y, 23, 59, a); port_piece(title, 0, 112, 0, 22, 59, x + 114, y, 22, 59, a); port_piece(title, 0, 415, 0, 40, 59, x + 136, y, 40, 59, a); break;
+	case W_work:
+		if (port_setup13_state <= 2)
+		{
+			static real shown; real to = port_setup13_done * .001f; rectangle2d r;	/* it glides from one step to the next */
+			shown = to < shown ? to : shown + (to - shown) * .05f;
+			r.x0 = offset.x + 68; r.x1 = offset.x + 550; r.y0 = offset.y + 232; r.y1 = offset.y + 248; draw_quad(&r, PIXEL32_FROM_ALPHA(fast_ftol(a * 160.f)) | 0x1c3f70);
+			r.x0 += 2; r.y0 += 2; r.y1 -= 2; r.x1 = r.x0 + (short)(478 * shown); if (r.x1 > r.x0) draw_quad(&r, PIXEL32_FROM_ALPHA(fast_ftol(a * 255.f)) | 0x4aa0ff);
+		}
+		break;
+	case W_work_text:
+		widget->parameters.text_box_parameters.string_list_index = port_setup13_state > 2 ? port_setup13_state : port_setup13_size == 1 ? 0 : port_setup13_size == 2 ? 1 : 2; break;
 	case W_about:
 		if (widget->children && !widget->children->visible)
 		{
@@ -238,4 +304,16 @@ static void port_screen_draw(struct widget_instance *widget, point2d offset)
 		}
 		break;
 	}
+}
+/* every picture: the setup is over, the menu may open */
+static void port_setup_frame(void)
+{
+	static unsigned long since; short i;
+	if (!port_setup13_holds || !port_screens_ok) return;
+	attract_mode_reset_timer(); for (i = 0; i < MAXIMUM_GAMEPADS && !widget_globals.active_widgets[i]; i++) ;
+	if (i == MAXIMUM_GAMEPADS && we_are_at_the_main_menu && !bink_playback_active()) ui_widget_load_by_name_or_tag(NULL, PORT_ID(port_setup13_state ? W_work : W_setup), NULL, NONE, NONE, NONE, NONE);		/* closed somehow */
+	if (port_setup13_state == 1) Sleep(27);		/* the game waits for the next picture in a loop, and the work of lower priority would never have its turn: 30 pictures a second and the rest for the work */
+	if (port_setup13_state < 2) { since = widget_globals.current_system_milliseconds; return; }
+	if (widget_globals.current_system_milliseconds - since < (port_setup13_state == 2 ? 700 : 8000)) return;
+	port_setup13_holds = 0; ui_widgets_close_all(); ui_widget_load_by_name_or_tag(MAIN_MENU_WIDGET_NAME, NONE, NULL, NONE, NONE, NONE, NONE);
 }

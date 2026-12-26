@@ -1161,7 +1161,7 @@ index 492e1f9..e4b2123 100644
 +	case 0: /* WSA_INVALID_EVENT */
  		result = "WSA_INVALID_EVENT";
 diff --git a/source/cache/cache_files.c b/source/cache/cache_files.c
-index be8a64b..1cc3842 100644
+index be8a64b..966b400 100644
 --- a/source/cache/cache_files.c
 +++ b/source/cache/cache_files.c
 @@ -22,2 +22,6 @@ CACHE_FILES.C
@@ -1246,38 +1246,59 @@ index be8a64b..1cc3842 100644
 +}
 +
  /* ---------- public code */
-@@ -124,2 +200,4 @@ long scenario_tags_load(
+@@ -108,2 +184,17 @@ char *cache_files_map_directory(
+ 
++extern int port_setup13_holds; int port_setup13_level(int menu, unsigned long map, unsigned long from, unsigned long to);	/* port/setup13.c */
++static int port_setup13_free(char const *name, struct scenario *scenario)
++{
++	unsigned long low = TAG_CACHE_BASE_ADDRESS + TAG_CACHE_SIZE, a; long i;
++
++	for (i = 0; i < scenario->structure_bsp_references.count; i++)
++	{
++		a = (unsigned long)TAG_BLOCK_GET_ELEMENT(&scenario->structure_bsp_references, i, struct scenario_structure_bsp_reference)->address;
++		if (a < low) low = a;
++	}
++	if (bsp8_room_end && bsp8_room_end < low) low = bsp8_room_end;
++
++	return port_setup13_level(!strcmp(name, "levels\\ui\\ui"), cache_file_globals.header.checksum, TAG_CACHE_BASE_ADDRESS + cache_file_globals.header.tags_size, low);
++}
++
+ long scenario_tags_load(
+@@ -124,2 +215,4 @@ long scenario_tags_load(
  		{
 +			if (!p8_load_tags(cache_file_globals.header.tags_offset, cache_file_globals.header.tags_size))
 +			{
  			memset(tag_cache_base_address, TAG_CACHE_GARBAGE_FILL_BYTE, TAG_CACHE_SIZE);
-@@ -137,2 +215,3 @@ long scenario_tags_load(
+@@ -137,2 +230,3 @@ long scenario_tags_load(
  			}
 +			}
  
-@@ -156,2 +235,3 @@ long scenario_tags_load(
+@@ -156,2 +250,3 @@ long scenario_tags_load(
  			global_tag_instances = cache_file_globals.tags_header->tag_instances;
 +			{ extern unsigned long port_slim8_tags; port_slim8_tags = cache_file_globals.header.tags_size; }	/* port/slim8.h */
  			tags_header_register_vertex_and_index_buffers(cache_file_globals.tags_header);
-@@ -159,2 +239,7 @@ long scenario_tags_load(
+@@ -159,2 +254,10 @@ long scenario_tags_load(
  			scenario_index = cache_file_globals.tags_header->scenario_tag_index;
 +			bsp8_level();
++			if (!port_setup13_free(name, cache_file_tag_instance_get(scenario_index)->base_address))		/* setup13: the menu's free memory is needed for the setup */
++			{
 +			port_lend8_level(cache_file_tag_instance_get(scenario_index)->base_address);
 +			port_tex8_level();
++			}
 +			port_log("textures: %d KB more from the level", (int)port_tex8_pages * 4);
 +			p8_tags_loaded(cache_file_globals.tags_header, cache_file_tag_instance_get(scenario_index)->base_address);
  		}
-@@ -171,2 +256,4 @@ void scenario_tags_unload(
+@@ -171,2 +274,4 @@ void scenario_tags_unload(
  	cache_file_close();
 +	port_lend8_unload();
 +	port_cold_on = 0;	/* no more reads for it; what is out stays out until the next level */
  	tags_header_deregister_vertex_and_index_buffers(cache_file_globals.tags_header);
-@@ -176,2 +263,4 @@ void scenario_tags_unload(
+@@ -176,2 +281,4 @@ void scenario_tags_unload(
  
 +unsigned long port_tags_size(void) { return cache_file_globals.header.tags_size; }
 +
  boolean scenario_structure_bsp_load(
-@@ -189,5 +278,16 @@ boolean scenario_structure_bsp_load(
+@@ -189,5 +296,16 @@ boolean scenario_structure_bsp_load(
  
 +	if (p8) p8_section((unsigned)reference->address - PAGE8_BASE >> 12);
 +	port_tex8_section(NULL);
@@ -1294,18 +1315,18 @@ index be8a64b..1cc3842 100644
  
 +		port_probe8_section(reference->offset);
  		cache_file_read(
-@@ -209,5 +309,5 @@ boolean scenario_structure_bsp_load(
+@@ -209,5 +327,5 @@ boolean scenario_structure_bsp_load(
  		}
 +		port_wait_note(DISK9_SECTION, disk9, reference->size, reference->offset);
  	}
  
 -	cache_file_globals.structure_bsp_header = reference->address;
  	match_assert("c:\\halo\\SOURCE\\cache\\cache_files.c", MATCH_LINE_NTSC(173, 224), cache_file_globals.structure_bsp_header->signature==CACHE_FILE_STRUCTURE_BSP_HEADER_SIGNATURE);
-@@ -219,2 +319,3 @@ boolean scenario_structure_bsp_load(
+@@ -219,2 +337,3 @@ boolean scenario_structure_bsp_load(
  	tag_instance->base_address = cache_file_globals.structure_bsp_header->structure_bsp;
-+	port_tex8_section(reference->address);
++	if (!port_setup13_holds) port_tex8_section(reference->address);
  
-@@ -223,2 +324,13 @@ boolean scenario_structure_bsp_load(
+@@ -223,2 +342,13 @@ boolean scenario_structure_bsp_load(
  
 +/* probe8: the unused memory between the tags and the section that is loaded now */
 +unsigned long port_probe8_hole(
@@ -1319,7 +1340,7 @@ index be8a64b..1cc3842 100644
 +}
 +
  void scenario_structure_bsp_unload(
-@@ -312,3 +424,6 @@ long tag_loaded(
+@@ -312,3 +442,6 @@ long tag_loaded(
  	{
 -		short absolute_index;
 +		/* where the same question was answered last time; asked again there, so nothing can go stale */
@@ -1327,7 +1348,7 @@ index be8a64b..1cc3842 100644
 +		short *found = &port_found[((unsigned long)name >> 2 ^ (unsigned long)name >> 7 ^ (unsigned long)group_tag) & 15];
 +		short absolute_index = *found;
  
-@@ -316,2 +431,7 @@ long tag_loaded(
+@@ -316,2 +449,7 @@ long tag_loaded(
  
 +		if (absolute_index < cache_file_globals.tags_header->tag_count && group_tag == global_tag_instances[absolute_index].group_tag && !_stricmp(name, global_tag_instances[absolute_index].name))
 +		{
@@ -1335,7 +1356,7 @@ index be8a64b..1cc3842 100644
 +		}
 +
  		for (absolute_index = 0; absolute_index < cache_file_globals.tags_header->tag_count; absolute_index++)
-@@ -321,2 +441,3 @@ long tag_loaded(
+@@ -321,2 +459,3 @@ long tag_loaded(
  				tag_index = global_tag_instances[absolute_index].tag_index;
 +				*found = absolute_index;
  				break;
@@ -3691,7 +3712,7 @@ index 6048ed6..fece628 100644
 +		IDirect3DDevice8_SetRenderTarget(global_d3d_device, port_hd && (!port_native || port_narrow) ? &port_color : back_buffer, port_depth_lent ? NULL : port_hd ? &port_depth : depth_buffer);
  	}
 diff --git a/source/interface/ui_widget.c b/source/interface/ui_widget.c
-index e9aeb20..abf2e73 100644
+index e9aeb20..ea45918 100644
 --- a/source/interface/ui_widget.c
 +++ b/source/interface/ui_widget.c
 @@ -670,2 +670,5 @@ void ui_widget_delete(
@@ -3712,10 +3733,13 @@ index e9aeb20..abf2e73 100644
 +			if (local_player_index == 0) port_panel_render();
 +
  			if (widget_globals.fade_to_black >= 0.f && widget_globals.fade_to_black <= 1.f)
-@@ -1525,2 +1534,3 @@ void main_screen_shell_load(
+@@ -1525,4 +1534,5 @@ void main_screen_shell_load(
  		ui_widgets_close_all();
 +		port_screens_make();
  
+-		if (!ui_widget_load_by_name_or_tag(MAIN_MENU_WIDGET_NAME, NONE, NULL, NONE, NONE, NONE, NONE))
++		if (!ui_widget_load_by_name_or_tag(port_setup13_holds && port_screens_ok ? NULL : MAIN_MENU_WIDGET_NAME, port_setup13_holds && port_screens_ok ? PORT_ID(W_setup) : NONE, NULL, NONE, NONE, NONE, NONE))
+ 		{
 @@ -1697,4 +1707,4 @@ void draw_bitmap_in_rect(
  			vertices[vertex_index].color = argb;
 -			vertices[vertex_index].texcoord.x = (vertex_index % 3) ? u : 0.f;
@@ -16688,14 +16712,14 @@ index 645a3ff..b041664 100644
 +		struct unicode_string_list_group_header *string_list = port_tag(UNICODE_STRING_LISTS_GROUP_TAG, tag_index);
  
 diff --git a/source/text/text_group.h b/source/text/text_group.h
-index 175893d..c97fc55 100644
+index 175893d..74095b7 100644
 --- a/source/text/text_group.h
 +++ b/source/text/text_group.h
 @@ -26,3 +26,8 @@ enum
  
 -#define unicode_string_list_definition_get(index) ((struct unicode_string_list_group_header *)tag_get(UNICODE_STRING_LISTS_GROUP_TAG, (index))) /* fake name */
 +/* menu pieces made in memory have tag numbers of their own: port/settings_screens.h */
-+enum { PORT_TAG_BASE = 0x7EAD0000, PORT_TAGS = 64 };
++enum { PORT_TAG_BASE = 0x7EAD0000, PORT_TAGS = 96 };
 +extern void *port_tag_table[PORT_TAGS];
 +#define port_is_tag(index) ((unsigned long)(index) - PORT_TAG_BASE < PORT_TAGS)
 +#define port_tag(group, index) (port_is_tag(index) ? port_tag_table[(index) - PORT_TAG_BASE] : tag_get(group, index))
