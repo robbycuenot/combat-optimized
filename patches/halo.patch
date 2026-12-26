@@ -8391,7 +8391,7 @@ index 2e02d66..d19c8f9 100644
 +			D3DPRIMITIVETOVERTEXCOUNT[d3d_primitive_type_table[triangle_buffer->type]][1], D3D__IndexData + local_triangle_vertex_indices_offset);
  
 diff --git a/source/rasterizer/xbox/rasterizer_xbox_dynavobgeom.c b/source/rasterizer/xbox/rasterizer_xbox_dynavobgeom.c
-index 3e3a650..f17be3a 100644
+index 3e3a650..f4c7842 100644
 --- a/source/rasterizer/xbox/rasterizer_xbox_dynavobgeom.c
 +++ b/source/rasterizer/xbox/rasterizer_xbox_dynavobgeom.c
 @@ -17,2 +17,3 @@ RASTERIZER_XBOX_DYNAVOBGEOM.C
@@ -8402,7 +8402,7 @@ index 3e3a650..f17be3a 100644
  {
 +	SetRenderStateSmart(D3DRS_ALPHAREF, 0);
  	rasterizer_profile_begin(_rasterizer_profile_hud);
-@@ -198,2 +200,32 @@ static void submit_screen_vertex(
+@@ -198,2 +200,33 @@ static void submit_screen_vertex(
  
 +/* a full-width quad is normally a backdrop and may stretch; a large picture in part of the screen (the title logo) may not */
 +static boolean port_is_picture(
@@ -8434,25 +8434,26 @@ index 3e3a650..f17be3a 100644
 +extern int port_band_on;
 +#include "../../../../port/small6_quad.h"
 +#include "../../../../port/sharp10_quad.h"
++#include "../../../../port/sharp12_quad.h"
  void _rasterizer_psuedo_dynamic_screen_quad_draw(
-@@ -203,2 +235,4 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
+@@ -203,2 +236,4 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
  	short map_index;
 +	real small6_to[4];
 +	int small6;
  
-@@ -209,2 +243,7 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
+@@ -209,2 +244,7 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
  		struct rasterizer_meter_parameters const *meter;
 +		/* a meter's picture holds two things: the order in which it fills (colour) and its shape (alpha). The game takes the nearest dot of both, exact when a dot is a pixel, as with 480 lines.
 +		   With more lines dots come out one or two pixels wide: jagged. Smoothing the order would give wrong pieces, so only the shape is: the picture again as the second one, with the filter */
 +		boolean port_soft = parameters->meter_parameters && parameters->point_sampled && PORT_OUT_H != 480 && port_opt[O_sharp10];
 +		IDirect3DBaseTexture8 *port_sharp = NULL;		/* the picture redrawn for this resolution: port/sharp10_quad.h */
-+		real port_sharp_to[4];
++		real port_sharp_to[4]; short port_sharp_map = parameters->doing_plasma_effect ? 2 : 0; boolean port_sharp0, port_sharp2;
  		short vertex_index;
-@@ -227,2 +266,3 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
+@@ -227,2 +267,3 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
  		rasterizer_set_framebuffer_blend_function(parameters->framebuffer_blend_function);
 +		if (port_quad_opaque) SetRenderStateSmart(D3DRS_ALPHABLENDENABLE, FALSE);
  
-@@ -236,5 +276,12 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
+@@ -236,5 +277,13 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
  			};
 +			real port_x0 = MIN(MIN(verts[0].position.x, verts[1].position.x), MIN(verts[2].position.x, verts[3].position.x));
 +			real port_x1 = MAX(MAX(verts[0].position.x, verts[1].position.x), MAX(verts[2].position.x, verts[3].position.x));
@@ -8460,48 +8461,50 @@ index 3e3a650..f17be3a 100644
 +			real port_k = port_fill ? 1.f : PORT_SQUEEZE;
 +
 +			if (!port_fill) port_sharp = sharp10_find(parameters, verts, port_sharp_to);
++			port_sharp0 = port_sharp && !port_sharp_map; port_sharp2 = port_sharp && port_sharp_map;
 +			{
  			real vsh_constants__screenproj[VSH_CONSTANTS__SCREENPROJ_COUNT][4] =
  			{
 -				{2.f/viewport_width, 0.f, 0.f, geometry_offset.i - (1.f/viewport_width + 1.f)},
 +				{PORT_CLIP_SCALE(viewport_width, port_k), 0.f, 0.f, PORT_CLIP_BIAS(viewport_width, geometry_offset.i, port_k, port_anchor)},
  				{0.f, -2.f/viewport_height, 0.f, 1.f/viewport_height + geometry_offset.j + 1.f},
-@@ -242,3 +289,3 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
+@@ -242,3 +291,3 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
  				{0.f, 0.f, 0.f, 1.f},
 -				{parameters->map_texture_scale[0].i, parameters->map_texture_scale[0].j, 0.f, 1.f}
-+				{port_sharp ? port_sharp_to[0] : parameters->map_texture_scale[0].i, port_sharp ? port_sharp_to[2] : parameters->map_texture_scale[0].j, 0.f, 1.f}
++				{port_sharp0 ? port_sharp_to[0] : parameters->map_texture_scale[0].i, port_sharp0 ? port_sharp_to[2] : parameters->map_texture_scale[0].j, 0.f, 1.f}
  			};
-@@ -246,7 +293,7 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
+@@ -246,7 +295,7 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
  			{
 -				{parameters->map_texture_scale[1].i, parameters->map_texture_scale[1].j, parameters->map_texture_scale[2].i, parameters->map_texture_scale[2].j},
-+				{port_soft ? 1.f : parameters->map_texture_scale[1].i, port_soft ? 1.f : parameters->map_texture_scale[1].j, parameters->map_texture_scale[2].i, parameters->map_texture_scale[2].j},
++				{port_soft ? 1.f : parameters->map_texture_scale[1].i, port_soft ? 1.f : parameters->map_texture_scale[1].j, port_sharp2 ? port_sharp_to[0] : parameters->map_texture_scale[2].i, port_sharp2 ? port_sharp_to[2] : parameters->map_texture_scale[2].j},
  				{parameters->map_anchor_screen[0] ? 1.f : 0.f, parameters->map_anchor_screen[0] ? 0.f : 1.f, parameters->map_anchor_screen[1] ? 1.f : 0.f, parameters->map_anchor_screen[1] ? 0.f : 1.f},
 -				{parameters->map_anchor_screen[2] ? 1.f : 0.f, parameters->map_anchor_screen[2] ? 0.f : 1.f, parameters->map_offset[0] ? parameters->map_offset[0]->x : 0.f, parameters->map_offset[0] ? parameters->map_offset[0]->y : 0.f},
-+				{parameters->map_anchor_screen[2] ? 1.f : 0.f, parameters->map_anchor_screen[2] ? 0.f : 1.f, port_sharp ? port_sharp_to[1] / port_sharp_to[0] : parameters->map_offset[0] ? parameters->map_offset[0]->x : 0.f, port_sharp ? port_sharp_to[3] / port_sharp_to[2] : parameters->map_offset[0] ? parameters->map_offset[0]->y : 0.f},
- 				{parameters->map_offset[1] ? parameters->map_offset[1]->x : 0.f, parameters->map_offset[1] ? parameters->map_offset[1]->y : 0.f, parameters->map_offset[2] ? parameters->map_offset[2]->x : 0.f, parameters->map_offset[2] ? parameters->map_offset[2]->y : 0.f},
+-				{parameters->map_offset[1] ? parameters->map_offset[1]->x : 0.f, parameters->map_offset[1] ? parameters->map_offset[1]->y : 0.f, parameters->map_offset[2] ? parameters->map_offset[2]->x : 0.f, parameters->map_offset[2] ? parameters->map_offset[2]->y : 0.f},
 -				{parameters->map_scale[0].i, parameters->map_scale[0].j, parameters->map_scale[1].i, parameters->map_scale[1].j},
++				{parameters->map_anchor_screen[2] ? 1.f : 0.f, parameters->map_anchor_screen[2] ? 0.f : 1.f, port_sharp0 ? port_sharp_to[1] / port_sharp_to[0] : parameters->map_offset[0] ? parameters->map_offset[0]->x : 0.f, port_sharp0 ? port_sharp_to[3] / port_sharp_to[2] : parameters->map_offset[0] ? parameters->map_offset[0]->y : 0.f},
++				{parameters->map_offset[1] ? parameters->map_offset[1]->x : 0.f, parameters->map_offset[1] ? parameters->map_offset[1]->y : 0.f, port_sharp2 ? port_sharp_to[1] / port_sharp_to[0] : parameters->map_offset[2] ? parameters->map_offset[2]->x : 0.f, port_sharp2 ? port_sharp_to[3] / port_sharp_to[2] : parameters->map_offset[2] ? parameters->map_offset[2]->y : 0.f},
 +				{parameters->map_scale[0].i, parameters->map_scale[0].j, port_soft ? 1.f : parameters->map_scale[1].i, port_soft ? 1.f : parameters->map_scale[1].j},
  				{parameters->map_scale[2].i, parameters->map_scale[2].j, 0.f, 0.f}
-@@ -262,2 +309,4 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
+@@ -262,2 +311,4 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
  				VSH_CONSTANTS__SCREENPROJ2_COUNT);
 +			small6_to[0] = vsh_constants__screenproj[0][0]; small6_to[1] = vsh_constants__screenproj[0][3]; small6_to[2] = vsh_constants__screenproj[1][1]; small6_to[3] = vsh_constants__screenproj[1][3];
 +			}
  		}
-@@ -271,8 +320,9 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
+@@ -271,8 +322,9 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
  
 -			rasterizer_set_texture_bitmap_data(map_index, parameters->map[map_index]);
-+			if (port_sharp) IDirect3DDevice8_SetTexture(global_d3d_device, 0, port_sharp);
++			if (port_sharp && map_index == port_sharp_map) IDirect3DDevice8_SetTexture(global_d3d_device, map_index, port_sharp);
 +			else rasterizer_set_texture_bitmap_data(map_index, parameters->map[map_index]);
  			SetTextureStageStateSmart(map_index, D3DTSS_ADDRESSU, parameters->map_wrapped[map_index] ? D3DTADDRESS_WRAP : D3DTADDRESS_CLAMP);
  			SetTextureStageStateSmart(map_index, D3DTSS_ADDRESSV, parameters->map_wrapped[map_index] ? D3DTADDRESS_WRAP : D3DTADDRESS_CLAMP);
 -			SetTextureStageStateSmart(map_index, D3DTSS_MAGFILTER, parameters->point_sampled ? D3DTEXF_POINT : D3DTEXF_LINEAR);
 -			SetTextureStageStateSmart(map_index, D3DTSS_MINFILTER, parameters->point_sampled ? D3DTEXF_POINT : D3DTEXF_LINEAR);
 -			SetTextureStageStateSmart(map_index, D3DTSS_MIPFILTER, parameters->point_sampled ? D3DTEXF_POINT : D3DTEXF_LINEAR);
-+			SetTextureStageStateSmart(map_index, D3DTSS_MAGFILTER, parameters->point_sampled || port_sharp ? D3DTEXF_POINT : D3DTEXF_LINEAR);
-+			SetTextureStageStateSmart(map_index, D3DTSS_MINFILTER, parameters->point_sampled || port_sharp ? D3DTEXF_POINT : D3DTEXF_LINEAR);
-+			SetTextureStageStateSmart(map_index, D3DTSS_MIPFILTER, parameters->point_sampled || port_sharp ? D3DTEXF_POINT : D3DTEXF_LINEAR);
++			SetTextureStageStateSmart(map_index, D3DTSS_MAGFILTER, parameters->point_sampled || (port_sharp && map_index == port_sharp_map) ? D3DTEXF_POINT : D3DTEXF_LINEAR);
++			SetTextureStageStateSmart(map_index, D3DTSS_MINFILTER, parameters->point_sampled || (port_sharp && map_index == port_sharp_map) ? D3DTEXF_POINT : D3DTEXF_LINEAR);
++			SetTextureStageStateSmart(map_index, D3DTSS_MIPFILTER, parameters->point_sampled || (port_sharp && map_index == port_sharp_map) ? D3DTEXF_POINT : D3DTEXF_LINEAR);
  		}
-@@ -281,2 +331,11 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
+@@ -281,2 +333,11 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
  		meter = parameters->meter_parameters;
 +		if (port_soft && !port_sharp)
 +		{
@@ -8513,12 +8516,12 @@ index 3e3a650..f17be3a 100644
 +			SetTextureStageStateSmart(1, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
 +		}
  
-@@ -294,3 +353,3 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
+@@ -294,3 +355,3 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
  
 -			memset(&pixel_shader, 0, sizeof(pixel_shader));
 +			port_clear_pixel_shader();
  			pixel_shader.PSTextureModes = PS_TEXTUREMODES(PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE);
-@@ -328,2 +387,16 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
+@@ -328,2 +389,16 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
  			pixel_shader.PSFinalCombinerInputsEFG = PS_COMBINERINPUTS(PS_REGISTER_ZERO, PS_REGISTER_ZERO, PS_REGISTER_R0 | PS_CHANNEL_ALPHA, PS_REGISTER_ZERO);
 +
 +			if (port_soft)
@@ -8535,17 +8538,17 @@ index 3e3a650..f17be3a 100644
 +				pixel_shader.PSFinalCombinerInputsABCD = PS_COMBINERINPUTS(PS_REGISTER_R0, shape | PS_CHANNEL_ALPHA, PS_REGISTER_ZERO, PS_REGISTER_ZERO);
 +			}
  		}
-@@ -334,3 +407,3 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
+@@ -334,3 +409,3 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
  
 -			memset(&pixel_shader, 0, sizeof(pixel_shader));
 +			port_clear_pixel_shader();
  			pixel_shader.PSTextureModes = PS_TEXTUREMODES(parameters->map[0] ? PS_TEXTUREMODES_PROJECT2D : PS_TEXTUREMODES_NONE, parameters->map[1] ? PS_TEXTUREMODES_PROJECT2D : PS_TEXTUREMODES_NONE, parameters->map[2] ? PS_TEXTUREMODES_PROJECT2D : PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE);
-@@ -479,2 +552,4 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
+@@ -479,2 +554,4 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
  
 +		small6 = small6_quad(parameters, verts, small6_to);
 +		if (small6 == 2) return;
  		IDirect3DDevice8_Begin(global_d3d_device, D3DPT_TRIANGLEFAN);
-@@ -487,2 +562,3 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
+@@ -487,2 +564,3 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
  		IDirect3DDevice8_End(global_d3d_device);
 +		if (small6) small6_window(0, 0, PORT_OUT_W - 1, PORT_OUT_H - 1);
  		SetTextureStageStateSmart(0, D3DTSS_ALPHAKILL, D3DTALPHAKILL_DISABLE);
@@ -9123,10 +9126,10 @@ index fa16ecc..f0a33b1 100644
 +				port_clear_pixel_shader();
  				pixel_shader.PSTextureModes = PS_TEXTUREMODES(PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE);
 diff --git a/source/rasterizer/xbox/rasterizer_xbox_models.c b/source/rasterizer/xbox/rasterizer_xbox_models.c
-index 19ef552..1d978c8 100644
+index 19ef552..1210ea6 100644
 --- a/source/rasterizer/xbox/rasterizer_xbox_models.c
 +++ b/source/rasterizer/xbox/rasterizer_xbox_models.c
-@@ -18,2 +18,8 @@ RASTERIZER_XBOX_MODELS.C
+@@ -18,2 +18,9 @@ RASTERIZER_XBOX_MODELS.C
  #include "fog_definitions.h"
 +#include "../../../../port/ahead.h"
 +#include "../../../../port/draw3_model.h"
@@ -9134,8 +9137,9 @@ index 19ef552..1d978c8 100644
 +#include <xmmintrin.h>
 +#include "../../../../port/model4_bones.h"
 +#include "cache/texture_cache.h"
++#include "../../../../port/scene3_ps.h"
  
-@@ -26,2 +32,12 @@ static void rasterizer_model_set_pixel_shader(pixel32 self_illumination_color, s
+@@ -26,2 +33,12 @@ static void rasterizer_model_set_pixel_shader(pixel32 self_illumination_color, s
  static boolean local_pixel_shader_dirty_flag = TRUE;
 +/* what the parts of ONE model have in common is sent once: port_model_same is on from the first part drawn until another model begins or anything else draws */
 +int port_model_same; static struct { long state; long two_sided; long map[4], permutation; unsigned long ps[13]; real scale[VSH_CONSTANTS__TEXSCALE_COUNT][4], effect[VSH_CONSTANTS__EFFECT_COUNT][4]; pixel32 cc0, cc0_error, cc1; } port_sent;
@@ -9148,7 +9152,7 @@ index 19ef552..1d978c8 100644
 +static inline void port_device_remember(void) { unsigned long const *d = PORT_DEVICE; port_device_after[0] = d[0]; port_device_after[1] = d[2]; port_device_after[2] = d[7]; }
 +static inline int port_device_untouched(void) { unsigned long const *d = PORT_DEVICE; return port_device_after[0] == d[0] && port_device_after[1] == d[2] && port_device_after[2] == d[7]; }
  
-@@ -40,2 +56,273 @@ static struct render_animation const *local_queued_animation; /* fake name */
+@@ -40,2 +57,273 @@ static struct render_animation const *local_queued_animation; /* fake name */
  
 +/* Where a part is: a box around the corners that follow each of its bones, in the bone's own space, found once per map. A corner that follows two bones lies between the
 +   two places they give it, so it is on the far side of a plane when both boxes are. 10 bytes each: centre in 1/2048; half the size rounded up, in 1/64 up to 2, then in 1/8 up to 17 */
@@ -9422,13 +9426,15 @@ index 19ef552..1d978c8 100644
 +}
 +
  /* ---------- public code */
-@@ -76,2 +363,5 @@ static void rasterizer_model_set_pixel_shader(
+@@ -76,2 +364,7 @@ static void rasterizer_model_set_pixel_shader(
  
 +		if (port_opt[O_x10] && port_ps_short(self_illumination_color, detail_function, detail_mask, detail_mask_inputs[detail_mask], detail_mask_inputs[detail_mask] ^ PS_INPUTMAPPING_UNSIGNED_INVERT,
 +			diffuse_change_color, cc0, cc0_error, cc1, detail_after_reflection, true_atmospheric_fog)) return;
 +		if (port_ps_key >= 0) { port_ps_key = -1; local_pixel_shader_dirty_flag = TRUE; }        /* a short shader is set */
++		/* below, not every part is set: the alpha of the combiners 3 to 7 stayed what the last one to draw had left. Behind the menu's pages the ring got the steps of the letters: grains */
++		if (local_pixel_shader_dirty_flag) port_clear_pixel_shader();
  		pixel_shader.PSConstant0[1] = self_illumination_color;
-@@ -153,15 +443,18 @@ static void rasterizer_model_set_pixel_shader(
+@@ -153,15 +446,18 @@ static void rasterizer_model_set_pixel_shader(
  	{
 -		D3DDevice_SetRenderState(D3DRS_PSCONSTANT0_1, pixel_shader.PSConstant0[1]);
 -		D3DDevice_SetRenderState(D3DRS_PSCONSTANT0_2, pixel_shader.PSConstant0[2]);
@@ -9460,7 +9466,7 @@ index 19ef552..1d978c8 100644
 +		PORT_PS(11, D3DRS_PSFINALCOMBINERINPUTSABCD, pixel_shader.PSFinalCombinerInputsABCD)
 +		PORT_PS(12, D3DRS_PSFINALCOMBINERINPUTSEFG, pixel_shader.PSFinalCombinerInputsEFG)
  
-@@ -172,2 +465,15 @@ static void rasterizer_model_set_pixel_shader(
+@@ -172,2 +468,15 @@ static void rasterizer_model_set_pixel_shader(
  	}
 +	port_sent.ps[0] = pixel_shader.PSConstant0[1];
 +	port_sent.ps[1] = pixel_shader.PSConstant0[2];
@@ -9476,13 +9482,13 @@ index 19ef552..1d978c8 100644
 +	port_sent.ps[11] = pixel_shader.PSFinalCombinerInputsABCD;
 +	port_sent.ps[12] = pixel_shader.PSFinalCombinerInputsEFG;
  
-@@ -208,3 +514,4 @@ void rasterizer_model_draw_environment_shader(
+@@ -208,3 +517,4 @@ void rasterizer_model_draw_environment_shader(
  		{
 -			SetRenderStateSmart(D3DRS_ZENABLE, FALSE);
 +			SetRenderStateSmart(D3DRS_ZENABLE, port_sky_now);
 +			if (port_sky_now) { SetRenderStateSmart(D3DRS_ZWRITEENABLE, FALSE); SetRenderStateSmart(D3DRS_ZFUNC, D3DCMP_LESSEQUAL); }
  			SetRenderStateSmart(D3DRS_ZBIAS, 0);
-@@ -435,4 +742,5 @@ void _rasterizer_models_begin(
+@@ -435,4 +745,5 @@ void _rasterizer_models_begin(
  	{
 -		local_pixel_shader_dirty_flag = TRUE;
 -		local_sky_flag = sky;
@@ -9490,13 +9496,13 @@ index 19ef552..1d978c8 100644
 +		local_sky_flag = sky; port_bounds_left = 3000;
 +		{ extern int port_no_lights_there; port_no_lights_there = 0; }	/* draw6: once per pass anew */
  
-@@ -459,2 +767,5 @@ void _rasterizer_model_begin(
+@@ -459,2 +770,5 @@ void _rasterizer_model_begin(
  
 +		port_model_same = port_model_same && port_opt[O_x7] && port_device_untouched();
 +		port_model_new = TRUE;
 +
  		if (TEST_FLAG(parameters->geometry_flags, _rasterizer_geometry_first_person_bit) && !do_not_change_z_stencil_states)
-@@ -485,3 +796,7 @@ void _rasterizer_model_begin(
+@@ -485,3 +799,7 @@ void _rasterizer_model_begin(
  
 -			rasterizer_set_model_skinning(&parameters->skinning);
 +			if (port_bone_matrices==parameters->skinning.node_matrices && !rasterizer_debug_options.statistics_mode)
@@ -9505,11 +9511,11 @@ index 19ef552..1d978c8 100644
 +			}
 +			else rasterizer_set_model_skinning(&parameters->skinning);
  			skinning_bytes = rasterizer_frame_statistics.skinning_bytes - skinning_bytes;
-@@ -497,2 +812,3 @@ void _rasterizer_model_begin(
+@@ -497,2 +815,3 @@ void _rasterizer_model_begin(
  			(!TEST_FLAG(parameters->geometry_flags, _rasterizer_geometry_atmospheric_fog_but_no_planar_fog_bit) || dot_product3d((real_vector3d const *)&global_window_parameters.camera.position, &global_window_parameters.fog.plane.n) - global_window_parameters.fog.plane.d < 0.f);
 +		port_planes_choose(parameters);
  		local_environment_fog_screen_flag = !local_sky_flag && rasterizer_environment_fog_screen_model_begin(parameters);
-@@ -581,4 +897,42 @@ void _rasterizer_model_draw(
+@@ -581,4 +900,42 @@ void _rasterizer_model_draw(
  		{
 -			if (shader->base.type == _shader_type_environment)
 +			struct model4_look const *look; struct body5_part const *body5_cut; unsigned long body5_mask[BODY5_MASK];
@@ -9553,13 +9559,13 @@ index 19ef552..1d978c8 100644
  			{
 +				port_model_same = FALSE;
  				rasterizer_model_draw_environment_shader(
-@@ -604,4 +958,3 @@ void _rasterizer_model_draw(
+@@ -604,4 +961,3 @@ void _rasterizer_model_draw(
  				pixel32 cc1_pixel;
 -				struct shader_model const *shader_model = shader_model_get(shader);
 -				boolean alpha_blended_decal = TEST_FLAG(shader_model->model.flags, _shader_model_alpha_blended_decal_bit);
 +				boolean alpha_blended_decal = TEST_FLAG(look->flags, _shader_model_alpha_blended_decal_bit);
  
-@@ -612,5 +965,5 @@ void _rasterizer_model_draw(
+@@ -612,5 +968,5 @@ void _rasterizer_model_draw(
  
 -				if (shader_model->model.reflection_cutoff_distance != 0.f)
 +				if (look->reflection_cutoff_distance != 0.f)
@@ -9567,7 +9573,7 @@ index 19ef552..1d978c8 100644
 -					reflection_scale = PIN((distance - shader_model->model.reflection_cutoff_distance) / (shader_model->model.reflection_falloff_distance - shader_model->model.reflection_cutoff_distance), 0.f, 1.f);
 +					reflection_scale = PIN((distance - look->reflection_cutoff_distance) / (look->reflection_falloff_distance - look->reflection_cutoff_distance), 0.f, 1.f);
  				}
-@@ -621,5 +974,10 @@ void _rasterizer_model_draw(
+@@ -621,5 +977,10 @@ void _rasterizer_model_draw(
  
 +				int short_program = NONE; boolean both_faces = FALSE;
 +				int same = port_model_same, state = alpha_blended_decal | !!TEST_FLAG(look->flags, _shader_model_not_alpha_tested_bit) << 1 | !!TEST_FLAG(local_parameters->geometry_flags, _rasterizer_geometry_no_zbuffer_bit) << 2 | !!port_sky_now << 3;
@@ -9579,7 +9585,7 @@ index 19ef552..1d978c8 100644
 +					SetRenderStateSmart(D3DRS_ZENABLE, port_sky_now);
 +					if (port_sky_now) { SetRenderStateSmart(D3DRS_ZWRITEENABLE, FALSE); SetRenderStateSmart(D3DRS_ZFUNC, D3DCMP_LESSEQUAL); }
  					SetRenderStateSmart(D3DRS_ZBIAS, 0);
-@@ -644,47 +1002,75 @@ void _rasterizer_model_draw(
+@@ -644,47 +1005,75 @@ void _rasterizer_model_draw(
  				SetRenderStateSmart(D3DRS_BLENDOP, D3DBLENDOP_ADD);
 -				SetRenderStateSmart(D3DRS_ALPHATESTENABLE, !alpha_blended_decal && !TEST_FLAG(shader_model->model.flags, _shader_model_not_alpha_tested_bit));
 +				SetRenderStateSmart(D3DRS_ALPHATESTENABLE, !alpha_blended_decal && !TEST_FLAG(look->flags, _shader_model_not_alpha_tested_bit));
@@ -9696,7 +9702,7 @@ index 19ef552..1d978c8 100644
 +							&self_illumination_color);
 +					}
  				}
-@@ -695,5 +1081,5 @@ void _rasterizer_model_draw(
+@@ -695,5 +1084,5 @@ void _rasterizer_model_draw(
  
 -				if (shader_model->model.self_illumination_color_source > 0 && shader_model->model.self_illumination_color_source < 5)
 +				if (look->self_illumination_color_source > 0 && look->self_illumination_color_source < 5)
@@ -9704,7 +9710,7 @@ index 19ef552..1d978c8 100644
 -					real_rgb_color const *external_color = &local_parameters->animation.colors[shader_model->model.self_illumination_color_source - 1];
 +					real_rgb_color const *external_color = &local_parameters->animation.colors[look->self_illumination_color_source - 1];
  
-@@ -708,5 +1094,5 @@ void _rasterizer_model_draw(
+@@ -708,5 +1097,5 @@ void _rasterizer_model_draw(
  
 -				if (shader_model->model.diffuse_change_color_source > 0 && shader_model->model.diffuse_change_color_source < 5)
 +				if (look->diffuse_change_color_source > 0 && look->diffuse_change_color_source < 5)
@@ -9712,24 +9718,24 @@ index 19ef552..1d978c8 100644
 -					diffuse_change_color = local_parameters->animation.colors[shader_model->model.diffuse_change_color_source - 1];
 +					diffuse_change_color = local_parameters->animation.colors[look->diffuse_change_color_source - 1];
  
-@@ -723,3 +1109,3 @@ void _rasterizer_model_draw(
+@@ -723,3 +1112,3 @@ void _rasterizer_model_draw(
  
 -				if (TEST_FLAG(shader_model->model.flags, _shader_model_true_atmospheric_fog_bit))
 +				if (TEST_FLAG(look->flags, _shader_model_true_atmospheric_fog_bit))
  				{
-@@ -736,4 +1122,4 @@ void _rasterizer_model_draw(
+@@ -736,4 +1125,4 @@ void _rasterizer_model_draw(
  				else if (local_parameters->skinning.node_matrix_count <= 1 &&
 -					(shader_model->model.multipurpose_map.index == NONE ||
 -					(shader_model->model.detail_mask == _shader_model_detail_mask_none &&
 +					(look->multipurpose_map == NONE ||
 +					(look->detail_mask == _shader_model_detail_mask_none &&
  					self_illumination_color.red == 0.f &&
-@@ -744,3 +1130,3 @@ void _rasterizer_model_draw(
+@@ -744,3 +1133,3 @@ void _rasterizer_model_draw(
  					diffuse_change_color.blue == 1.f)) &&
 -					(shader_model->model.reflection_map.index == NONE || !(reflection_scale > 0.f)))
 +					(look->reflection_map == NONE || !(reflection_scale > 0.f)))
  				{
-@@ -753,3 +1139,48 @@ void _rasterizer_model_draw(
+@@ -753,3 +1142,48 @@ void _rasterizer_model_draw(
  
 -				rasterizer_set_vertex_shader_permutation(_vertex_shader_model, vertex_buffer ? vertex_buffer->type : rasterizer_dynamic_vertices_get_type(dynamic_vertex_buffer_index), vertex_shader_permutation);
 +				{	/* a reflection shows only with a map and some strength; the tint for special views puts its own colour there */
@@ -9779,7 +9785,7 @@ index 19ef552..1d978c8 100644
 +					port_mix[k][0]++; port_mix[k][1] += triangle_count;
 +				}
  
-@@ -764,6 +1195,6 @@ void _rasterizer_model_draw(
+@@ -764,6 +1198,6 @@ void _rasterizer_model_draw(
  					{
 -						reflection_scale * shader_model->model.reflection_view_perpendicular_color.alpha * local_parameters->lighting.reflection_tint_color.alpha,
 -						shader_model->model.reflection_view_perpendicular_color.red * local_parameters->lighting.reflection_tint_color.red,
@@ -9790,7 +9796,7 @@ index 19ef552..1d978c8 100644
 +						look->perpendicular.green * local_parameters->lighting.reflection_tint_color.green,
 +						look->perpendicular.blue * local_parameters->lighting.reflection_tint_color.blue
  					};
-@@ -771,6 +1202,6 @@ void _rasterizer_model_draw(
+@@ -771,6 +1205,6 @@ void _rasterizer_model_draw(
  					{
 -						reflection_scale * shader_model->model.reflection_view_parallel_color.alpha * local_parameters->lighting.reflection_tint_color.alpha,
 -						shader_model->model.reflection_view_parallel_color.red * local_parameters->lighting.reflection_tint_color.red,
@@ -9801,12 +9807,12 @@ index 19ef552..1d978c8 100644
 +						look->parallel.green * local_parameters->lighting.reflection_tint_color.green,
 +						look->parallel.blue * local_parameters->lighting.reflection_tint_color.blue
  					};
-@@ -778,3 +1209,3 @@ void _rasterizer_model_draw(
+@@ -778,3 +1212,3 @@ void _rasterizer_model_draw(
  					{
 -						{ shader_model->model.detail_map_scale, shader_model->model.detail_map_scale * shader_model->model.detail_map_v_scale, 1.f, 1.f },
 +						{ look->detail_u, look->detail_v, 1.f, 1.f },
  						{ 1.f, 0.f, 0.f, 0.f },
-@@ -793,23 +1224,27 @@ void _rasterizer_model_draw(
+@@ -793,23 +1227,27 @@ void _rasterizer_model_draw(
  
 -					shader_texture_animation_evaluate(
 -						&shader_model->model.animation,
@@ -9851,23 +9857,23 @@ index 19ef552..1d978c8 100644
 +						model7_copy(port_sent.effect, vsh_constants__effect, VSH_CONSTANTS__EFFECT_COUNT);
 +					}
  				}
-@@ -823,3 +1258,3 @@ void _rasterizer_model_draw(
+@@ -823,3 +1261,3 @@ void _rasterizer_model_draw(
  					real vsh_constants__effect[VSH_CONSTANTS__EFFECT_COUNT][4] =
 -					{
 +					{	/* sent over the other each time */
  						{ 0.f, 0.f, 0.f, 0.f },
-@@ -833,2 +1268,4 @@ void _rasterizer_model_draw(
+@@ -833,2 +1271,4 @@ void _rasterizer_model_draw(
  
 +					*(unsigned long *)port_sent.effect = 0x7fffffff;                 /* no such value: the next part sends its own again */
 +
  					D3DCALL(success, IDirect3DDevice8_SetVertexShaderConstant(global_d3d_device,
-@@ -844,3 +1281,4 @@ void _rasterizer_model_draw(
+@@ -844,3 +1284,4 @@ void _rasterizer_model_draw(
  
 -				if (rasterizer_debug_options.draw_environment_fog && !TEST_FLAG(local_parameters->geometry_flags, _rasterizer_geometry_no_fog_bit))
 +				if (same && !port_model_new) { cc0_pixel = port_sent.cc0; cc0_error_pixel = port_sent.cc0_error; cc1_pixel = port_sent.cc1; }
 +				else if (rasterizer_debug_options.draw_environment_fog && !TEST_FLAG(local_parameters->geometry_flags, _rasterizer_geometry_no_fog_bit))
  				{
-@@ -893,7 +1331,8 @@ void _rasterizer_model_draw(
+@@ -893,7 +1334,8 @@ void _rasterizer_model_draw(
  
 +				port_sent.cc0 = cc0_pixel; port_sent.cc0_error = cc0_error_pixel; port_sent.cc1 = cc1_pixel; port_model_new = FALSE;
  				rasterizer_model_set_pixel_shader(
@@ -9880,7 +9886,7 @@ index 19ef552..1d978c8 100644
 +					look->detail_mask,
 +					port_color_to_pixel32(&diffuse_change_color),
  					cc0_pixel,
-@@ -901,6 +1340,15 @@ void _rasterizer_model_draw(
+@@ -901,6 +1343,15 @@ void _rasterizer_model_draw(
  					cc1_pixel,
 -					TEST_FLAG(shader_model->model.flags, _shader_model_detail_after_reflection_bit),
 -					TEST_FLAG(shader_model->model.flags, _shader_model_true_atmospheric_fog_bit));
@@ -9899,17 +9905,17 @@ index 19ef552..1d978c8 100644
 +				if (both_faces && short_program != NONE && short_program != _port_short_scenery) { *(unsigned long *)0x18f564 = FALSE; PORT_DEVICE[2] |= 0x20; }
 +				port_device_remember();
  
-@@ -913,3 +1361,3 @@ void _rasterizer_model_draw(
+@@ -913,3 +1364,3 @@ void _rasterizer_model_draw(
  
 -				if (TEST_FLAG(shader_model->model.flags, _shader_model_two_sided_bit))
 +				if (TEST_FLAG(look->flags, _shader_model_two_sided_bit) && !both_faces)
  				{
-@@ -917,3 +1365,3 @@ void _rasterizer_model_draw(
+@@ -917,3 +1368,3 @@ void _rasterizer_model_draw(
  					{
 -						{ shader_model->model.detail_map_scale, shader_model->model.detail_map_scale * shader_model->model.detail_map_v_scale, 1.f, -1.f },
 +						{ look->detail_u, look->detail_v, 1.f, -1.f },
  						{ 1.f, 0.f, 0.f, 0.f },
-@@ -922,14 +1370,11 @@ void _rasterizer_model_draw(
+@@ -922,14 +1373,11 @@ void _rasterizer_model_draw(
  
 -					shader_texture_animation_evaluate(
 -						&shader_model->model.animation,
@@ -9930,12 +9936,12 @@ index 19ef552..1d978c8 100644
 +					vsh_constants__texscale[2][2] = look->translucency;
 +					memcpy(port_sent.scale, vsh_constants__texscale, sizeof port_sent.scale);
  
-@@ -940,3 +1385,3 @@ void _rasterizer_model_draw(
+@@ -940,3 +1388,3 @@ void _rasterizer_model_draw(
  					SetRenderStateSmart(D3DRS_CULLMODE, D3DCULL_CW);
 -					rasterizer_draw(triangle_buffer, dynamic_triangle_buffer_index, 0, triangle_count, vertex_buffer, dynamic_vertex_buffer_index);
 +					rasterizer_draw(triangle_buffer, dynamic_triangle_buffer_index, 0, triangle_count, vertex_buffer, dynamic_vertex_buffer_index); port_device_remember();
  
-@@ -1016,2 +1461,16 @@ struct transparent_geometry_group *_rasterizer_model_transparent_geometry_submit
+@@ -1016,2 +1464,16 @@ struct transparent_geometry_group *_rasterizer_model_transparent_geometry_submit
  
 +			if (draw_immediately_allowed && TEST_FLAG(geometry_flags, _rasterizer_geometry_no_queue_bit) && BODY5_OPT(O_body5_none) && BODY5_HERE && local_model_effect_type == _render_model_effect_type_none &&
 +				body5_one_sided(shader) && body5_nothing(triangle_buffer, triangle_count, vertex_buffer))
@@ -9952,7 +9958,7 @@ index 19ef552..1d978c8 100644
 +				return NULL;
 +			}
  			if (draw_immediately_allowed && TEST_FLAG(geometry_flags, _rasterizer_geometry_no_queue_bit))
-@@ -1107,3 +1566,3 @@ struct transparent_geometry_group *_rasterizer_model_transparent_geometry_submit
+@@ -1107,3 +1569,3 @@ struct transparent_geometry_group *_rasterizer_model_transparent_geometry_submit
  					rasterizer_transparent_geometry_groups_end();
 -					local_pixel_shader_dirty_flag = TRUE;
 +					port_model_same = FALSE; local_pixel_shader_dirty_flag = TRUE;

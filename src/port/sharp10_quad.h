@@ -9,10 +9,11 @@ extern int port_pictures; IDirect3DBaseTexture8 *port_texture_own(struct bitmap_
 int sharp10_rest;		/* until this picture: the texture memory was full. Not drawn, the redrawn pictures are the first to go */
 extern struct small6_picture const *small6_picture(struct bitmap_data const *bitmap);
 
+static void sharp12_forget(void); static IDirect3DBaseTexture8 *sharp12_find(struct bitmap_data const *b, real *to);		/* sharp12_quad.h */
 void sharp10_forget(void)		/* another level: its pictures are others */
 {
 	int i; for (i = 0; i < sharp10_count; i++) if (sharp10_pictures[i].own.cache_block_index != NONE) port_texture_own_end(&sharp10_pictures[i].own);
-	sharp10_count = 0; sharp10_busy = 0;
+	sharp10_count = 0; sharp10_busy = 0; sharp12_forget();
 }
 static unsigned long sharp10_bits(int v, int other, int first)		/* the place of a pixel in a texture: the bits of x and y in turn, x first; when one has no more, only the other's */
 {
@@ -72,14 +73,16 @@ static void sharp10_work(struct sharp10_picture *p)
 /* the picture to draw instead, or NULL. to[4]: its texture coordinates are u * to[0] + to[1], v * to[2] + to[3], counted in dots */
 static IDirect3DBaseTexture8 *sharp10_find(struct rasterizer_dynamic_screen_geometry_parameters const *q, struct dynamic_screen_vertex const *v, real *to)
 {
-	struct bitmap_data const *b = q->map[0]; struct sharp10_picture *p; IDirect3DBaseTexture8 *t; real s = PORT_OUT_H / 480.f, w, h; int i, meter = q->meter_parameters != NULL;
+	int m = q->doing_plasma_effect ? 2 : 0;		/* the menu draws its pictures as the third one, with a shimmer */ struct bitmap_data const *b = q->map[m]; struct sharp10_picture *p; IDirect3DBaseTexture8 *t; real s = PORT_OUT_H / 480.f, w, h; int i, meter = q->meter_parameters != NULL, coloured = b->format == _bitmap_format_dxt3 || b->format == _bitmap_format_dxt5;
 
-	if (!(port_opt[O_sharp10] & 2) || port_pictures < sharp10_rest || (PORT_OUT_H != 720 && PORT_OUT_H != 540) || q->map[1] || q->map_wrapped[0] || q->map_anchor_screen[0] || q->map_offset[0] || q->offset || port_quad_opaque || !port_full_window() ||
-		b->type != _bitmap_type_2d || b->mipmap_count || b->width > SHARP10_WIDEST || b->height > SHARP10_WIDEST || (b->format != _bitmap_format_ay8 && b->format != _bitmap_format_a8y8) ||
-		q->map_texture_scale[0].i != 1.f || q->map_texture_scale[0].j != 1.f || q->map_scale[0].i != 1.f || q->map_scale[0].j != 1.f) return NULL;
+	if (m && !coloured) return NULL;
+	if (!(port_opt[O_sharp10] & (coloured ? 8 : 2)) || port_pictures < sharp10_rest || (PORT_OUT_H != 720 && PORT_OUT_H != 540) || (!m && q->map[1]) || q->map_wrapped[m] || q->map_anchor_screen[m] || q->map_offset[m] || q->offset || port_quad_opaque || !port_full_window() ||
+		b->type != _bitmap_type_2d || b->mipmap_count || (coloured ? meter || q->framebuffer_blend_function != _shader_framebuffer_blend_function_alpha_blend : b->width > SHARP10_WIDEST || b->height > SHARP10_WIDEST || (b->format != _bitmap_format_ay8 && b->format != _bitmap_format_a8y8)) ||
+		q->map_texture_scale[m].i != 1.f || q->map_texture_scale[m].j != 1.f || q->map_scale[m].i != 1.f || q->map_scale[m].j != 1.f) return NULL;
 	/* upright, and a dot of it is a dot of 640x480 */
 	w = v[1].position.x - v[0].position.x - (v[1].texcoord.x - v[0].texcoord.x) * b->width; h = v[2].position.y - v[0].position.y - (v[2].texcoord.y - v[0].texcoord.y) * b->height;
 	if (v[0].position.x != v[3].position.x || v[0].position.y != v[1].position.y || v[0].texcoord.x != v[3].texcoord.x || v[0].texcoord.y != v[1].texcoord.y || w > .02f || w < -.02f || h > .02f || h < -.02f) return NULL;
+	if (coloured) return sharp12_find(b, to);
 	for (i = 0; i < sharp10_count; i++) if (sharp10_pictures[i].source == b && sharp10_pictures[i].meter == meter) break;
 	p = sharp10_pictures + i;
 	if (i == sharp10_count)

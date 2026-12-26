@@ -1,0 +1,63 @@
+/* The game's side of sharp12.h; included by rasterizer_xbox_dynavobgeom.c after sharp10_quad.h. Option sharp10, bit 8.
+   Like the redrawn pictures of the HUD they lie in the texture cache and are the first to go when their place is needed. */
+#include "sharp12.h"
+enum { SHARP12_PICTURES = 32, SHARP12_CYCLES = 2000000 /* 2.7 ms of a picture at most, while one is being made */, SHARP12_LARGEST = 0x1a0000 };
+struct sharp12_picture { struct bitmap_data const *source; struct bitmap_data own; int state, wait, x0, y0; };	/* state: 0 nothing yet, 1 being made, 2 there, 3 never */
+static struct sharp12_picture sharp12_pictures[SHARP12_PICTURES], *sharp12_busy; static struct sharp12_job sharp12_now; static int sharp12_count; int sharp12_made;
+
+static void sharp12_forget(void)
+{
+	int i; for (i = 0; i < sharp12_count; i++) if (sharp12_pictures[i].own.cache_block_index != NONE) port_texture_own_end(&sharp12_pictures[i].own);
+	sharp12_count = 0; sharp12_busy = 0;
+}
+static void sharp12_work(struct sharp12_picture *p)
+{
+	unsigned start = PACE6_NOW(); static int when; static unsigned char line[SHARP12_STRIP * 3 / 2 * 4]; unsigned long const *h; IDirect3DBaseTexture8 *to; struct sharp12_job *j = &sharp12_now; long pitch;
+
+	if (when == port_pictures) return;
+	if (!p->state && (sharp12_busy || port_pictures < p->wait)) return;
+	h = (unsigned long const *)_texture_cache_bitmap_get_hardware_format((struct bitmap_data *)p->source, FALSE, FALSE);
+	if (!p->state)
+	{
+		if (!h) return;
+		if ((h[3] >> 8 & 0xff) != (p->source->format == _bitmap_format_dxt5 ? 0x0f : 0x0e) || 1 << (h[3] >> 20 & 15) != p->source->width || 1 << (h[3] >> 24 & 15) != p->source->height) { p->state = 3; return; }
+		j->data = (unsigned char const *)(0x80000000 | h[1]); j->w = p->source->width; j->h = p->source->height; j->five = p->source->format == _bitmap_format_dxt5;
+		if (PORT_OUT_H == 720) { j->num = 3; j->den = 2; } else { j->num = 9; j->den = 8; }
+		if (!sharp12_begin(j)) { p->state = 3; return; }
+		pitch = j->out_w * 4 + 63 & ~63; if (pitch * j->out_h > SHARP12_LARGEST) { p->state = 3; return; }
+		p->wait = port_pictures + 90; p->x0 = j->x0; p->y0 = j->y0;
+		if (!(to = port_texture_own(&p->own, pitch * j->out_h, p->source->tag_index))) return;
+		to->Format = (D3DFMT_LIN_A8R8G8B8 << D3DFORMAT_FORMAT_SHIFT) | (1 << D3DFORMAT_MIPMAP_SHIFT) | (2 << D3DFORMAT_DIMENSION_SHIFT) | D3DFORMAT_BORDERSOURCE_COLOR | D3DFORMAT_DMACHANNEL_A;
+		to->Size = (pitch / 64 - 1) << D3DSIZE_PITCH_SHIFT | (j->out_h - 1) << D3DSIZE_HEIGHT_SHIFT | (j->out_w - 1);
+		p->state = 1; sharp12_busy = p;
+	}
+	if (sharp12_busy != p) return;
+	if (!_texture_cache_bitmap_get_hardware_format(&p->own, FALSE, FALSE)) { p->state = 0; sharp12_busy = 0; return; }
+	if (!h) { port_texture_own_end(&p->own); p->state = 0; p->wait = port_pictures + 90; sharp12_busy = 0; return; }
+	j->data = (unsigned char const *)(0x80000000 | h[1]); pitch = j->out_w * 4 + 63 & ~63; when = port_pictures;
+	do { int x, y, n = sharp12_row(j, &x, &y, line); memcpy((char *)p->own.base_address + y * pitch + x * 4, line, n * 4); } while (!sharp12_done(j) && PACE6_NOW() - start < SHARP12_CYCLES);
+	if (sharp12_done(j)) { __asm__ volatile("sfence"); p->state = 2; sharp12_busy = 0; sharp12_made++; }
+}
+/* as sharp10_find, which has looked at everything but the picture itself */
+static IDirect3DBaseTexture8 *sharp12_find(struct bitmap_data const *b, real *to)
+{
+	struct sharp12_picture *p; IDirect3DBaseTexture8 *t; real s = PORT_OUT_H / 480.f; int i;
+
+	for (i = 0; i < sharp12_count; i++) if (sharp12_pictures[i].source == b) break;
+	p = sharp12_pictures + i;
+	if (i == sharp12_count)
+	{
+		if (i == SHARP12_PICTURES)		/* a long walk through the menus: from the start */
+		{
+			if (!sharp12_busy) sharp12_forget();
+			return NULL;
+		}
+		if (b->width < 16 || b->height < 16 || !strstr(tag_get_name(b->tag_index), "ui\\shell\\")) return NULL;
+		sharp12_count++; memset(p, 0, sizeof *p); p->source = b; p->own.cache_block_index = NONE;
+	}
+	if (p->state == 3) return NULL;
+	if (p->state < 2) { sharp12_work(sharp12_busy ? sharp12_busy : p); if (p->state != 2) return NULL; }
+	if (!(t = (IDirect3DBaseTexture8 *)_texture_cache_bitmap_get_hardware_format(&p->own, FALSE, FALSE))) { p->state = 0; p->wait = port_pictures + SHARP10_AGAIN; return NULL; }
+	to[0] = b->width * s; to[1] = -p->x0 * s + .02f; to[2] = b->height * s; to[3] = -p->y0 * s + .02f;
+	return t;
+}
