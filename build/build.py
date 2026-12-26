@@ -65,7 +65,7 @@ open(OUT+'/abs.s','w').write(''.join('.globl "%s"\n.set "%s", %#x\n'%(n,n,a) for
 subprocess.run(['clang','--target=i386-pc-windows-msvc','-c',OUT+'/abs.s','-o',OUT+'/abs.obj'],check=True)
 json.dump(S,open(OUT+'/bound.json','w'),indent=0)
 open(OUT+'/rsp','w').write('\n'.join(objs+[OUT+'/abs.obj']))
-r=subprocess.run(['lld-link','/nologo','/entry:port_main','/subsystem:console','/base:%#x'%BASE,'/fixed','/safeseh:no','/alternatename:?error@@YAXFPBDZZ=_error','/include:@port_enet_recv@16','/include:_port_xdk_hooks','/opt:ref','/opt:noicf','/nodefaultlib','/out:'+OUT+'/halo.exe','/map:'+OUT+'/halo.map','/errorlimit:0',*LINK,'@'+OUT+'/rsp',NX+'/lib/libpdclib.lib',NX+'/lib/libxboxrt.lib'],capture_output=True,text=True)
+r=subprocess.run(['lld-link','/nologo','/entry:port_main','/subsystem:console','/base:%#x'%BASE,'/fixed','/safeseh:no','/alternatename:?error@@YAXFPBDZZ=_error',*([] if '-DPORT_PLAYER' in F else ['/include:@port_enet_recv@16']),'/include:_port_xdk_hooks','/opt:ref','/opt:noicf','/nodefaultlib','/out:'+OUT+'/halo.exe','/map:'+OUT+'/halo.map','/errorlimit:0',*LINK,'@'+OUT+'/rsp',NX+'/lib/libpdclib.lib',NX+'/lib/libxboxrt.lib'],capture_output=True,text=True)
 un=re.findall(r'undefined symbol: (.*)',r.stderr); print('bound to retail:',len(S),'| undefined:',len(un)); print('  '+'\n  '.join(un[:70]))
 o=[l for l in r.stderr.splitlines() if 'error' in l and 'undefined symbol' not in l]; print('\n'.join(o[:15]))
 if not r.returncode: print(subprocess.run([LL+'/llvm-readobj','--sections',OUT+'/halo.exe'],capture_output=True,text=True).stdout and subprocess.run(['objdump','-h',OUT+'/halo.exe'],capture_output=True,text=True).stdout)

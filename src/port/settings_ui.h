@@ -1,10 +1,10 @@
 /* The display settings panel over the pause menu; the main menu has a screen of its own, settings_screens.h. Included by ui_widget.c. */
 static struct { boolean open; short row; unsigned long held, since; } port_panel;
 static char const *const port_panel_names[PORT_ROWS] = { "Resolution", "Shape", "Frame counter", "Target frame rate", "Detail", "Smoke", "Graphics chip" };
-static char const *const port_panel_values[PORT_ROWS][5] = { { "1080p", "720p", "540p", "480p" }, { "16:9", "4:3 bars", "4:3 direct" }, { "Off", "On" }, { "30 fps", "60 fps" }, { "Full", "Dynamic", "Reduced" }, { "Full", "Light" }, { "233 MHz", "266 MHz" } };
+static char const *const port_panel_values[PORT_ROWS][5] = { { PORT_WITH_1080("1080p",) "720p", "540p", "480p" }, { "16:9", "4:3 bars", "4:3 direct" }, { "Off", "On" }, { "30 fps", "60 fps" }, { "Full", "Dynamic", "Reduced" }, { "Full", "Light" }, { "233 MHz", "266 MHz" } };
 static char const *const port_panel_help[PORT_ROWS + 1] = {
 	"Fewer lines run faster. Changing this needs a restart.", "4:3 runs faster. Direct: 960x720 itself, for Stellar. Needs a restart.", "Shows pictures per second in the corner.",
-	"30 is steadier, 60 is smoother. 1080p always runs at 30.", "Dynamic: coarser only when the target would be missed.",
+	"30 is steadier, 60 is smoother." PORT_WITH_1080(" 1080p always runs at 30."), "Dynamic: coarser only when the target would be missed.",
 	"Light: thinner smoke, faster in big fights.", "266 MHz is faster and warmer. 233 MHz is the original speed.", "Starts the game again with the new picture." };
 static boolean port_panel_allowed(void)
 {
@@ -49,9 +49,9 @@ static boolean port_panel_process(void)
 	if (new_ & up) port_panel.row = (port_panel.row + rows - 1) % rows;
 	if (new_ & down) port_panel.row = (port_panel.row + 1) % rows;
 	if (new_ & (up | down)) ui_play_audio_feedback_sound(_audio_feedback_cursor);
-	if (port_panel.row < PORT_ROWS && (new_ & (left | right | a)) && !(port_panel.row == PORT_ROW_RATE && port_choice_get(0) == 0))
+	if (port_panel.row < PORT_ROWS && (new_ & (left | right | a)) && !(port_panel.row == PORT_ROW_RATE && PORT_IS_1080(port_choice_get(0))))
 	{
-		count = !port_panel.row ? 4 : port_panel.row == S_detail || port_panel.row == S_shape ? 3 : 2; port_choice_set(port_panel.row, (port_choice_get(port_panel.row) + (new_ & left ? count - 1 : 1)) % count);
+		count = !port_panel.row ? PORT_SIZES : port_panel.row == S_detail || port_panel.row == S_shape ? 3 : 2; port_choice_set(port_panel.row, (port_choice_get(port_panel.row) + (new_ & left ? count - 1 : 1)) % count);
 		port_settings_apply();
 		ui_play_audio_feedback_sound(_audio_feedback_cursor);
 	}
@@ -90,7 +90,7 @@ static void port_panel_render(void)
 			else
 			{
 				port_panel_text(L + 26, y, 340, _text_justification_left, color, port_panel_names[i]);
-				port_panel_text(340, y, R - 26, _text_justification_right, color, port_panel_values[i][i == PORT_ROW_RATE && port_choice_get(0) == 0 ? 0 : port_choice_get(i)]);
+				port_panel_text(340, y, R - 26, _text_justification_right, color, port_panel_values[i][i == PORT_ROW_RATE && PORT_IS_1080(port_choice_get(0)) ? 0 : port_choice_get(i)]);
 			}
 		}
 		port_panel_text(L, 350, R, _text_justification_center, 0xffc0d4ec, i > 0 && port_panel.row < PORT_ROWS + 1 ? port_panel_help[port_panel.row] : "");

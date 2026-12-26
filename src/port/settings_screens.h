@@ -21,8 +21,17 @@ static float port_crop_x, port_crop_y;
 static char const *const port_text_items[] = { "PLAYER PROFILES", "DISPLAY SETTINGS", NULL };
 static char const *const port_text_about[] = { "Change the name, controls and\rcolor of a player profile.", "Set the resolution, smoothness\rand other picture options.", NULL };
 static char const *const port_text_labels[] = { "RESOLUTION:", "SHAPE:", "FRAME COUNTER:", "TARGET FRAME RATE:", "DETAIL:", "SMOKE:", "GRAPHICS CHIP:", NULL };
+#ifdef PORT_PLAYER		/* 1080 lines are not offered yet: too little memory is left for textures, and a change of level can hang */
+#define PORT_WITH_1080(...)
+#define PORT_IS_1080(choice) 0
+enum { PORT_SIZES = 3 };
+#else
+#define PORT_WITH_1080(...) __VA_ARGS__
+#define PORT_IS_1080(choice) ((choice) == 0)
+enum { PORT_SIZES = 4 };
+#endif
 static char const *const port_text_help[] = {
-	"Very sharp but slow: up to 30 pictures.\rFor Stellar, with its Force 1080p30 setting on.", "A sharp picture.", "Between 720p and 480p.\rFits 1080p and 4K TVs evenly.", "A softer picture. Runs fastest.",
+	PORT_WITH_1080("Very sharp but slow: up to 30 pictures.\rFor Stellar, with its Force 1080p30 setting on.",) "A sharp picture.", "Between 720p and 480p.\rFits 1080p and 4K TVs evenly.", "A softer picture. Runs fastest.",
 	"Widescreen.", "The original shape. Runs faster.\rBlack bars at the sides of a widescreen TV.", "Sends 960x720 or 720x540 itself, for Stellar.\rNo picture? Start again: it goes back to bars.",
 	"No frame counter.", "Shows pictures per second\rin the corner of the screen.",
 	"As in the original game. Steady, and with\rtwice the time for each picture.", "Smoother. Can dip in big fights.",
@@ -31,11 +40,11 @@ static char const *const port_text_help[] = {
 	"The original speed.", "Faster, and runs a little warmer.",
 	"1080p always runs at 30 pictures\rper second, the most it allows.", NULL };
 static char const *const port_text_ask[] = { "The game must restart\rto change resolution.\rRestart now?", NULL };
-static char const *const port_text_choice[PORT_ROWS][6] = { { "1080P", "720P", "540P", "480P", NULL }, { "16:9", "4:3 BARS", "4:3 DIRECT", NULL }, { "OFF", "ON", NULL }, { "30 FPS", "60 FPS", NULL }, { "FULL", "DYNAMIC", "REDUCED", NULL }, { "FULL", "LIGHT", NULL }, { "233 MHZ", "266 MHZ", NULL } };
+static char const *const port_text_choice[PORT_ROWS][6] = { { PORT_WITH_1080("1080P",) "720P", "540P", "480P", NULL }, { "16:9", "4:3 BARS", "4:3 DIRECT", NULL }, { "OFF", "ON", NULL }, { "30 FPS", "60 FPS", NULL }, { "FULL", "DYNAMIC", "REDUCED", NULL }, { "FULL", "LIGHT", NULL }, { "233 MHZ", "266 MHZ", NULL } };
 
 /* the rows are the settings in their order; only the sizes are listed from large to small: 1080, 720, 540, 480 */
-static short const port_sizes[4] = { 3, 0, 2, 1 };
-static short port_choice_get(short row) { short i; if (row) return port_set[row]; for (i = 0; i < 3 && port_sizes[i] != port_set[S_size]; i++) ; return i; }
+static short const port_sizes[PORT_SIZES] = { PORT_WITH_1080(3,) 0, 2, 1 };
+static short port_choice_get(short row) { short i; if (row) return port_set[row]; for (i = 0; i < PORT_SIZES - 1 && port_sizes[i] != port_set[S_size]; i++) ; return i; }
 static void port_choice_set(short row, short value) { port_set[row] = row ? value : port_sizes[value]; }
 static struct ui_widget_definition *port_copy(short n, char const *name)
 {
@@ -148,7 +157,7 @@ static boolean port_rate_limit(struct widget_instance *list)
 	if (!row || !(size = port_spinner(row))) return FALSE;
 	for (i = 0; row && i < PORT_ROW_RATE; i++) row = row->next;
 	if (!row || !(rate = port_spinner(row))) return FALSE;
-	if (size->parameters.list_parameters.current_list_item_index == 0) { rate->parameters.list_parameters.number_of_items = 1; rate->parameters.list_parameters.current_list_item_index = 0; return TRUE; }
+	if (PORT_IS_1080(size->parameters.list_parameters.current_list_item_index)) { rate->parameters.list_parameters.number_of_items = 1; rate->parameters.list_parameters.current_list_item_index = 0; return TRUE; }
 	if (rate->parameters.list_parameters.number_of_items == 1) { rate->parameters.list_parameters.number_of_items = 2; rate->parameters.list_parameters.current_list_item_index = port_rate_wish; }
 	port_rate_wish = rate->parameters.list_parameters.current_list_item_index;
 	return FALSE;

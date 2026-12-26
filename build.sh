@@ -1,6 +1,7 @@
 #!/bin/bash
 # Builds the game from source and your own copy of it:  ./build.sh path/to/default.xbe
 # Needs Linux or WSL with git, python3, clang, lld and llvm (18 is what the releases use). The result is in $WORK/out/combat-optimized.xbe
+# TEST=1 makes our test build instead: with the network debug link (PORT_IP=192,168,1,50), benchmark player and 1080p. Never give that to anyone
 # WORK: where to work (default ./work; on WSL a folder inside Linux is much faster). HALO_GIT, OPENCE_GIT, NXDK_GIT: other places to clone from
 set -e; cd "$(dirname "$0")"; R=$PWD; X=$1; export WORK=${WORK:-$R/work}
 RETAIL=$(cat build/retail.sha256)
@@ -21,6 +22,6 @@ get opence "${OPENCE_GIT:-https://github.com/OpenCommunityEdition/OpenCE.git}" $
 	 make -s -j8 -C $NXDK $NXDK/lib/libpdclib.lib $NXDK/lib/libxboxrt.lib > $WORK/nxdk.log 2>&1) || { tail -20 $WORK/nxdk.log; exit 1; }; }
 rsync -a --delete "$R/src/port/" port/; rsync -a "$R/build/gen/" gen/; cp "$R"/build/{build.py,mkxbe.py,libsyms.json,halo.profdata} .
 export HALO_WORK=$WORK
-python3 build.py -DWIDE -O2 -flto=thin -DNOORDER -LINK=/mllvm:-enable-ext-tsp-block-placement=true -DPAGES_LESS=20 -SMALL -fprofile-use=$WORK/halo.profdata > build.log 2>&1 || { tail -20 build.log; exit 1; }
+python3 build.py -DWIDE -O2 -flto=thin -DNOORDER -LINK=/mllvm:-enable-ext-tsp-block-placement=true -DPAGES_LESS=20 $([ -n "$TEST" ] || echo -DPORT_PLAYER) -SMALL -fprofile-use=$WORK/halo.profdata > build.log 2>&1 || { tail -20 build.log; exit 1; }
 grep -E "error|undefined symbol" build.log && exit 1
 python3 mkxbe.py out/halo.exe out/combat-optimized.xbe | grep "^entry"; ls -la out/combat-optimized.xbe; sha256sum out/combat-optimized.xbe

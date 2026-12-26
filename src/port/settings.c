@@ -14,8 +14,15 @@ __declspec(dllimport) extern STR XeImageFileName[1];
 u32 EXP XLaunchNewImageA(char const *, void *);
 void port_clock_stock(void); void port_log(char const *, ...); int snprintf(char *, unsigned, char const *, ...);
 int port_out_w = 1280, port_out_h = 720, port_screen_w = 1280, port_side; float port_wide = 4.f / 3.f;
-int port_set[PORT_SETTINGS] = { 0, 0, 1, 1, 0, 0, 1, 0 }, port_running[2];      /* choices, see prof.h; what this start uses */
-static unsigned char const g_choices[PORT_SETTINGS] = { 4, 3, 2, 2, 3, 2, 2, 3 };
+#ifdef PORT_PLAYER
+#define FIRST_SETTINGS { 1, 0, 0, 1, 0, 0, 0, 0 }	/* 480 lines, 16:9, 60, full detail, the chip at its original speed: faster is the player's choice */
+#define SIZES 3		/* no 1080 lines yet */
+#else
+#define FIRST_SETTINGS { 0, 0, 1, 1, 0, 0, 1, 0 }
+#define SIZES 4
+#endif
+int port_set[PORT_SETTINGS] = FIRST_SETTINGS, port_running[2];      /* choices, see prof.h; what this start uses */
+static unsigned char const g_choices[PORT_SETTINGS] = { SIZES, 3, 2, 2, 3, 2, 2, 3 };
 /* the count in the file stays at the first seven: older builds read them, and a file of theirs lacks only the last */
 enum { OLD_SETTINGS = 7 };
 struct file { u32 mark, count; int set[PORT_SETTINGS]; };
@@ -48,7 +55,11 @@ void port_settings_load(void)
 	/* 4:3 DIRECT sends a mode the television may not know. Its first start is a trial (1, then 2); when the player never got anywhere with it, the next start uses bars again */
 	if (port_set[S_trial] == 2) { port_log("4:3 direct was never seen working: bars again"); port_set[S_shape] = 1; port_set[S_trial] = 0; port_settings_save(); }
 	else if (port_set[S_trial] == 1) { port_set[S_trial] = 2; port_settings_save(); }
-	port_running[0] = port_set[S_size]; port_running[1] = port_set[S_shape]; if (h) port_settings_apply();
+	port_running[0] = port_set[S_size]; port_running[1] = port_set[S_shape]; 
+#ifndef PORT_PLAYER
+	if (h)
+#endif
+	port_settings_apply();
 	port_log("display settings: size %d shape %d fps %d smooth %d detail %d smoke %d clock %d (%d)%s", port_set[0], port_set[1], port_set[2], port_set[3], port_set[4], port_set[5], port_set[6], port_set[7], h ? "" : " (no file)");
 }
 void port_settings_save(void)

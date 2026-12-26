@@ -31,8 +31,9 @@ for n,f,raw in S:
     elif n!='.text': out.append((n,f[0],f[1],f[2],raw))
 # receive hook of the debug link: the interrupt's call to CXnEnet::EnetRecv goes to port_enet_recv first
 import re as _re
-hook=int(_re.search(r'port_enet_recv@16\s+([0-9a-f]{8,16})',open('out/halo.map').read())[1],16)
+hook=_re.search(r'port_enet_recv@16\s+([0-9a-f]{8,16})',open('out/halo.map').read()); hook=hook and int(hook[1],16)      # not there in the build for players
 for i,(n_,f_,va_,vs_,raw_) in enumerate(out):
+    if not hook: break
     if va_<=0x1b366b<va_+vs_:
         b_=bytearray(raw_); o_=0x1b366b-va_; assert b_[o_]==0xE8 and struct.unpack_from('<i',b_,o_+1)[0]+0x1b3670==0x1b404b; struct.pack_into('<i',b_,o_+1,hook-0x1b3670); out[i]=(n_,f_,va_,vs_,bytes(b_)); print('receive hook',hex(hook)); break
 else: raise SystemExit('network code not found')

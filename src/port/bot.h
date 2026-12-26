@@ -152,6 +152,9 @@ static void port_bot(short local_player, real seconds, struct input_blob *input)
 {
 	struct player_control *p = player_control_get(local_player); real most = seconds * 5.f; long now = game_time_get();
 	static long last, run; extern int port_run;
+#ifdef PORT_PLAYER
+	return;
+#endif
 	if (local_player) return;
 	if ((now < last && now < 5) || run != port_run) { run = port_run; memset(&g_bot, 0, sizeof g_bot); memset(&port_bot_did, 0, sizeof port_bot_did); g_bot.seed = 0x4a11; g_bot.target = NONE; g_bot.time = -1; }
 	last = now;                                                 /* a new level: forget everything, before there is a player */

@@ -85,7 +85,13 @@ void port_stamp(int id)
 /* from here on the time belongs to another phase; the chip is not asked */
 static void phase_only(int id) { u32 now = tsc(); g_slot[g_cur].cpu[g_phase] += now - g_last; g_last = now; g_phase = id; }
 
-/* ---- network */
+/* ---- network. PORT_PLAYER, the build for players (build.sh), has no debug link, no commands, no bot and no benchmark */
+#ifdef PORT_PLAYER
+void port_net_send(int type, void const *d, int n) { }
+void port_net_log(char const *s, int n) { }
+#define PORT_LISTENED 0
+#else
+#define PORT_LISTENED g_peer.known
 struct packet { u8 *data; u16 len, flags; struct packet *next; void (__fastcall *done)(void *, int, struct packet *); };
 enum { TX = 12, FRAME = 1500 };
 static struct tx { struct packet p; volatile long busy; u8 buf[14 + FRAME]; } g_tx[TX];
@@ -151,12 +157,16 @@ void port_net_log(char const *s, int n)
 }
 static u32 number(char **p) { u32 v = 0; char *s = *p; int hex = 0; while (*s == ' ') s++; if (s[0] == '0' && s[1] == 'x') { hex = 1; s += 2; }
 	for (;; s++) { int c = *s, x = c >= '0' && c <= '9' ? c - '0' : hex && c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; if (x < 0) break; v = v * (hex ? 16 : 10) + x; } *p = s; return v; }
+#endif
 static int mapped(u32 a, u32 n)                                                 /* a script may ask for any address: only touch memory that is there */
 {
 	u32 p, e = a + n - 1; if (!n || e < a) return 0;
 	for (p = a >> 12; p <= e >> 12; p++) { u32 d = ((u32 volatile *)0xC0300000)[p >> 10]; if (!(d & 1) || (!(d & 0x80) && !(((u32 volatile *)0xC0000000)[p] & 1))) return 0; }
 	return 1;
 }
+#ifdef PORT_PLAYER
+static void commands(void) { }
+#else
 static void commands(void)
 {
 	static int frozen;                                                          /* 'f 1': stand still between two pictures and only answer, to copy all memory at one moment (snap.py) */
@@ -173,6 +183,7 @@ static void commands(void)
 		g_cmd_out++;
 	}
 }
+#endif
 
 /* ---- the governor: when a frame would be late, shade more of it once per 2x2 pixels; go back as soon as there is time again */
 int port_step, port_level, port_late, port_unsynced; static u32 g_level_changes;
@@ -318,7 +329,7 @@ static void samples(void)
 		port_net_send(5, g_sampled[at], n * 64); g_sample_out += n;
 	}
 }
-/* ---- graphics chip clock, as in grimdoomer's Halo-2-HD (GPL project, own code): option gpuclock = multiplier, 16.667 MHz * n / 2; 28 is stock (233 MHz),
+/* ---- graphics chip clock, an idea from grimdoomer's Halo-2-HD (own code): option gpuclock = multiplier, 16.667 MHz * n / 2; 28 is stock (233 MHz),
    32 (266 MHz) his default for most consoles and the most allowed here. Lasts until the power is cycled. Heat can kill the chip and it has no sensor:
    the fan goes up first, and too warm a processor or board puts the clock back. */
 enum { CLOCK_STOCK = 28, CLOCK_MOST = 32, CPU_HOT = 68, BOARD_HOT = 58 };
@@ -333,6 +344,9 @@ static int smc_set(u8 reg, u32 v) { return HalWriteSMBusValue(0x20, reg, 0, v) >
 static void gpu_clock(void)
 {
 	volatile u32 *pll = (volatile u32 *)0xFD680500; static int fan; static u32 frames; int want = port_opt[O_gpuclock], now = *pll >> 8 & 255, f = port_opt[O_fan]; u32 t;
+#ifdef PORT_PLAYER
+	if (want <= CLOCK_STOCK && f == 75) f = 0;		/* at the original speed the console looks after its own fan */
+#endif
 	if (want && want < CLOCK_STOCK) want = CLOCK_STOCK;
 	if (want > CLOCK_MOST) want = CLOCK_MOST;
 	if (want > CLOCK_STOCK && f < 75) f = 75;
@@ -398,12 +412,14 @@ static void bench_mode(void)
 }
 static void bench(u32 us, u32 cpu, u32 gpu)
 {
+#ifndef PORT_PLAYER
 	static long last; long now = game_time_get();
 	if (!port_opt[O_fixed]) return;
 	if (now < last && now < 5) port_bench_rows = 0;
 	last = now;
 	if (!port_bench && !(port_bench = port_tool_memory(BENCH * sizeof *port_bench))) return;
 	if (port_bench_rows < BENCH) { int i = port_bench_rows++; port_bench[i].seed = i && port_bench[i - 1].tick == now ? port_bench[i - 1].seed : port_state_sum(); port_bench[i].time = us / 10 > 65535 ? 65535 : us / 10; port_bench[i].cpu = cpu / 10; port_bench[i].gpu = gpu / 10; port_bench[i].tick = now; }
+#endif
 }
 #include "refused.h"
 int port_pictures; static u32 p6_frame_done; extern int port_two_corners;		/* with two buffers for corners the chip must have left the picture before the last */
@@ -460,8 +476,12 @@ void port_frame_end(void)
 		if (!g_few && ++g_nbatch == 8) { port_net_send(1, g_batch, sizeof g_batch); g_nbatch = 0; }
 	}
 	memset(s, 0, sizeof *s); phase_only(P_overlay);
-	g_few = !g_peer.known && port_opt[O_overlay] < 2 && !port_opt[O_fixed] && !port_opt[O_bench] && !port_opt[O_count] && !port_opt[O_sample];
-	port_models_last = port_model_count; port_model_count = 0; commands(); port_probe8_picture(); port_xdk_forget(); samples(); large_pages(); bench_mode(); core(); gpu_clock();
+	g_few = !PORT_LISTENED && port_opt[O_overlay] < 2 && !port_opt[O_fixed] && !port_opt[O_bench] && !port_opt[O_count] && !port_opt[O_sample];
+	port_models_last = port_model_count; port_model_count = 0; commands(); port_probe8_picture(); port_xdk_forget(); 
+#ifndef PORT_PLAYER
+	samples(); bench_mode(); core();
+#endif
+	large_pages(); gpu_clock();
 	if (p6_loaned && !port_pace6_busy) port_pace6_finish();                        /* gives the textures their memory back */
 	p6_frame_done = tsc();
 }
