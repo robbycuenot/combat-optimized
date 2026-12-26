@@ -6,6 +6,7 @@ struct sharp10_picture { struct bitmap_data const *source; struct bitmap_data ow
 static struct sharp10_picture sharp10_pictures[SHARP10_PICTURES];
 static struct sharp10_job sharp10_job; static struct sharp10_picture *sharp10_busy; static int sharp10_count, sharp10_when; static unsigned sharp10_used;
 extern int port_pictures; IDirect3DBaseTexture8 *port_texture_own(struct bitmap_data *own, long size, long tag_index); void port_texture_own_end(struct bitmap_data *own);
+int sharp10_rest;		/* until this picture: the texture memory was full. Not drawn, the redrawn pictures are the first to go */
 extern struct small6_picture const *small6_picture(struct bitmap_data const *bitmap);
 
 void sharp10_forget(void)		/* another level: its pictures are others */
@@ -73,7 +74,7 @@ static IDirect3DBaseTexture8 *sharp10_find(struct rasterizer_dynamic_screen_geom
 {
 	struct bitmap_data const *b = q->map[0]; struct sharp10_picture *p; IDirect3DBaseTexture8 *t; real s = PORT_OUT_H / 480.f, w, h; int i, meter = q->meter_parameters != NULL;
 
-	if (!(port_opt[O_sharp10] & 2) || (PORT_OUT_H != 720 && PORT_OUT_H != 540) || q->map[1] || q->map_wrapped[0] || q->map_anchor_screen[0] || q->map_offset[0] || q->offset || port_quad_opaque || !port_full_window() ||
+	if (!(port_opt[O_sharp10] & 2) || port_pictures < sharp10_rest || (PORT_OUT_H != 720 && PORT_OUT_H != 540) || q->map[1] || q->map_wrapped[0] || q->map_anchor_screen[0] || q->map_offset[0] || q->offset || port_quad_opaque || !port_full_window() ||
 		b->type != _bitmap_type_2d || b->mipmap_count || b->width > SHARP10_WIDEST || b->height > SHARP10_WIDEST || (b->format != _bitmap_format_ay8 && b->format != _bitmap_format_a8y8) ||
 		q->map_texture_scale[0].i != 1.f || q->map_texture_scale[0].j != 1.f || q->map_scale[0].i != 1.f || q->map_scale[0].j != 1.f) return NULL;
 	/* upright, and a dot of it is a dot of 640x480 */
@@ -91,4 +92,42 @@ static IDirect3DBaseTexture8 *sharp10_find(struct rasterizer_dynamic_screen_geom
 	if (!(t = (IDirect3DBaseTexture8 *)_texture_cache_bitmap_get_hardware_format(&p->own, FALSE, FALSE))) { p->state = 0; p->wait = port_pictures + SHARP10_AGAIN; return NULL; }
 	to[0] = b->width * s; to[1] = -p->x0 * s + .02f; to[2] = b->height * s; to[3] = -p->y0 * s + .02f;
 	return t;
+}
+
+/* The letters: rasterizer_text.c keeps those in use in one texture. At 540 and 720 lines that sheet holds them at the size of the screen. A new letter is only made larger, with a filter,
+   and redrawn like the pictures when it is drawn and there is time left in this picture, so that a message of many new letters costs no pause. */
+static struct { unsigned char const *pixels; int w, h; } sharp10_letter_from;
+static void sharp10_letter_line(struct sharp10_job *j, int y, unsigned char *to)		/* one empty dot all around */
+{
+	memset(to, 0, j->w); if (y > 0 && y <= sharp10_letter_from.h) memcpy(to + 1, sharp10_letter_from.pixels + (y - 1) * sharp10_letter_from.w, sharp10_letter_from.w);
+}
+int sharp10_letters(void) { return (port_opt[O_sharp10] & 4) && (PORT_OUT_H == 720 || PORT_OUT_H == 540); }
+/* put a letter in the sheet (a swizzled A8 texture of 1 << lw by 1 << lh) at x0, y0; FALSE: no time now */
+int sharp10_letter(unsigned char const *pixels, int w, int h, unsigned long const *sheet, int lw, int lh, int x0, int y0, int sharp)
+{
+	static struct sharp10_job j; static unsigned char line[SHARP10_WIDEST * 3 / 2 + 2]; unsigned start = PACE6_NOW(); unsigned char *data = (unsigned char *)(0x80000000 | sheet[1]); int x, y;
+
+	if (sharp10_when != port_pictures) { sharp10_when = port_pictures; sharp10_used = 0; }
+	if (sharp && sharp10_used >= SHARP10_CYCLES) return FALSE;
+	sharp10_letter_from.pixels = pixels; sharp10_letter_from.w = w; sharp10_letter_from.h = h;
+	j.w = w + 2; j.h = h + 2; j.channels = 1; j.meter = 0; j.scale = PORT_OUT_H / 480.f; j.x0 = j.y0 = 1; j.x1 = w + 1; j.y1 = h + 1; j.line = sharp10_letter_line; sharp10_begin(&j);
+	for (y = 0; y < j.out_h; y++)
+	{
+		unsigned long row = sharp10_bits(y0 + y, lw, FALSE);
+
+		if (sharp) sharp10_row(&j, y, line);
+		else
+		{
+			float v = (y + .5f) / j.scale + .5f; int iv = (int)v; float fv = v - iv; unsigned char const *a = sharp10_line(&j, iv), *b = sharp10_line(&j, iv + 1);
+			for (x = 0; x < j.out_w; x++)
+			{
+				float u = (x + .5f) / j.scale + .5f; int iu = (int)u, iu1 = iu + 1 < j.w ? iu + 1 : iu; float fu = u - iu;
+				line[x] = (unsigned char)((a[iu] * (1.f - fu) + a[iu1] * fu) * (1.f - fv) + (b[iu] * (1.f - fu) + b[iu1] * fu) * fv + .5f);
+			}
+		}
+		for (x = 0; x < j.out_w; x++) data[row | sharp10_bits(x0 + x, lh, TRUE)] = line[x];
+	}
+	__asm__ volatile("sfence");
+	sharp10_used += PACE6_NOW() - start;
+	return TRUE;
 }

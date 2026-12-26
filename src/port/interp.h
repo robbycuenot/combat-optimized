@@ -50,8 +50,14 @@ static __inline void port_fetch_pose(struct object_datum const *o)
 	char const *c = (char const *)o; PORT_NEAR(c + 0xc); PORT_NEAR(c + 0x24); PORT_NEAR(c + 0x3b); PORT_NEAR(c + 0x5b); PORT_NEAR(c + 0xcc);
 }
 static __inline void port_fetch_start(void const *p) { char const *c = p; PORT_NEAR(c); PORT_NEAR(c + 32); PORT_NEAR(c + 64); PORT_NEAR(c + 96); }
+#ifndef PORT_PLAYER
+char port_script[64];		/* tests: a line of script from the debug link */
+#endif
 void port_before_tick(void)
 {
+#ifndef PORT_PLAYER
+	if (port_script[0]) { extern boolean hs_compile_and_evaluate(char const *); char line[64]; memcpy(line, port_script, 64); port_script[0] = 0; if (line[0] == '!') { extern void port_give(char const *); port_give(line + 1); } else port_log("script %s: %d", line, hs_compile_and_evaluate(line)); }
+#endif
 	struct object_header_datum *header = PORT_HEADERS; int i, k, n = 0, used = 0; short list[MAXIMUM_OBJECTS_PER_MAP];
 	port_pose_count = 0; port_alpha = 1.f;
 	if (port_opt[O_bench]) { unsigned long s = (game_time_get() + 1) * 2654435761ul; set_random_seed(s ^ s >> 13); *get_global_local_random_seed_address() = s ^ 0x5bd1e995; }   /* the benchmark: this step's random numbers are always these */

@@ -1814,7 +1814,7 @@ index a23d257..af00035 100644
 +		port_wait_note(DISK9_STABBED, disk9, sound->samples.size, sound->cache_tag_index);
  		sound_cache_last_blown_time = system_milliseconds();
 diff --git a/source/cache/xbox_texture_cache.c b/source/cache/xbox_texture_cache.c
-index 3b184bb..e372923 100644
+index 3b184bb..48f76c1 100644
 --- a/source/cache/xbox_texture_cache.c
 +++ b/source/cache/xbox_texture_cache.c
 @@ -34,3 +34,6 @@ enum
@@ -1882,26 +1882,35 @@ index 3b184bb..e372923 100644
  			texture_cache_start_loading_bitmap((struct bitmap_data *)bitmap, block);
 +			ahead9_group(bitmap);
  		}
-@@ -241,2 +273,4 @@ void *_texture_cache_bitmap_get_hardware_format(
+@@ -241,10 +273,22 @@ void *_texture_cache_bitmap_get_hardware_format(
  
 +	port_wait_note(PACE6_TEXTURE, pace6, bitmap->pixels_size, bitmap->tag_index);
 +
  	if (block && !hardware_format)
-@@ -245,2 +279,4 @@ void *_texture_cache_bitmap_get_hardware_format(
+ 	{
++#ifndef PORT_PLAYER
++		{ static void const *port_said[16]; static int port_said_n; int k; for (k = 0; k<16 && port_said[k]!=bitmap; k++); if (k==16) { port_said[port_said_n++&15] = bitmap; port_log("texture memory full: %s, %d KB", tag_get_name(bitmap->tag_index), bitmap->pixels_size>>10); } }
++#endif
+ 		if (system_milliseconds() - last_stabbed_time > TEXTURE_CACHE_STABBED_REPORT_INTERVAL_MILLISECONDS)
  		{
 +			unsigned disk9 = PACE6_NOW();
 +
++#ifndef PORT_PLAYER
  			terminal_printf(global_real_argb_purple, "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
-@@ -248,3 +284,3 @@ void *_texture_cache_bitmap_get_hardware_format(
++#endif
++			{ extern int port_pictures, sharp10_rest; sharp10_rest = port_pictures + 1200; }		/* the level needs the place of the redrawn HUD pictures */
+ 			error(_error_silent, "YOU GOT STABBED!!!! double-click \"GETSTABBED.BAT\" on your PC now!!!");
++#ifndef PORT_PLAYER
  			terminal_printf(global_real_argb_purple, "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
 -			lruv_debug_to_file(
++#endif
 +			if (!(port_opt[O_disk9_quiet] & 1)) lruv_debug_to_file(	/* the original reads its game from a disc and never can write this file; here it is on the disk */
  				"d:\\stabbed.txt",
-@@ -255,2 +291,3 @@ void *_texture_cache_bitmap_get_hardware_format(
+@@ -255,2 +299,3 @@ void *_texture_cache_bitmap_get_hardware_format(
  				texture_cache_name_block_proc);
 +			port_wait_note(DISK9_STABBED, disk9, bitmap->pixels_size, bitmap->tag_index);
  			last_stabbed_time = system_milliseconds();
-@@ -265,2 +302,156 @@ void *_texture_cache_bitmap_get_hardware_format(
+@@ -265,2 +310,156 @@ void *_texture_cache_bitmap_get_hardware_format(
  
 +/* 2,900 times in a step and its two pictures, and all but never anything else: the texture is there and ready */
 +void *_texture_cache_bitmap_get_hardware_format(
@@ -2058,12 +2067,12 @@ index 3b184bb..e372923 100644
 +}
 +
  void *texture_cache_steal_memory(
-@@ -269,3 +460,3 @@ void *texture_cache_steal_memory(
+@@ -269,3 +468,3 @@ void *texture_cache_steal_memory(
  	long stolen_page_count = size / TEXTURE_CACHE_PAGE_SIZE + 1;
 -	long remaining_page_count = TEXTURE_CACHE_PAGE_COUNT - 2 * TEXTURE_CACHE_STOLEN_MEMORY_GUARD_SIZE / TEXTURE_CACHE_PAGE_SIZE - stolen_page_count;
 +	long remaining_page_count = port_texture_pages - 2 * TEXTURE_CACHE_STOLEN_MEMORY_GUARD_SIZE / TEXTURE_CACHE_PAGE_SIZE - stolen_page_count;
  	char *lower_guard_address = (char *)physical_memory_get_texture_cache_base_address() + (remaining_page_count << TEXTURE_CACHE_PAGE_SIZE_BITS);
-@@ -278,3 +469,25 @@ void *texture_cache_steal_memory(
+@@ -278,3 +477,25 @@ void *texture_cache_steal_memory(
  
 -	lruv_resize(xbox_texture_cache_globals.cache, remaining_page_count);
 +	/* lent twice, both would write to the same memory (a film is playing and the copy of a map starts) */
@@ -2090,7 +2099,7 @@ index 3b184bb..e372923 100644
 +	tex8_leave(0);
 +	lruv_resize(xbox_texture_cache_globals.cache, remaining_page_count * PORT_SMALL_PAGES);
  	XPhysicalProtect(stolen_address, stolen_size, PAGE_READWRITE);
-@@ -292,8 +505,16 @@ void texture_cache_return_memory(
+@@ -292,8 +513,16 @@ void texture_cache_return_memory(
  
 -	lruv_resize(xbox_texture_cache_globals.cache, TEXTURE_CACHE_PAGE_COUNT);
 +	if (port_depth_lent)
@@ -2109,7 +2118,7 @@ index 3b184bb..e372923 100644
  	xbox_texture_cache_globals.stolen_memory = FALSE;
 +	tex8_enter();
  
-@@ -305,5 +526,8 @@ void texture_cache_flush(
+@@ -305,5 +534,8 @@ void texture_cache_flush(
  {
 +	port_pace6_finish();	/* its copies lie here */
  	IDirect3DDevice8_KickPushBuffer(global_d3d_device);
@@ -2118,12 +2127,12 @@ index 3b184bb..e372923 100644
  	lruv_flush(xbox_texture_cache_globals.cache);
 +	tex8_enter();
  
-@@ -325,3 +549,3 @@ static void texture_cache_delete_block_proc(
+@@ -325,3 +557,3 @@ static void texture_cache_delete_block_proc(
  
 -	while (texture_cache_locked_block_proc(block_index));
 +	{ unsigned pace6 = PACE6_NOW(); while (texture_cache_locked_block_proc(block_index)) if (port_opt[O_pace6_reads]) SwitchToThread(); port_wait_note(PACE6_TEXTURE_FREE, pace6, texture->bitmap->pixels_size, texture->bitmap->tag_index); }
  
-@@ -349,3 +573,22 @@ static boolean texture_cache_start_loading_bitmap(
+@@ -349,3 +581,22 @@ static boolean texture_cache_start_loading_bitmap(
  	long cache_block_index;
 -	long size = rasterizer_xbox_bitmap_get_pixel_data_size(bitmap);
 +	long size;
@@ -2147,12 +2156,12 @@ index 3b184bb..e372923 100644
 +	}
 +	size = rasterizer_xbox_bitmap_get_pixel_data_size(bitmap);
  
-@@ -356,3 +599,3 @@ static boolean texture_cache_start_loading_bitmap(
+@@ -356,3 +607,3 @@ static boolean texture_cache_start_loading_bitmap(
  	{
 -		char *base_address = (char *)xbox_texture_cache_globals.base_address + lruv_block_get_address(xbox_texture_cache_globals.cache, cache_block_index);
 +		char *base_address = tex8_address(lruv_block_get_address(xbox_texture_cache_globals.cache, cache_block_index));
  		long new_texture_index = datum_new_at_index(xbox_texture_cache_globals.textures, cache_block_index);
-@@ -667 +910,3 @@ static void render_inverse_transform_screen_point(
+@@ -667 +918,3 @@ static void render_inverse_transform_screen_point(
  }
 +
 +#include "../../../port/tex8_test.h"
@@ -3017,6 +3026,34 @@ index ad06cbc..e8375ff 100644
 @@ -554,2 +687 @@ static int __cdecl compare_targets(
  }
 -
+diff --git a/source/game/cheats.c b/source/game/cheats.c
+index 7edc7cb..2a678da 100644
+--- a/source/game/cheats.c
++++ b/source/game/cheats.c
+@@ -352 +352,23 @@ static void cheat_objects(
+ }
++
++#ifndef PORT_PLAYER
++/* tests, from the debug link: 'x !w3' puts the fourth kind of weapon of this level in the player's hands, 'x !v0' the player into the first kind of vehicle */
++#include "vehicle_definitions.h"
++void port_give(char const *what)
++{
++	int n = 0, vehicle = what[0]=='v'; long tag_index = NONE, object_index, player_index = cheat_player_index(); struct tag_iterator iterator; struct object_placement_data data; char const *c;
++	for (c = what+1; *c>='0' && *c<='9'; c++) n = n*10+*c-'0';
++	if (player_index==NONE || player_get(player_index)->unit_index==NONE) return;
++	tag_iterator_new(&iterator, vehicle ? VEHICLE_DEFINITION_TAG : WEAPON_DEFINITION_TAG);
++	do tag_index = tag_iterator_next(&iterator); while (tag_index!=NONE && n--);
++	port_log("%s: %s", what, tag_index==NONE ? "no more" : tag_get_name(tag_index));
++	if (tag_index==NONE) return;
++	object_placement_data_new(&data, tag_index, NONE);
++	object_get_origin(player_get(player_index)->unit_index, &data.position);
++	if (vehicle) { data.position.x += 3.f; data.position.z += 1.f; }
++	object_index = object_new(&data);
++	if (object_index==NONE) { port_log("not made"); return; }
++	if (vehicle) port_log("in the seat: %d", unit_enter_seat(player_get(player_index)->unit_index, object_index, what[1] && *c=='s' ? c[1]-'0' : 0));
++	else { unit_delete_all_weapons(player_get(player_index)->unit_index); port_log("in hand: %d", unit_add_weapon_to_inventory(player_get(player_index)->unit_index, object_index, 1)); }
++}
++#endif
 diff --git a/source/game/game.c b/source/game/game.c
 index 5640df2..08455d1 100644
 --- a/source/game/game.c
@@ -3304,13 +3341,18 @@ index 52e0b6c..db8d5bf 100644
 +			port_gun_pose(local_player_index, first_person_weapon, (short)animation_graph->nodes.count),
  			&render.camera.position,
 diff --git a/source/interface/hud.c b/source/interface/hud.c
-index f2b2811..882a9c9 100644
+index f2b2811..dc85926 100644
 --- a/source/interface/hud.c
 +++ b/source/interface/hud.c
 @@ -179,2 +179,3 @@ void hud_draw_screen(
  	rasterizer_hud_begin();
 +	port_anchor = 0.f;
  
+@@ -198,3 +199,3 @@ void hud_draw_screen(
+ 			{
+-				hud_render_weapon_interface(player);
++				{ extern int port_weapon_hud; port_weapon_hud = TRUE; hud_render_weapon_interface(player); port_weapon_hud = FALSE; }
+ 				hud_show_action_response(player_index);
 @@ -220,2 +221,3 @@ void hud_draw_screen(
  	rasterizer_hud_end();
 +	port_anchor = 0.f;
@@ -3326,25 +3368,31 @@ index f2b2811..882a9c9 100644
 +			}
  			corner.y = (short)fast_ftol(screen_pos.y) - render.camera.viewport_bounds.y0;
 diff --git a/source/interface/hud_draw.c b/source/interface/hud_draw.c
-index ae51a73..90c9114 100644
+index ae51a73..1921084 100644
 --- a/source/interface/hud_draw.c
 +++ b/source/interface/hud_draw.c
-@@ -131,2 +131,7 @@ void hud_calculate_point(
+@@ -49,2 +49,4 @@ static void hud_draw_multitexture_overlay(struct multitexture_overlay_hud_elemen
+ 
++int port_weapon_hud;		/* the parts drawn now belong to a weapon */
++
+ /* ---------- public code */
+@@ -131,2 +133,8 @@ void hud_calculate_point(
  
 +	if (!port_anchor_locked)
 +	{
-+		port_anchor = absolute_placement->corner < _hud_center ? (TEST_FLAG(absolute_placement->corner, 0) ? 1.f : -1.f) : 0.f;
++		/* the scales and numbers in the sniper rifle's scope are placed from the corner too, but belong to the middle; every other part of a weapon's HUD is at most 21 lines away from its corner */
++		port_anchor = absolute_placement->corner < _hud_center && !(port_weapon_hud && placement->offset.y > 60) ? (TEST_FLAG(absolute_placement->corner, 0) ? 1.f : -1.f) : 0.f;
 +	}
 +
  	if (absolute_placement->corner < _hud_center)
-@@ -1198,4 +1203,4 @@ static void hud_draw_bitmap_internal(
+@@ -1198,4 +1206,4 @@ static void hud_draw_bitmap_internal(
  
 -	sine_theta = sine(theta);
 -	cosine_theta = cosine(theta);
 +	sine_theta = theta == 0.f ? 0.f : sine(theta);
 +	cosine_theta = theta == 0.f ? 1.f : cosine(theta);
  
-@@ -1322,4 +1327,4 @@ static void hud_draw_multitexture_overlay(
+@@ -1322,4 +1330,4 @@ static void hud_draw_multitexture_overlay(
  
 -	sine_theta = sine(theta);
 -	cosine_theta = cosine(theta);
@@ -7541,6 +7589,153 @@ index 7296537..243b06e 100644
 -	if (global_memory_pool!=NULL)
 +	if (global_memory_pool!=NULL && !port_pool_on_stack)
  	{
+diff --git a/source/rasterizer/rasterizer_text.c b/source/rasterizer/rasterizer_text.c
+index 4ede530..701e2d2 100644
+--- a/source/rasterizer/rasterizer_text.c
++++ b/source/rasterizer/rasterizer_text.c
+@@ -24,2 +24,11 @@ RASTERIZER_TEXT.C
+ 
++/* sharp10: a sheet with the letters at the size they have on the screen (540 and 720 lines), see port/sharp10_quad.h */
++extern int sharp10_letters(void);
++extern int sharp10_letter(unsigned char const *pixels, int w, int h, unsigned long const *sheet, int lw, int lh, int x0, int y0, int sharp);
++static int port_letters;						/* chosen once, when the sheet is made */
++static int port_sheet_w = 128, port_sheet_h = 128;
++static byte port_letter_rough[256];					/* only made larger so far */
++#define PORT_LETTER_SCALE (PORT_OUT_H/480.f)
++#define PORT_LETTER(n) (port_letters ? (short)((n)*PORT_LETTER_SCALE+.999f) : (n))		/* dots of a letter in the sheet */
++
+ /* ---------- constants */
+@@ -71,2 +80,34 @@ static word magic_number = 12;
+ 
++/* a letter, or the part of it that is inside the clip, one dot of the sheet on one of the screen. down: the shadow's distance */
++static void port_draw_letter(
++	struct font_header *font_header,
++	struct font_character *font_character,
++	pixel32 color,
++	short x0, short y0, short x, short y, short dx, short dy, int down)
++{
++	real const s = PORT_LETTER_SCALE;
++	short index = font_character->hardware_character_index;
++	struct hardware_character *letter = &hardware_character_cache.characters[index];
++	int u0 = (int)(x*s+.5f), v0 = (int)(y*s+.5f);
++	int u1 = MIN((int)((x+dx)*s+.999f), PORT_LETTER(font_character->bitmap_width)), v1 = MIN((int)((y+dy)*s+.999f), PORT_LETTER(font_character->bitmap_height));
++	/* the projection moves everything half a dot of 640x480 to the left and up; half a pixel is right */
++	real left = ((int)(x0*s+1024.5f)-1024+down+.5f*s-.5f)/s, top = ((int)(y0*s+1024.5f)-1024+down+.5f*s-.5f)/s;
++	struct dynamic_screen_vertex vertices[4];
++
++	if (port_letter_rough[index] && sharp10_letter((byte *)font_header->pixels.address+font_character->pixels_offset, font_character->bitmap_width, font_character->bitmap_height,
++		(unsigned long const *)hardware_character_cache.bitmap->hardware_format, 8, port_sheet_h==256 ? 8 : 7, letter->x0, letter->y0, TRUE)) port_letter_rough[index] = FALSE;
++	vertices[0].color = vertices[1].color = vertices[2].color = vertices[3].color = color;
++	vertices[0].position.x = vertices[3].position.x = left;
++	vertices[1].position.x = vertices[2].position.x = left+(u1-u0)/s;
++	vertices[0].position.y = vertices[1].position.y = top;
++	vertices[2].position.y = vertices[3].position.y = top+(v1-v0)/s;
++	vertices[0].texcoord.x = vertices[3].texcoord.x = letter->x0+u0;
++	vertices[1].texcoord.x = vertices[2].texcoord.x = letter->x0+u1;
++	vertices[0].texcoord.y = vertices[1].texcoord.y = letter->y0+v0;
++	vertices[2].texcoord.y = vertices[3].texcoord.y = letter->y0+v1;
++	rasterizer_text_draw_character(vertices);
++
++	return;
++}
++
+ /* ---------- public code */
+@@ -93,3 +134,9 @@ boolean rasterizer_text_cache_initialize(
+ 
+-	bitmap = bitmap_2d_new(HARDWARE_CHARACTER_CACHE_BITMAP_WIDTH, HARDWARE_CHARACTER_CACHE_BITMAP_HEIGHT, 0, _bitmap_format_a4r4g4b4);
++	port_letters = sharp10_letters();
++	if (port_letters)
++	{
++		port_sheet_w = 256;
++		port_sheet_h = PORT_OUT_H==720 ? 256 : 128;
++	}
++	bitmap = bitmap_2d_new(port_sheet_w, port_sheet_h, 0, port_letters ? _bitmap_format_a8 : _bitmap_format_a4r4g4b4);
+ 	if (bitmap)
+@@ -101,2 +148,7 @@ boolean rasterizer_text_cache_initialize(
+ 			hardware_character_cache.initialized = success;
++			if (port_letters && bitmap->base_address)		/* letters go straight into the texture */
++			{
++				match_free("c:\\halo\\SOURCE\\bitmaps\\bitmaps.c", 395, bitmap->base_address);
++				bitmap->base_address = NULL;
++			}
+ 		}
+@@ -193,3 +245,3 @@ void rasterizer_draw_string(
+ 			parameters.meter_parameters = NULL;
+-			parameters.point_sampled = FALSE;
++			parameters.point_sampled = port_letters!=0;
+ 			parameters.framebuffer_blend_function = _shader_framebuffer_blend_function_alpha_blend;
+@@ -293,3 +345,3 @@ void rasterizer_draw_unicode_string(
+ 			parameters.meter_parameters = NULL;
+-			parameters.point_sampled = FALSE;
++			parameters.point_sampled = port_letters!=0;
+ 			parameters.framebuffer_blend_function = _shader_framebuffer_blend_function_alpha_blend;
+@@ -373,3 +425,7 @@ static void rasterizer_draw_character(
+ 	cache_hardware_format_character(font_header, font_character);
+-	if (font_character->hardware_character_index!=NONE)
++	if (font_character->hardware_character_index!=NONE && port_letters)
++	{
++		port_draw_letter(font_header, font_character, color, x0, y0, x, y, dx, dy, 0);
++	}
++	else if (font_character->hardware_character_index!=NONE)
+ 	{
+@@ -410,3 +466,8 @@ static void rasterizer_draw_character_with_dropshadow(
+ 	cache_hardware_format_character(font_header, font_character);
+-	if (font_character->hardware_character_index!=NONE)
++	if (font_character->hardware_character_index!=NONE && port_letters)
++	{
++		port_draw_letter(font_header, font_character, global_shadow_color ? global_shadow_color : (color&0xff000000), x0, y0, x, y, dx, dy, (int)(PORT_LETTER_SCALE+.5f));
++		port_draw_letter(font_header, font_character, color, x0, y0, x, y, dx, dy, 0);
++	}
++	else if (font_character->hardware_character_index!=NONE)
+ 	{
+@@ -510,4 +571,4 @@ static void cache_hardware_format_character(
+ 	{
+-		match_assert("c:\\halo\\SOURCE\\rasterizer\\rasterizer_text.c", 645, font_character->bitmap_width<=HARDWARE_CHARACTER_CACHE_BITMAP_WIDTH);
+-		match_assert("c:\\halo\\SOURCE\\rasterizer\\rasterizer_text.c", 646, font_character->bitmap_height<=HARDWARE_CHARACTER_CACHE_BITMAP_HEIGHT);
++		match_assert("c:\\halo\\SOURCE\\rasterizer\\rasterizer_text.c", 645, PORT_LETTER(font_character->bitmap_width)<=port_sheet_w);
++		match_assert("c:\\halo\\SOURCE\\rasterizer\\rasterizer_text.c", 646, PORT_LETTER(font_character->bitmap_height)<=port_sheet_h);
+ 
+@@ -515,3 +576,3 @@ static void cache_hardware_format_character(
+ 
+-		if (hardware_character_cache.x0+font_character->bitmap_width>HARDWARE_CHARACTER_CACHE_BITMAP_WIDTH)
++		if (hardware_character_cache.x0+PORT_LETTER(font_character->bitmap_width)>port_sheet_w)
+ 		{
+@@ -522,3 +583,3 @@ static void cache_hardware_format_character(
+ 
+-		if (hardware_character_cache.y0+font_character->bitmap_height>HARDWARE_CHARACTER_CACHE_BITMAP_HEIGHT)
++		if (hardware_character_cache.y0+PORT_LETTER(font_character->bitmap_height)>port_sheet_h)
+ 		{
+@@ -543,6 +604,6 @@ static void cache_hardware_format_character(
+ 
+-		if (font_character->bitmap_height>hardware_character_cache.maximum_character_height)
++		if (PORT_LETTER(font_character->bitmap_height)>hardware_character_cache.maximum_character_height)
+ 		{
+ 			short y0 = hardware_character_cache.y0+hardware_character_cache.maximum_character_height;
+-			short y1 = hardware_character_cache.y0+font_character->bitmap_height;
++			short y1 = hardware_character_cache.y0+PORT_LETTER(font_character->bitmap_height);
+ 
+@@ -561,3 +622,3 @@ static void cache_hardware_format_character(
+ 			}
+-			hardware_character_cache.maximum_character_height = font_character->bitmap_height;
++			hardware_character_cache.maximum_character_height = PORT_LETTER(font_character->bitmap_height);
+ 		}
+@@ -588,3 +649,8 @@ static void cache_hardware_format_character(
+ 			pixels = (byte *)font_header->pixels.address+font_character->pixels_offset;
+-			for (y = 0; y<font_character->bitmap_height; y++)
++			if (port_letters)
++			{
++				sharp10_letter(pixels, font_character->bitmap_width, font_character->bitmap_height, (unsigned long const *)hardware_character_cache.bitmap->hardware_format, 8, port_sheet_h==256 ? 8 : 7, hardware_character->x0, hardware_character->y0, FALSE);
++				port_letter_rough[hardware_character_cache.write_index] = TRUE;
++			}
++			else for (y = 0; y<font_character->bitmap_height; y++)
+ 			{
+@@ -599,4 +665,4 @@ static void cache_hardware_format_character(
+ 
+-			rasterizer_bitmap_changed(hardware_character_cache.bitmap);
+-			hardware_character_cache.x0 += font_character->bitmap_width;
++			if (!port_letters) rasterizer_bitmap_changed(hardware_character_cache.bitmap);
++			hardware_character_cache.x0 += PORT_LETTER(font_character->bitmap_width);
+ 			hardware_character_cache.write_index = (hardware_character_cache.write_index+1)&MAXIMUM_HARDWARE_CHARACTER_MASK;
 diff --git a/source/rasterizer/rasterizer_transparent_geometry.c b/source/rasterizer/rasterizer_transparent_geometry.c
 index 447dd29..e3b23ff 100644
 --- a/source/rasterizer/rasterizer_transparent_geometry.c
