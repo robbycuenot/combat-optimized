@@ -1,0 +1,6 @@
+*.patch -text
+*.profdata binary
+*.sh text eol=lf
+*.py text eol=lf
+src/** -text
+build/gen/** -text

@@ -1,0 +1,12 @@
+# never commit game files, builds or patches made from them
+*.xbe
+*.map
+*.exe
+*.iso
+*.bin
+*.obj
+/work/
+/patcher/patch-data.js
+/dist/
+.env
+__pycache__/

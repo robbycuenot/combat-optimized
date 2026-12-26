@@ -1,0 +1,26 @@
+/* things that lie still (weapons and equipment on the ground): their bones, placed again from the same position and directions, come out the same. Remembered: from what they were placed last. (Included in objects.c)
+   Only for objects without animations, parent or scale; a new object always places its bones (obj3_still_forget) */
+enum { OBJ3_STILL = 127 };
+static struct obj3_still { long identifier; unsigned long place[9]; } obj3_still[OBJ3_STILL + 1]; static byte obj3_still_slot[MAXIMUM_OBJECTS_PER_MAP]; static int obj3_still_count; static long obj3_still_reset;
+static void obj3_still_clear(void) { memset(obj3_still_slot, 0, sizeof obj3_still_slot); obj3_still_count = 0; obj3_still_reset = game_time_get(); }
+static __inline void obj3_still_forget(long object_index) { obj3_still[obj3_still_slot[OBJ3_AT(object_index)]].identifier = 0; }
+/* 1: nothing to do */
+static __inline int obj3_still_same(long object_index, struct object_datum const *o, struct object_definition const *d)
+{
+	int i = OBJ3_AT(object_index), slot = obj3_still_slot[i], k; long identifier = ((struct object_header_datum const *)object_header_data->data)[i].identifier; struct obj3_still *r; unsigned long const *w, *v;
+	if (o->object.parent_object_index != NONE || d->object.animation_graph.index != NONE || d->object.model.index == NONE || o->object.animation.animation_graph_index != NONE ||
+		*(unsigned long const *)&o->object.scale | (unsigned short)o->object.animation.interpolation_frame_count | (o->object.flags & FLAG(_object_mirrored_bit))) { if (slot) obj3_still[slot].identifier = 0; return 0; }
+	w = (unsigned long const *)&o->object.position; v = (unsigned long const *)&o->object.forward;
+	if (!slot)
+	{
+		if (obj3_still_count == OBJ3_STILL) { if (game_time_get() - obj3_still_reset < 300) return 0; obj3_still_clear(); }
+		slot = obj3_still_slot[i] = ++obj3_still_count; r = &obj3_still[slot];
+	}
+	else
+	{
+		r = &obj3_still[slot];
+		if (!((r->identifier ^ identifier) | (r->place[0] ^ w[0]) | (r->place[1] ^ w[1]) | (r->place[2] ^ w[2]) | (r->place[3] ^ v[0]) | (r->place[4] ^ v[1]) | (r->place[5] ^ v[2]) | (r->place[6] ^ v[3]) | (r->place[7] ^ v[4]) | (r->place[8] ^ v[5]))) return 1;
+	}
+	r->identifier = identifier; for (k = 0; k < 3; k++) r->place[k] = w[k]; for (k = 0; k < 6; k++) r->place[3 + k] = v[k];
+	return 0;
+}

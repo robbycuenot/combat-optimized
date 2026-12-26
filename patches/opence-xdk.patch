@@ -1,0 +1,47 @@
+--- a/xdk_d3d8.h
++++ b/xdk_d3d8.h
+@@ -362,2 +362,24 @@
+ 
++/* The library's three small state functions, in place (thousands of calls a picture): the same work as the library's code.
++port_d3d_device[0] is where the next command goes, [1] the limit (past it the library's own function makes room), [2] what has to be sent before the next draw;
++the marks are the library's table g_DirtyFromTextureState */
++extern unsigned long port_d3d_device[] __asm__("?g_Device@D3D@@3VCDevice@1@A");
++static __forceinline void port_simple_state(unsigned long method, unsigned long value)
++{
++	unsigned long *p = (unsigned long *)port_d3d_device[0];
++	if (__builtin_expect((unsigned long)(p + 2) < port_d3d_device[1], 1)) { port_d3d_device[0] = (unsigned long)(p + 2); p[0] = method; p[1] = value; }
++	else D3DDevice_SetRenderState_Simple(method, value);
++}
++static __forceinline void port_deferred_texture_state(unsigned long stage, unsigned long type, unsigned long value)
++{
++	port_d3d_device[2] |= type == 0 ? 0x418 : type < 9 ? 8 : type == 9 ? 4 : 0x10;
++	D3D__TextureState[stage][type] = value;
++}
++static __forceinline void port_any_state(unsigned long state, unsigned long value)
++{
++	if (state < D3DRS_SIMPLE_MAX) { port_simple_state(D3DSIMPLERENDERSTATEENCODE[state], value); D3D__RenderState[state] = value; }
++	else D3DDevice_SetRenderStateNotInline((D3DRENDERSTATETYPE)state, value);
++}
++#define D3DDevice_SetRenderStateNotInline(state, value) port_any_state(state, value)
++
+ /* declared in xdk_pdb.h; __forceinline (not D3DINLINE) marks it for the
+@@ -368,3 +390,3 @@
+ 	{
+-		D3DDevice_SetRenderState_Simple(D3DSIMPLERENDERSTATEENCODE[state], value);
++		port_simple_state(D3DSIMPLERENDERSTATEENCODE[state], value);
+ 		D3D__RenderState[state] = value;
+@@ -415,3 +437,3 @@
+ 	if (type < D3DTSS_DEFERRED_MAX)
+-		D3DDevice_SetTextureState_Deferred(stage, type, value);
++		port_deferred_texture_state(stage, type, value);
+ 	else if (type == D3DTSS_TEXCOORDINDEX)
+--- a/xdk_win32.h
++++ b/xdk_win32.h
+@@ -223,7 +223,2 @@
+ own as __fastcall; the game never calls them. */
+-LONG WINAPI _InterlockedIncrement(LPLONG Addend);
+-LONG WINAPI _InterlockedDecrement(LPLONG Addend);
+-LONG WINAPI _InterlockedExchange(LPLONG Target, LONG Value);
+-LONG WINAPI _InterlockedExchangeAdd(LPLONG Addend, LONG Value);
+-LONG WINAPI _InterlockedCompareExchange(LPLONG Destination, LONG Exchange, LONG Comparand);
+ 
