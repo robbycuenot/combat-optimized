@@ -18,8 +18,6 @@ This is an unofficial project. It is not affiliated with or endorsed by Microsof
 
 How fast is it? In one heavy battle on "The Silent Cartographer", at 854x480 with full detail, an earlier build reached 56.4 pictures a second on average. That was measured on one console with the graphics chip at 266 MHz. At the chip's original speed, which is the default, it is somewhat slower: in two still scenes a picture took 5.9 and 7.5 % longer.
 
-One warning: a system link match against a console with the original game must be expected to break off. System link has not been tested at all.
-
 ## What you need
 
 - An original Xbox that runs unsigned software, with the game installed on its hard disk.

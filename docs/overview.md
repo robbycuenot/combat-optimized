@@ -167,7 +167,7 @@ Small differences that come from optimizations: [Known limits of world drawing](
 ## Known limits
 
 - **One console.** Everything was tested and measured on one console, with Project Stellar installed. Other consoles, an original hard drive, and a console without Stellar have not been tried.
-- **System link with the original game must be expected to fall out of step.** The arithmetic rounds differently, and the game ends a match when two consoles disagree. No system link match was tested. [Details](simulation-and-timing.md#the-same-as-the-original-program)
+- **System link has not been tested yet.** With the original game on the other console, the different rounding of the arithmetic could matter. Reports are welcome. [Details](simulation-and-timing.md#the-same-as-the-original-program)
 - **Not bit for bit the original's run.** The rules are the same, but the same inputs lead to another run of a battle after a while. [Details](simulation-and-timing.md#2-is-it-still-the-same-game)
 - **Multiplayer maps, split screen and languages other than the one supported version's** were not tested as a whole.
 - **One version of the game.** The patcher and the build accept one `default.xbe` only. [Details](build-and-patcher.md#safety)

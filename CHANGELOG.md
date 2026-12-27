@@ -46,7 +46,7 @@ These came with 60 pictures a second and are solved:
 ### Known limits
 
 - Tested on one console only
-- A system link match with the original game must be expected to break off. System link has not been tested
+- System link has not been tested yet, neither between two consoles with this version nor with the original game
 - Only one version of the game is supported
 - 1280x720 does not hold 60 pictures a second in heavy scenes, and in the heaviest battles 854x480 does not either
 - The full list is in [docs/overview.md](docs/overview.md#known-limits)

@@ -102,7 +102,7 @@ The numbers are **not** the same to the last bit. The original's compiler did fl
 
 Such differences grow. The same inputs will after a while lead to another run of the same battle, as two attempts by a player do. No rule or probability changes.
 
-This matters in one place: **system link**. There each console runs the whole simulation, and the server compares random seeds with its clients. If they differ, the match is ended. **A match between this program and the original must be expected to fall out of step and be ended.** The version number that the consoles exchange is still the original's, so they do see each other and can start a match. All consoles should run the same version of this program. No system link match has been tested at all.
+This matters in one place: **system link**. There each console runs the whole simulation, and the server compares random seeds with its clients. If they differ, the match is ended. A match between this program and the original could therefore fall out of step; nobody has tried it yet. The version number that the consoles exchange is still the original's, so they do see each other and can start a match. All consoles should run the same version of this program. No system link match has been tested at all.
 
 ### The same as before a change?
 
