@@ -1,8 +1,9 @@
-/* The setup before the first menu: pictures of the player's own game are drawn again for the resolutions the player wants, and kept on the hard drive. Up to now: the menu's logo (logo13.h).
+/* The setup before the first menu: pictures of the player's own game are drawn again for the resolutions the player wants, and kept on the hard drive: the menu's logo (logo13.h) and, when wanted, the intro film (film14.c).
    While that is needed the menu's level keeps its unused memory (20 MB: nothing is lent to sounds and textures, see scenario_tags_load), and a thread of low priority works in it.
    One file per resolution, E:\combat-optimized\logo-480.img; its first word is written last, so a file that was never finished does not count and is made again.
    The pages themselves are in settings_screens.h. */
 #include "prof.h"
+#include "film14.h"
 typedef unsigned char u8; typedef unsigned long u32;
 typedef struct { unsigned short len, max; char *buf; } STR;
 typedef struct { void *root; STR *name; u32 attr; } OBJ;
@@ -12,7 +13,13 @@ __declspec(dllimport) long EXP NtWriteFile(void *, void *, void *, void *, void 
 __declspec(dllimport) long EXP NtReadFile(void *, void *, void *, void *, void *, void *, u32, void *);
 __declspec(dllimport) long EXP NtFlushBuffersFile(void *, void *);
 __declspec(dllimport) long EXP NtClose(void *);
+__declspec(dllimport) long EXP NtSetInformationFile(void *, void *, void *, u32, u32);
+struct section { u32 flags, address, size, file, file_size; char const *name; long wanted; unsigned short *head, *tail; u8 digest[20]; };
+__declspec(dllimport) long EXP XeLoadSection(struct section *); __declspec(dllimport) long EXP XeUnloadSection(struct section *);
+__declspec(dllimport) extern STR XeImageFileName[1];
+void *texture_cache_steal_memory(long size); void texture_cache_return_memory(void); int port_state8_films(int on); void port_bink_memory(void);
 void *EXP CreateThread(void *, u32, u32 (EXP *)(void *), void *, u32, u32 *); int EXP SetThreadPriority(void *, int); int EXP CloseHandle(void *); u32 EXP GetTickCount(void);
+void port_settings_save(void); int film14_build(struct film14_job *);
 void port_log(char const *, ...); int snprintf(char *, unsigned, char const *, ...); void *memcpy(void *, void const *, unsigned); void *memset(void *, int, unsigned);
 
 enum { MARK = 0x33314753, VERSION = 1, SIZES = 3, LOGO_W = 640, LOGO_H = 256, PIECE = 0x10000 };
@@ -25,13 +32,14 @@ int volatile port_setup13_done, port_setup13_size;	/* of 1000; which one is bein
 static u32 g_map, g_from, g_to; static int g_have[SIZES], g_mask;
 
 /* ---- files */
-static void *file(char const *name, int make)			/* make: 1 a file, 2 the folder */
+static void *file(char const *name, int make)			/* make: 1 a file, 2 the folder, 3 a file that is there, to go on writing, 4 to read it past the system's cache */
 {
 	char path[96]; STR s; OBJ o; void *h; u32 io[2];
 	s.len = snprintf(path, sizeof path, "\\Device\\Harddisk0\\Partition1\\combat-optimized%s", name); s.max = s.len + 1; s.buf = path; o.root = 0; o.name = &s; o.attr = 0x40;
-	return NtCreateFile(&h, make == 2 ? 0x100001 : make ? 0x40100000 : 0x80100000, &o, io, 0, 0x80, 1, make == 2 ? 3 : make ? 5 : 1, make == 2 ? 0x21 : 0x60) < 0 ? 0 : h;
+	return NtCreateFile(&h, make == 2 ? 0x100001 : make && make < 4 ? 0x40100000 : 0x80100000, &o, io, 0, 0x80, 1, make == 2 ? 3 : make == 1 ? 5 : 1, make == 2 ? 0x21 : make == 4 ? 0x68 : 0x60) < 0 ? 0 : h;
 }
 static void *logo(int size, int make) { char n[32]; snprintf(n, sizeof n, "\\logo-%d.img", g_lines[size]); return file(n, make); }
+static void size_to(void *h, u32 n) { u32 io[2], to[2]; to[0] = n; to[1] = 0; NtSetInformationFile(h, io, to, 8, 20); }
 static int put(void *h, u32 at, void const *from, u32 n) { u32 io[2] = { 0, 0 }, to[2]; to[0] = at; to[1] = 0; return NtWriteFile(h, 0, 0, 0, io, from, n, to) >= 0 && io[1] == n; }
 static int get(void *h, u32 at, void *to, u32 n) { u32 io[2] = { 0, 0 }, from[2]; from[0] = at; from[1] = 0; return NtReadFile(h, 0, 0, 0, io, to, n, from) >= 0 && io[1] == n; }
 static int head_good(struct head const *d) { return d->mark == MARK && d->version == VERSION && d->map == g_map && (!d->bytes || (d->w <= 1024 && d->h <= 512 && d->pitch >= d->w * 4 && d->bytes == d->pitch * d->h)); }
@@ -48,12 +56,80 @@ void *port_setup13_open(int size, u32 *info)
 int port_setup13_read(void *h, u32 at, void *to, u32 n) { return get(h, sizeof(struct head) + at, to, n); }
 void port_setup13_close(void *h) { NtClose(h); }
 
+/* ---- the intro film. What is there: 0, or its pictures per second */
+int port_setup13_film /* being made */; static struct film14_job g_job; static int g_film, g_direct; static void *g_film_file, *g_lent; static u32 g_film_start; static int g_film_first;
+#define FILM_NAME "\\intro.film"
+static int film_head(struct film14_head *d)		/* 1 finished, 2 a part of one, 0 nothing of use */
+{
+	void *h = file(FILM_NAME, 0); int ok; if (!h) return 0; ok = get(h, 0, d, sizeof *d); NtClose(h);
+	return !ok || d->version != FILM14_VERSION || d->film != FILM14_FILM || (d->fps != 30 && d->fps != 60) ? 0 : d->mark == FILM14_MARK && d->done == FILM14_PICTURES ? 1 : d->mark == FILM14_PART ? 2 : 0;
+}
+int port_film14_there(void) { struct film14_head d; return film_head(&d) == 1 ? d.fps : 0; }
+void *port_film14_open(struct film14_head *d) { return port_set[S_film] && port_running[1] == 0 && film_head(d) == 1 ? file(FILM_NAME, 4) : 0; }
+int port_film14_read(void *h, u32 at, void *to, u32 n) { u32 io[2] = { 0, 0 }, from[2]; from[0] = at; from[1] = 0; return NtReadFile(h, 0, 0, 0, io, to, n, from) >= 0; }		/* the last piece is short */
+void port_film14_close(void *h) { NtClose(h); }
+static int film_put(unsigned at, void const *from, unsigned n) { return put(g_film_file, at, from, n); }
+static int film_save(void) { u32 io[2]; return NtFlushBuffersFile(g_film_file, io) >= 0 && put(g_film_file, 0, &g_job.head, sizeof g_job.head) && NtFlushBuffersFile(g_film_file, io) >= 0; }
+static struct section *section(char const *name)
+{
+	struct section *s = *(struct section **)0x10120; int i, k, n = *(int *)0x1011c;
+	for (i = 0; i < n; i++) { for (k = 0; name[k] && s[i].name[k] == name[k]; k++) ; if (!name[k]) return s + i; }		/* the first whose name starts so; those of the film's code follow each other */
+	return 0;
+}
+static int film_code(int on)
+{
+	struct section *s = section("Hfilm"); int ok = s != 0;
+	for (; s && s->name[0] == 'H' && s->name[1] == 'f' && s->name[2] == 'i'; s++) if (on ? XeLoadSection(s) < 0 : s->wanted > 0 && XeUnloadSection(s) < 0) { port_log("setup: section %s: failed", s->name); ok = 0; }
+	return ok;
+}
+int port_film14_table(void *to, u32 room)		/* straight from the xbe */
+{
+	struct section *s = section("FILMTAB"); OBJ o; void *h; u32 io[2]; int ok; if (!s || s->file_size > room) return 0;
+	o.root = 0; o.name = XeImageFileName; o.attr = 0x40; if (NtCreateFile(&h, 0x80100000, &o, io, 0, 0x80, 1, 1, 0x60) < 0) return 0;
+	ok = get(h, s->file, to, s->file_size); NtClose(h); return ok;
+}
+static int film_known(void)				/* is it the intro.bik the table was made for? Every byte counts */
+{
+	static char const name[] = "\\??\\D:\\bink\\intro.bik"; STR s; OBJ o; void *h; u32 io[2], at, i, n, sum = 2166136261u, *b = (u32 *)g_from; int ok = 1;
+	s.buf = (char *)name; s.len = sizeof name - 1; s.max = sizeof name; o.root = 0; o.name = &s; o.attr = 0x40; if (NtCreateFile(&h, 0x80100000, &o, io, 0, 0x80, 1, 1, 0x60) < 0) return 0;
+	for (at = 0; ok && at < FILM14_FILM; at += n) { n = FILM14_FILM - at < 0x40000 ? FILM14_FILM - at : 0x40000; ok = get(h, at, b, n); for (i = 0; i < n / 4; i++) sum = (sum ^ b[i]) * 16777619u; }
+	if (ok && get(h, at, b, 1)) ok = 0; NtClose(h); port_log("setup: intro.bik %08X%s", sum, ok ? "" : ", another size"); return ok && sum == FILM14_SUM;
+}
+static int film(void)					/* the state to end with */
+{
+	void *h; int r; u32 t = GetTickCount(); struct film14_head *d = &g_job.head;
+	if (!film_known()) return 5;
+	h = file("", 2); if (h) NtClose(h);
+	if (film_head(d) == 2 && (int)d->fps == g_job.fps && d->done < FILM14_PICTURES && (g_film_file = file(FILM_NAME, 3))) port_log("setup: the film goes on from picture %u", d->done);
+	else
+	{
+		memset(d, 0, sizeof *d); d->mark = FILM14_PART; d->version = FILM14_VERSION; d->film = FILM14_FILM; d->fps = g_job.fps; d->end = FILM14_DATA; if (!(g_film_file = file(FILM_NAME, 1))) return 3;
+		{ u32 io[2], to[2]; to[0] = g_job.fps == 60 ? 142000000 : 74000000; to[1] = 0; if (NtSetInformationFile(g_film_file, io, to, 8, 20) < 0) { size_to(g_film_file, 0); NtClose(g_film_file); return 3; } }	/* a full drive shows now */
+		if (!film_save()) { NtClose(g_film_file); return 3; }
+	}
+	g_job.from[0] = g_from; g_job.to[0] = g_to; g_job.put = film_put; g_job.save = film_save; g_film_first = d->done; g_film_start = GetTickCount(); g_job.picture = d->done; port_setup13_film = 1;
+	r = !film_code(1) ? FILM14_MEMORY : film14_build(&g_job); film_code(0); port_setup13_film = 0;
+	size_to(g_film_file, r == FILM14_OK ? d->end : 0); NtClose(g_film_file); g_film = r == FILM14_OK ? d->fps : 0;
+	port_log("setup: film, %d pictures a second, %u ms, %u bytes, result %d", g_job.fps, GetTickCount() - t, d->end, r);
+	return r == FILM14_DRIVE ? 3 : r == FILM14_MEMORY ? 4 : r == FILM14_OTHER ? 5 : 2;
+}
+/* how far, of 1000, by what the pictures cost; the first quarter of the film hardly moves. Seconds still to go in *left, -1: not known yet */
+int port_setup13_film_done(int *left, int *picture)
+{
+	static short const at[] = { 0, 96, 144, 192, 240, 288, 336, 384, 432, 481 }, cost[] = { 0, 33, 71, 183, 361, 558, 704, 819, 911, 1000 }; int k, p[2], v[2]; u32 t = GetTickCount() - g_film_start;
+	p[0] = g_job.picture; p[1] = g_film_first; for (k = 0; k < 2; k++) { int i = 0; while (i < 8 && p[k] >= at[i + 1]) i++; v[k] = cost[i] + (cost[i + 1] - cost[i]) * (p[k] - at[i]) / (at[i + 1] - at[i]); }
+	*picture = p[0]; *left = t < 8000 || v[0] - v[1] < 12 ? -1 : (int)(t / 1000.f * (1000 - v[0]) / (v[0] - v[1])); return v[0];
+}
+void port_setup13_stop(void) { if (port_setup13_film) g_job.stop = 1; }
+int port_setup13_direct(void) { return g_direct; }		/* the choices are made already: straight to work */
+
 /* ---- a level is loaded: is it the menu, and is what it needs there? 1: its free memory from..to stays free */
 int port_setup13_level(int menu, u32 map, u32 from, u32 to)
 {
 	int i; port_setup13_holds = 0; if (!menu || port_running[0] >= SIZES) return 0;
 	g_map = map; for (i = 0; i < SIZES; i++) g_have[i] = look(i);
-	if (g_have[port_running[0]]) return 0;
+	g_film = port_film14_there(); g_direct = g_have[port_running[0]];
+	if (g_direct && (!port_set[S_film] || port_running[1] || g_film >= port_set[S_film] * 30)) return 0;
 	g_from = from + 4095 & ~4095ul; g_to = to & ~4095ul; if (g_to < g_from + 18 * 1048576) { port_log("setup: only %d KB free, left out", (int)(g_to - g_from) >> 10); return 0; }
 	port_log("setup: needed, %d KB free at %x", (int)(g_to - g_from) >> 10, g_from);
 	port_setup13_state = port_setup13_done = 0; return port_setup13_holds = 1;
@@ -81,7 +157,7 @@ static void pool_free(void *a) { ((struct piece *)a - 1)->free = 1; }
 
 /* ---- the work */
 static int g_before, g_share, g_all, g_tiles, g_tile;		/* in what the sizes cost, see g_cost */
-static int const g_cost[SIZES] = { 74, 49, 54 };
+static int const g_cost[SIZES] = { 74, 49, 54 }, g_film_cost[3] = { 0, 260, 600 };
 static void step(int done, int all) { g_tiles = all; g_tile = done; port_setup13_done = (int)((g_before + (float)g_share * done / all) * 1000.f / g_all); }
 static void part(int tenths) { if (g_tiles) port_setup13_done = (int)((g_before + (float)g_share * (g_tile + tenths * .1f) / g_tiles) * 1000.f / g_all); }
 #define L13_ALLOC(n) pool_new(n)
@@ -135,6 +211,7 @@ static u32 EXP work(void *nothing)
 		if (!save(size, out)) { state = 3; break; }
 		g_before += g_share; port_log("setup: logo for %d lines, %d x %d, %u ms, %d outlines", g_lines[size], w, h, GetTickCount() - t, l13_lines);
 	}
+	if (state == 2 && g_job.fps) { g_share = g_film_cost[g_job.fps / 30]; state = film(); }
 	if (state == 2) port_setup13_done = 1000;
 	port_log("setup: over, %u ms, state %d", GetTickCount() - start, state); port_setup13_state = state; return 0;
 }
@@ -143,9 +220,22 @@ void port_setup13_start(int mask, u8 const *dxt)
 {
 	void *h; int i; if (port_setup13_state == 1) return;
 	for (g_mask = g_all = i = 0; i < SIZES; i++) if (mask >> i & 1 && !g_have[i]) { g_mask |= 1 << i; g_all += g_cost[i]; }
+	g_job.fps = 0; g_job.stop = 0; if (port_set[S_film] && !port_running[1] && g_film < port_set[S_film] * 30) { g_job.fps = port_set[S_film] * 30; g_all += g_film_cost[port_set[S_film]]; }
 	if (!g_all || !port_setup13_holds) { port_setup13_state = 2; return; }
+	if (g_job.fps)				/* the film needs more memory than the level leaves: a part of the textures', as for playing one */
+	{
+		enum { LENT = 6 << 20 };
+		if (!(g_lent = texture_cache_steal_memory(LENT)) || !port_state8_films(1)) { port_log("setup: no memory for the film"); g_job.fps = 0; port_set[S_film] = 0; if (!g_mask) { port_setup13_state = 4; return; } }
+		else { g_job.from[1] = (u32)g_lent; g_job.to[1] = g_job.from[1] + LENT; }
+	}
 	g_first[0] = dxt != 0; if (dxt) for (i = 0; i < LOGO_H / 4; i++) memcpy((u8 *)g_from + i * LOGO_W * 4, dxt + i * 4096, LOGO_W * 4);
 	port_setup13_done = 0; port_setup13_state = 1;
-	if (!(h = CreateThread(0, 65536, work, 0, 0, 0))) { port_setup13_state = 4; return; }
+	if (!(h = CreateThread(0, 131072, work, 0, 0, 0))) { port_setup13_state = 4; return; }
 	SetThreadPriority(h, -1); CloseHandle(h);
+}
+/* the game's thread, when the work is over: gives back what was lent */
+void port_setup13_end(void)
+{
+	port_setup13_holds = 0; if (port_set[S_film] && g_film < port_set[S_film] * 30 && !port_running[1]) { port_set[S_film] = 0; port_settings_save(); }		/* stopped or failed: the original film, and no second try at every start */
+	if (g_lent) { texture_cache_return_memory(); g_lent = 0; port_bink_memory(); port_state8_films(0); }
 }

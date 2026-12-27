@@ -4,3 +4,4 @@
 *.py text eol=lf
 src/** -text
 build/gen/** -text
+*.tab binary

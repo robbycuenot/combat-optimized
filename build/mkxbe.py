@@ -13,7 +13,7 @@ entry+=base; new=[]
 for i in range(npe):
     nm,vs,rva,rs,ro=struct.unpack_from('<8sIIII',E,opt+szo+i*40); nm=nm.rstrip(b'\0').decode(); raw=E[ro:ro+min(rs,vs)]
     if nm in('.reloc',): continue
-    new.append(('H'+nm[1:],base+rva,vs,raw,0x16 if nm=='.text' else 6 if nm=='.rdata' else 7))
+    new.append(('H'+nm[1:],base+rva,vs,raw,{'.film'+k:v for k,v in(('c',0x14),('r',4),('d',5),('z',5))}[nm] if nm[:5]=='.film' else 0x16 if nm=='.text' else 6 if nm=='.rdata' else 7))
 R=lambda nm:next((f,raw) for n,f,raw in S if n==nm)
 def cut(nm,a,b):
     f,raw=R(nm); o=a-f[1]; r=raw[o:o+(b-a)]; return bytearray(r) if r else bytearray(16)
@@ -67,6 +67,7 @@ for i,(n_,f_,va_,vs_,raw_) in enumerate(out):
         b_=bytearray(raw_); o_=0x1885a1-va_; assert b_[o_]==0xe8 and struct.unpack_from('<i',b_,o_+1)[0]+0x1885a6==0x188180; b_[o_:o_+5]=b'\x90'*5; out[i]=(n_,f_,va_,vs_,bytes(b_)); print('second start removed'); break
 else: raise SystemExit('MakeSpace not found')
 for nm,va,vs,raw,fl in new: out.append((nm,fl,va,vs,raw))
+table=open('port/film.tab','rb').read(); va=max(va+vs for _,va,vs,_,_ in new)+0xfff&~0xfff; out.append(('FILMTAB',4,va,len(table),table))      # the intro film's motion, read from the file by port/setup13.c, never loaded
 out.sort(key=lambda s:s[2])
 for a,b in zip(out,out[1:]): assert a[2]+a[3]<=b[2],(a[0],b[0])
 kept=lambda v:any(s[2]<=v<s[2]+s[3] for s in out)

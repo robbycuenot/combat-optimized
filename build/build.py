@@ -29,13 +29,14 @@ if '-SMALL' in F:       # code that hardly ever runs, by the profile, is made sm
     open('obj/small.csv','w').write(''.join(row(f,'cold') if not most[f] else row(f,'optsize','minsize') if most[f]<=pics//40 else row(f,'optsize') for f in sorted(most) if most[f]<=once))      # after it: no block of these ran more than once per picture
     F+=['-mllvm','-forceattrs-csv-path='+os.path.abspath('obj/never.csv')]; SMALL=[os.path.abspath('obj/small.csv')]; print('small:',sum(not c for c in most.values()),'never run,',sum(0<c<=once for c in most.values()),'at most once per picture')
 skip=re.compile(r'libtiff|ai_debug\.c|tiff_file|linker_common')
-fs=['halo/'+o['name'] for o in p['objects'] if o['status']!='MISSING' and not skip.search(o['name'])]+['port/linker_common.c','port/glue.c','port/report.c','port/prof.c','port/libc.c','port/lists.c','port/xdk_fast.c','port/settings.c','port/setup13.c']
+fs=['halo/'+o['name'] for o in p['objects'] if o['status']!='MISSING' and not skip.search(o['name'])]+['port/linker_common.c','port/glue.c','port/report.c','port/prof.c','port/libc.c','port/lists.c','port/xdk_fast.c','port/settings.c','port/setup13.c','port/film17.c','port/film14.c']
 def cc(f):
     o='obj/'+re.sub(r'[/ ]','_',f).rsplit('.',1)[0]+'.obj'; g=list(F)
     if f.endswith('pp'): g.remove('-std=gnu11')
-    pre=['-include','pre.h','-include','port/wide.h']+([] if 'port/glue' in f or 'port/report' in f or 'port/prof' in f or 'port/libc' in f or 'port/lists' in f or 'port/xdk' in f or 'port/settings' in f or 'port/setup13' in f else ['-include','headers.h'])
+    pre=['-include','pre.h','-include','port/wide.h']+([] if 'port/glue' in f or 'port/report' in f or 'port/prof' in f or 'port/libc' in f or 'port/lists' in f or 'port/xdk' in f or 'port/settings' in f or 'port/setup13' in f or 'port/film' in f else ['-include','headers.h'])
     if f.startswith('port/'): pre.append('-ffreestanding'); g=[x for x in g if not x.startswith(('-flto','-fprofile'))]      # glue.c is where memcpy and memset are made; never optimised together with the game
     if 'port/xdk' in f or 'port/libc' in f: pre.append('-fomit-frame-pointer'); g=[x for x in g if x!='-Os' and x!='-fno-omit-frame-pointer']
+    if 'port/film14' in f: pre+=['-O3','-ffast-math']
     if 'sound_dsound_xbox' in f and '-DSIM' in F: g=[x for x in g if not x.startswith('-flto')]
     if 'shell_xbox' in f: pre.append('-Dmain=halo_main')
     r=subprocess.run(g+inc+pre+['-c',f,'-o',o],capture_output=True,text=True)

@@ -22,7 +22,7 @@ int port_out_w = 1280, port_out_h = 720, port_screen_w = 1280, port_side; float 
 #define SIZES 4
 #endif
 int port_set[PORT_SETTINGS] = FIRST_SETTINGS, port_running[2];      /* choices, see prof.h; what this start uses */
-static unsigned char const g_choices[PORT_SETTINGS] = { SIZES, 3, 2, 2, 3, 2, 2, 3 };
+static unsigned char const g_choices[PORT_SETTINGS] = { SIZES, 3, 2, 2, 3, 2, 2, 3, 3 };
 /* the count in the file stays at the first seven: older builds read them, and a file of theirs lacks only the last */
 enum { OLD_SETTINGS = 7 };
 struct file { u32 mark, count; int set[PORT_SETTINGS]; };
@@ -60,7 +60,7 @@ void port_settings_load(void)
 	if (h)
 #endif
 	port_settings_apply();
-	port_log("display settings: size %d shape %d fps %d smooth %d detail %d smoke %d clock %d (%d)%s", port_set[0], port_set[1], port_set[2], port_set[3], port_set[4], port_set[5], port_set[6], port_set[7], h ? "" : " (no file)");
+	port_log("display settings: size %d shape %d fps %d smooth %d detail %d smoke %d clock %d (%d) film %d%s", port_set[0], port_set[1], port_set[2], port_set[3], port_set[4], port_set[5], port_set[6], port_set[7], port_set[8], h ? "" : " (no file)");
 }
 void port_settings_save(void)
 {

@@ -11,6 +11,8 @@ This is an unofficial project. It is not affiliated with or endorsed by Microsof
 - 854x480, 960x540 and 1280x720, in 16:9 or 4:3
 - 60 or 30 frames per second as the target, chosen in the game under Settings, Display Settings
 - The game's logic still runs at its original 30 steps per second. Nothing about its rules, maps or balance is changed
+- On the first start the console redraws the menu's logo from your own game files, sharp for your resolution
+- If you want it, the console also remakes the intro film from your own copy: 16:9, 1280x720, at 30 or 60 frames per second. This takes about 3 or 9 minutes, once, and 70 or 135 MB. By our calculation 60 needs a hard disk that reads about 25 MB per second; we have not tried an original one
 - Much of the drawing, animation, collision and memory code is rewritten to be faster
 
 Measured on one console, in a heavy battle on The Silent Cartographer at 854x480 with full detail and the graphics chip at 266 MHz: about 56 frames per second on average. Calmer scenes hold 60.
@@ -42,6 +44,7 @@ To make the data for the patcher page:
 | `patches` | our changes to the decompiled game and to OpenCE's headers |
 | `build` | build scripts, addresses of the library functions, the profile the compiler uses |
 | `patcher` | the web page and the script that makes its data |
+| `tools/film` | makes the table of motion for the intro film |
 
 ## Credits
 
