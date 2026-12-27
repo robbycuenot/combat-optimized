@@ -1,0 +1,52 @@
+# Changelog
+
+Nothing has been released yet. This is what the first release would contain, compared with the original game. Details and measurements are in [docs/overview.md](docs/overview.md).
+
+## Unreleased
+
+### New
+
+- 854x480, 960x540 and 1280x720, in 16:9 or 4:3
+- Up to 60 pictures a second; the game still runs 30 steps a second
+- Display settings in the main menu and over the pause menu
+- HUD, letters, menu pictures and logo redrawn at the size of the screen, from the player's own files
+- Optional widescreen intro film at 30 or 60 pictures a second, made on the console from the player's own copy
+- Optional frame counter
+- Optional coarser shading and lighter smoke for a steadier frame rate
+- Optional faster clock for the graphics chip. The original speed is the default; the faster one is the player's own risk. The program watches the temperatures and goes back if they are too high or cannot be read
+- A log with a crash report on the hard disk
+- A web page that patches the player's own `default.xbe`
+
+### Faster
+
+- Drawing of levels, models, lights, shadows, fog, smoke and particles
+- Collision, characters' minds, animation, scripts and aiming help, by the same rules
+- Checkpoints are written while the game goes on. The original stood still for about 120 ms
+- Copying a level to the hard disk's cache: about 12 to 13 s for a large level. Level c10 took about 20.4 s before and takes 11.9 s now
+- Every campaign level is unpacked only once when the drive has room for it (about 2.3 GB beside the game, 2 GB stay free)
+- The loading screen shows 60 pictures a second instead of 36 to 40, and hardly stands still at its start
+
+### Fixed
+
+- When texture memory is full, a texture is drawn softer for a moment instead of as stripes
+- A controller that connects late no longer stops the intro film
+- A level copy that cannot begin or meets a damaged file ends with an error and no longer waits for ever
+- The game's clock measures how often the screen refreshes and no longer takes 60 for granted
+
+These came with 60 pictures a second and are solved:
+
+- Exchanging a weapon, automatic checkpoints and the levelling of the view take as long as in the original
+- Objects are not drawn between two places after going back to a checkpoint
+
+### Changed on purpose
+
+- At 60 pictures, moving things are shown up to one step (33 ms) late. The direction of the view is not
+- The hard disk's cache gives up the level that was not played for the longest time, not the one that was copied first
+
+### Known limits
+
+- Tested on one console only
+- A system link match with the original game must be expected to break off. System link has not been tested
+- Only one version of the game is supported
+- 1280x720 does not hold 60 pictures a second in heavy scenes, and in the heaviest battles 854x480 does not either
+- The full list is in [docs/overview.md](docs/overview.md#known-limits)

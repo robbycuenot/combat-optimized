@@ -1,0 +1,402 @@
+diff --git a/source/game/aim_assist.c b/source/game/aim_assist.c
+index ad06cbc71be20be01b07bba82cee0ec3b175a93b..bb7aec87ecb24cba7f876a7dd98781c776bf5182 100644
+--- a/source/game/aim_assist.c
++++ b/source/game/aim_assist.c
+@@ -22,2 +22,3 @@ AIM_ASSIST.C
+ #include "physics_constants.h"
++#include "port/system/port.h"
+ 
+@@ -39,2 +40,3 @@ static void object_compute_autoaim_target(long object_index, real_point3d const
+ static int __cdecl compare_targets(void const *a, void const *b);
++static __attribute__((noinline)) boolean aim_assist_search(struct aim_assist_parameters const *parameters, real_point3d const *position, real_vector3d const *direction, long ignore_object_index, short ignore_team_index, struct aim_assist_target *target);
+ static short find_aim_assist_targets_recursive(struct aim_assist_parameters const *parameters, long object_index, real_point3d const *position, real_vector3d const *direction, real distance, real angle_sine, real angle_cosine, long ignore_object_index, short ignore_team_index, short maximum_target_count, struct aim_assist_target *targets);
+@@ -204,2 +206,99 @@ long local_player_aim_assist(
+ 
++/* Mostly nobody stands in the cone, and finding that out by way of the clusters and all objects in them is a long walk through memory.
++   Only a biped can become a target, and only one which passes the tests of find_aim_assist_targets_recursive itself: so ask the few bipeds of the map first, wherever they are.
++   The list of their places holds as long as no object was made or deleted (the data array counts both); objects move in memory, so their addresses are read each time. */
++extern long port_state_loaded;
++enum { PORT_AIM_BIPEDS = 256, AIM_TARGETS = 32 };
++#ifndef AIM_ON	/* offline: AIM_ON=1, the frozen game does not know the option */
++#define AIM_ON port_opt[O_aim_targets]
++#endif
++static struct { long loaded; short next_identifier, actual_count, count, bipeds; short place[PORT_AIM_BIPEDS]; } port_aim = { -1 };
++
++static boolean port_aim_possible(
++	struct aim_assist_parameters const *parameters,
++	real_point3d const *position,
++	real_vector3d const *direction,
++	long ignore_object_index,
++	short ignore_team_index,
++	struct aim_assist_target *targets,	/* NULL, or room for AIM_TARGETS: all of them, for aim_targets.h */
++	int *target_count)					/* -1: there may be more */
++{
++	int found = 0;
++	struct object_header_datum const *headers = (struct object_header_datum const *)object_header_data->data;
++	real distance = MAX(parameters->autoaim_distance, parameters->magnetism_distance);
++	real angle = MAX(parameters->autoaim_angle, parameters->magnetism_angle);
++	real angle_sine, angle_cosine;
++	struct object_datum const *biped[PORT_AIM_BIPEDS];
++	short i;
++
++	if (!(distance > 0.f && angle > 0.f))
++	{
++		return FALSE;
++	}
++
++	if (port_aim.loaded != port_state_loaded || port_aim.next_identifier != object_header_data->next_identifier ||
++		port_aim.actual_count != object_header_data->actual_count || port_aim.count != object_header_data->count)
++	{
++		short bipeds = 0;
++
++		for (i = 0; i < object_header_data->count; i++)
++		{
++			if (!(i & 7)) __builtin_prefetch(&headers[i + 24]), __builtin_prefetch(&headers[i + 24 + 3]), __builtin_prefetch(&headers[i + 24 + 6]);
++			if (headers[i].identifier && headers[i].type == _object_type_biped)
++			{
++				if (bipeds == PORT_AIM_BIPEDS)
++				{
++					port_aim.loaded = port_state_loaded - 1;
++					if (targets) *target_count = -1;
++					return TRUE;
++				}
++				port_aim.place[bipeds++] = i;
++			}
++		}
++		port_aim.bipeds = bipeds;
++		port_aim.loaded = port_state_loaded;
++		port_aim.next_identifier = object_header_data->next_identifier;
++		port_aim.actual_count = object_header_data->actual_count;
++		port_aim.count = object_header_data->count;
++	}
++
++	angle_sine = sine(angle);
++	angle_cosine = cosine(angle);
++
++	for (i = 0; i < port_aim.bipeds; i++)
++	{
++		if (i + 6 < port_aim.bipeds) __builtin_prefetch(&headers[port_aim.place[i + 6]]);
++		biped[i] = headers[port_aim.place[i]].datum;
++		__builtin_prefetch(&biped[i]->object.bounding_sphere_center);
++		__builtin_prefetch(&biped[i]->object.type);
++	}
++
++	for (i = 0; i < port_aim.bipeds; i++)
++	{
++		struct object_datum const *object = biped[i];
++
++		if (object && sphere_intersects_cone3d(&object->object.bounding_sphere_center, object->object.bounding_sphere_radius, position, direction, distance, angle_sine, angle_cosine))
++		{
++			long object_index = DATUM_INDEX_NEW(port_aim.place[i], headers[port_aim.place[i]].identifier);
++			struct aim_assist_target one, *target = targets ? &targets[found] : &one;
++
++			if (!TEST_FLAG(object->object.flags, _object_invisible_bit) &&
++				!TEST_FLAG(object->object.damage_flags, _object_dead_bit) &&
++				((struct unit_datum const *)object)->unit.active_camouflage < 1.f &&
++				object_index != ignore_object_index &&
++				game_team_is_enemy(ignore_team_index, object->object.owner_team_index) &&
++				!TEST_FLAG(biped_definition_get(object->definition_index)->unit.flags, _unit_ignored_by_autoaiming_bit) &&
++				aim_assist_compute_target(parameters, object_index, position, direction, target))
++			{
++				if (!targets) return TRUE;
++				if (++found == AIM_TARGETS) { *target_count = -1; return TRUE; }
++			}
++		}
++	}
++
++	if (targets) *target_count = found;
++	return found > 0;
++}
++#include "port/simulation/aim_targets.h"
++
+ boolean aim_assist(
+@@ -211,8 +310,31 @@ boolean aim_assist(
+ 	struct aim_assist_target *target)
++{
++	int result = AIM_ON ? aim_find(parameters, position, direction, ignore_object_index, ignore_team_index, target) : -1;
++
++	return result >= 0 ? result : aim_assist_search(parameters, position, direction, ignore_object_index, ignore_team_index, target);
++}
++
++static boolean aim_assist_search(
++	struct aim_assist_parameters const *parameters,
++	real_point3d const *position,
++	real_vector3d const *direction,
++	long ignore_object_index,
++	short ignore_team_index,
++	struct aim_assist_target *target)
+ {
+ 	boolean result = FALSE;
++	long leaf_index;
++
++#ifdef PORT_SAME
++	boolean possible = port_aim_possible(parameters, position, direction, ignore_object_index, ignore_team_index, NULL, NULL);
++#else
++	if (!port_aim_possible(parameters, position, direction, ignore_object_index, ignore_team_index, NULL, NULL))
++	{
++		return FALSE;
++	}
++#endif
+ 
+-	if (scenario_leaf_index_from_point(position) != NONE)
++	if ((leaf_index = scenario_leaf_index_from_point(position)) != NONE)
+ 	{
+-		short cluster_index = TAG_BLOCK_GET_ELEMENT(&global_structure_bsp_get()->leaves, scenario_leaf_index_from_point(position) & LONG_MAX, struct structure_leaf)->cluster_index;
++		short cluster_index = TAG_BLOCK_GET_ELEMENT(&global_structure_bsp_get()->leaves, leaf_index & LONG_MAX, struct structure_leaf)->cluster_index;
+ 
+@@ -232,2 +354,5 @@ boolean aim_assist(
+ 					{
++#ifdef PORT_SAME
++						if (!possible) *(long volatile *)4 = 0;	/* the quick test was wrong: stop the offline runner */
++#endif
+ 						*target = targets[target_index];
+@@ -401,2 +526,10 @@ static short find_aim_assist_targets(
+ 
++			if (index + 4 < object_count)
++			{
++				struct object_header_datum const *header = (struct object_header_datum const *)object_header_data->data + DATUM_INDEX_TO_ABSOLUTE_INDEX(object_indices[index + 4]);
++
++				__builtin_prefetch(&header->datum->object.bounding_sphere_radius);
++				__builtin_prefetch(&header->datum->object.next_object_index);
++			}
++
+ 			target_count += find_aim_assist_targets_recursive(parameters, object_index, position, direction, distance, angle_sine, angle_cosine, ignore_object_index, ignore_team_index, maximum_target_count - target_count, &targets[target_count]);
+@@ -432,5 +565,5 @@ static short find_aim_assist_targets_recursive(
+ 		if (TEST_FLAG(_object_mask_unit, object->object.type) &&
++			sphere_intersects_cone3d(&object->object.bounding_sphere_center, object->object.bounding_sphere_radius, position, direction, distance, angle_sine, angle_cosine) &&
+ 			!TEST_FLAG(object->object.flags, _object_invisible_bit) &&
+-			unit_get(object_index)->unit.active_camouflage < 1.f &&
+-			sphere_intersects_cone3d(&object->object.bounding_sphere_center, object->object.bounding_sphere_radius, position, direction, distance, angle_sine, angle_cosine))
++			unit_get(object_index)->unit.active_camouflage < 1.f)
+ 		{
+@@ -554,2 +687 @@ static int __cdecl compare_targets(
+ }
+-
+diff --git a/source/game/cheats.c b/source/game/cheats.c
+index 7edc7cb34d458855b7d03c0491cb75e734e1a171..2a678dadce6336b9e978e94554b26d9e1e804761 100644
+--- a/source/game/cheats.c
++++ b/source/game/cheats.c
+@@ -352 +352,23 @@ static void cheat_objects(
+ }
++
++#ifndef PORT_PLAYER
++/* tests, from the debug link: 'x !w3' puts the fourth kind of weapon of this level in the player's hands, 'x !v0' the player into the first kind of vehicle */
++#include "vehicle_definitions.h"
++void port_give(char const *what)
++{
++	int n = 0, vehicle = what[0]=='v'; long tag_index = NONE, object_index, player_index = cheat_player_index(); struct tag_iterator iterator; struct object_placement_data data; char const *c;
++	for (c = what+1; *c>='0' && *c<='9'; c++) n = n*10+*c-'0';
++	if (player_index==NONE || player_get(player_index)->unit_index==NONE) return;
++	tag_iterator_new(&iterator, vehicle ? VEHICLE_DEFINITION_TAG : WEAPON_DEFINITION_TAG);
++	do tag_index = tag_iterator_next(&iterator); while (tag_index!=NONE && n--);
++	port_log("%s: %s", what, tag_index==NONE ? "no more" : tag_get_name(tag_index));
++	if (tag_index==NONE) return;
++	object_placement_data_new(&data, tag_index, NONE);
++	object_get_origin(player_get(player_index)->unit_index, &data.position);
++	if (vehicle) { data.position.x += 3.f; data.position.z += 1.f; }
++	object_index = object_new(&data);
++	if (object_index==NONE) { port_log("not made"); return; }
++	if (vehicle) port_log("in the seat: %d", unit_enter_seat(player_get(player_index)->unit_index, object_index, what[1] && *c=='s' ? c[1]-'0' : 0));
++	else { unit_delete_all_weapons(player_get(player_index)->unit_index); port_log("in hand: %d", unit_add_weapon_to_inventory(player_get(player_index)->unit_index, object_index, 1)); }
++}
++#endif
+diff --git a/source/game/game.c b/source/game/game.c
+index 5640df257ee2b4963b0dd9d3224a1e36cf1eb27e..08455d1158e51b0603ed45dc4a219a84a9e6afe8 100644
+--- a/source/game/game.c
++++ b/source/game/game.c
+@@ -528,9 +528,10 @@ void game_tick(
+ 	game_allegiance_update();
+-	units_update();
+-	ai_update();
+-	players_update_before_game();
+-	effects_update(game_globals->players_are_double_speed ? SECONDS_PER_TICK / 2 : SECONDS_PER_TICK);
++	PORT_TRACE(0);
++	units_update(); PORT_TRACE(1);
++	ai_update(); PORT_TRACE(2);
++	players_update_before_game(); PORT_TRACE(3);
++	effects_update(game_globals->players_are_double_speed ? SECONDS_PER_TICK / 2 : SECONDS_PER_TICK); PORT_TRACE(4);
+ 	lock_global_random_seed();
+ 	rumble_update();
+-	first_person_weapons_update();
++	first_person_weapons_update(); PORT_TRACE(5);
+ 	unlock_global_random_seed();
+@@ -538,6 +539,6 @@ void game_tick(
+ 	editor_update();
+-	hs_update();
+-	recorded_animations_update();
+-	objects_update();
+-	players_update_after_game();
++	hs_update(); PORT_TRACE(6);
++	recorded_animations_update(); PORT_TRACE(7);
++	objects_update(); PORT_TRACE(8);
++	players_update_after_game(); PORT_TRACE(9);
+ 	hud_update();
+diff --git a/source/game/game_time.c b/source/game/game_time.c
+index 62508e7a9da1380d78f034a426ae021d0116e169..6557aad7c42d0899bf39892d350be61d455cde44 100644
+--- a/source/game/game_time.c
++++ b/source/game/game_time.c
+@@ -269,2 +269,6 @@ void game_time_update(
+ 
++			if (ticks_elapsed <= 0)
++			{
++				game_time_globals->last_local_time_elapsed = 0;
++			}
+ 			if (ticks_elapsed > 0)
+@@ -303,2 +307,3 @@ void game_time_update(
+ 					{
++						port_before_tick();
+ 						game_tick();
+@@ -318,2 +323,6 @@ void game_time_update(
+ 
++		if (time_delta_sec > 0.f)
++		{
++			port_between_ticks((game_time_globals->leftover_dt + time_delta_sec) * ticks_per_second);
++		}
+ 		game_frame(game_time_get_speed() * time_delta_sec);
+diff --git a/source/game/player_control.c b/source/game/player_control.c
+index 06e776dc38422705ce8dd46b3f5e97ecbf456c3b..04ded9d53b71dcdc858693b46853eef44b3f2275 100644
+--- a/source/game/player_control.c
++++ b/source/game/player_control.c
+@@ -140,2 +140,5 @@ static void player_control_action_test_check_reset_input_blob(struct input_blob
+ static void get_local_player_input_blob(short local_player_index, real seconds_elapsed, struct input_blob *input);
++/* The game counts some things per turn of its main loop, which was a 30th of a second or longer. At 60 pictures a second a turn is half of that: counted as such, 1 at most */
++#define PORT_TURN(seconds) MIN((seconds) * 30.f, 1.f)
++static real port_turn = 1.f, port_action_held[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS], port_level_time[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS];
+ static void player_control_modify_desired_angles(short local_player_index, real delta_yaw, real delta_pitch);
+@@ -382,3 +385,3 @@ static void get_local_player_input_blob(
+ 				{
+-					struct unit_datum *parent = unit_get(unit->object.parent_object_index, _object_mask_unit);
++					struct unit_datum *parent = ((struct unit_datum *)object_get_and_verify_type(unit->object.parent_object_index, _object_mask_unit));
+ 					struct unit_definition *definition = unit_definition_get(parent->definition_index);
+@@ -550,3 +553,4 @@ static void get_local_player_input_blob(
+ 				SET_FLAG(input->unit_control_flags, _unit_control_action_bit, buttons[_button_action_reload]);
+-				SET_FLAG(input->unit_control_flags, _unit_control_swap_weapons_bit, buttons[_button_action_reload] >= constants->minimum_weapon_swap_ticks);
++				port_action_held[local_player_index] = buttons[_button_action_reload] ? MIN(port_action_held[local_player_index] + PORT_TURN(seconds_elapsed), 255.f) : 0.f;
++				SET_FLAG(input->unit_control_flags, _unit_control_swap_weapons_bit, port_action_held[local_player_index] > constants->minimum_weapon_swap_ticks - .25f);
+ 				SET_FLAG(input->unit_control_flags, _unit_control_integrated_light_bit, buttons[_button_flashlight]);
+@@ -614,2 +618,3 @@ static void get_local_player_input_blob(
+ 
++#include "port/test/benchmark_player.h"
+ static void handle_one_player_input(
+@@ -625,2 +630,3 @@ static void handle_one_player_input(
+ 	get_local_player_input_blob(local_player_index, seconds_elapsed, &input);
++	port_bot(local_player_index, seconds_elapsed, &input);
+ 
+@@ -698,3 +704,5 @@ static void handle_one_player_input(
+ 		{
++			port_turn = PORT_TURN(seconds_elapsed);
+ 			player_control_modify_desired_angles(local_player_index, input.facing_delta.yaw, input.facing_delta.pitch);
++			port_turn = 1.f;
+ 		}
+@@ -705,3 +713,4 @@ static void handle_one_player_input(
+ 			{
+-				player->autolevel_ticks = (char)PIN(player->autolevel_ticks + 1, 0, CHAR_MAX);
++				port_level_time[local_player_index] = MIN(port_level_time[local_player_index] + PORT_TURN(seconds_elapsed), CHAR_MAX);
++				player->autolevel_ticks = (char)PIN(port_level_time[local_player_index] + .25f, 0, CHAR_MAX);
+ 				player->use_autolevel = player->autolevel_ticks > constants->minimum_autolevel_enabled_ticks;
+@@ -711,2 +720,3 @@ static void handle_one_player_input(
+ 				player->autolevel_ticks = 0;
++				port_level_time[local_player_index] = 0.f;
+ 				player->use_autolevel = FALSE;
+@@ -947,3 +957,3 @@ static void player_control_modify_desired_angles(
+ 	{
+-		struct unit_datum const *unit = unit_get(camera_info.unit_index, _object_mask_unit);
++		struct unit_datum const *unit = ((struct unit_datum *)object_get_and_verify_type(camera_info.unit_index, _object_mask_unit));
+ 		struct unit_definition const *definition = unit_definition_get(unit->definition_index);
+@@ -1038,3 +1048,3 @@ static void player_control_modify_desired_angles(
+ 
+-				interpolate_scalar(&player->desired_angles.pitch, autolevel_pitch, pitch_error * autolevel_scale * magnitude3d(&unit->object.translational_velocity));
++				interpolate_scalar(&player->desired_angles.pitch, autolevel_pitch, pitch_error * autolevel_scale * magnitude3d(&unit->object.translational_velocity) * port_turn);
+ 			}
+@@ -1042,3 +1052,3 @@ static void player_control_modify_desired_angles(
+ 			{
+-				interpolate_scalar(&player->desired_angles.pitch, autolevel_pitch, pitch_error * constants->look_autolevel_scale * magnitude3d(&unit->object.translational_velocity));
++				interpolate_scalar(&player->desired_angles.pitch, autolevel_pitch, pitch_error * constants->look_autolevel_scale * magnitude3d(&unit->object.translational_velocity) * port_turn);
+ 			}
+@@ -1049,4 +1059,4 @@ static void player_control_modify_desired_angles(
+ 
+-	interpolate_scalar(&player->pitch_minimum, pitch_minimum, _pi / 256.f);
+-	interpolate_scalar(&player->pitch_maximum, pitch_maximum, _pi / 256.f);
++	interpolate_scalar(&player->pitch_minimum, pitch_minimum, _pi / 256.f * port_turn);
++	interpolate_scalar(&player->pitch_maximum, pitch_maximum, _pi / 256.f * port_turn);
+ 	player->desired_angles.pitch += delta_pitch;
+diff --git a/source/game/player_queues_new.c b/source/game/player_queues_new.c
+index 85bc9223128486a03f75eb20a2a6dada26ecffef..251e99d139748378b7c1fc99523aa0991ec9dc18 100644
+--- a/source/game/player_queues_new.c
++++ b/source/game/player_queues_new.c
+@@ -27,3 +27,4 @@ enum
+ 	MAXIMUM_NUMBER_OF_SERVER_UPDATES = 32, /* fake name */
+-	MAXIMUM_NUMBER_OF_CLIENT_UPDATES = 128 /* fake name */
++	MAXIMUM_NUMBER_OF_CLIENT_UPDATES = 128, /* fake name */
++	PORT_FEW_CLIENT_UPDATES = 32		/* a local game is at most 7 updates ahead of itself (game_time.c); only a network game can need all 128: 50 KB, then asked for */
+ };
+@@ -81,3 +82,3 @@ struct _update_client_globals
+ 	struct data_array *queues;
+-	struct update updates[MAXIMUM_NUMBER_OF_CLIENT_UPDATES];
++	struct update updates[PORT_FEW_CLIENT_UPDATES];
+ };
+@@ -93,2 +94,21 @@ static struct _update_client_globals update_client_globals;
+ static struct _update_server_globals update_server_globals;
++static struct update *port_client_updates = update_client_globals.updates; static long port_client_update_count = PORT_FEW_CLIENT_UPDATES;
++
++/* the first update further ahead than there are places: from now on all 128 of the original game */
++static __attribute__((noinline)) boolean port_client_updates_grow(void)
++{
++	struct update *all; long number, i;
++
++	if (port_client_update_count == MAXIMUM_NUMBER_OF_CLIENT_UPDATES) return FALSE;
++	all = match_malloc(__FILE__, __LINE__, MAXIMUM_NUMBER_OF_CLIENT_UPDATES * sizeof(struct update));
++	if (!all) return FALSE;
++	memset(all, NONE, MAXIMUM_NUMBER_OF_CLIENT_UPDATES * sizeof(struct update));
++	for (i = 0; i < PORT_FEW_CLIENT_UPDATES; i++)
++	{
++		number = update_client_globals.next_update_number_to_dequeue + i;
++		all[number & (MAXIMUM_NUMBER_OF_CLIENT_UPDATES - 1)] = port_client_updates[number & (PORT_FEW_CLIENT_UPDATES - 1)];
++	}
++	port_client_updates = all; port_client_update_count = MAXIMUM_NUMBER_OF_CLIENT_UPDATES;
++	return TRUE;
++}
+ 
+@@ -111,3 +131,3 @@ void update_queues_reset_and_fill_with_lies(
+ 
+-		memset(update_client_globals.updates, NONE, sizeof(update_client_globals.updates));
++		memset(port_client_updates, NONE, port_client_update_count * sizeof(struct update));
+ 		memset(&update_client_globals.saved_action_collection, 0, sizeof(update_client_globals.saved_action_collection));
+@@ -117,7 +137,7 @@ void update_queues_reset_and_fill_with_lies(
+ 
+-		for (update_number = FLOOR(game_time - MAXIMUM_NUMBER_OF_CLIENT_UPDATES, 0), update_index = 0; update_number < game_time; update_index++, update_number++)
++		for (update_number = FLOOR(game_time - port_client_update_count, 0), update_index = 0; update_number < game_time; update_index++, update_number++)
+ 		{
+-			update_client_globals.updates[update_index].update_number = update_number;
+-			update_client_globals.updates[update_index].data.number_of_actions = 1;
+-			memset(update_client_globals.updates[update_index].data.actions, 0, sizeof(update_client_globals.updates[update_index].data.actions));
++			port_client_updates[update_index].update_number = update_number;
++			port_client_updates[update_index].data.number_of_actions = 1;
++			memset(port_client_updates[update_index].data.actions, 0, sizeof(port_client_updates[update_index].data.actions));
+ 		}
+@@ -298,3 +318,3 @@ boolean update_client_new(
+ 	{
+-		memset(update_client_globals.updates, NONE, sizeof(update_client_globals.updates));
++		memset(port_client_updates, NONE, port_client_update_count * sizeof(struct update));
+ 		update_client_globals.latest_update_number_received = NONE;
+@@ -310,2 +330,8 @@ void update_client_delete(
+ {
++	if (port_client_updates != update_client_globals.updates)
++	{
++		match_free(__FILE__, __LINE__, port_client_updates);
++		port_client_updates = update_client_globals.updates; port_client_update_count = PORT_FEW_CLIENT_UPDATES;
++	}
++
+ 	if (update_client_globals.queues)
+@@ -329,2 +355,3 @@ void update_client_start(
+ 	match_assert("c:\\halo\\SOURCE\\game\\player_queues_new.c", 360, update_client_globals.initialized);
++	if (game_connection() != _game_connection_local) port_client_updates_grow();	/* now, not in the middle of a match, where an update would be lost if the memory was not there */
+ 
+@@ -577,3 +604,6 @@ static struct update *update_client_get_update(
+ {
+-	return (update_number >= update_client_globals.next_update_number_to_dequeue && update_number < update_client_globals.next_update_number_to_dequeue + MAXIMUM_NUMBER_OF_CLIENT_UPDATES) ? &update_client_globals.updates[update_number & (MAXIMUM_NUMBER_OF_CLIENT_UPDATES - 1)] : NULL;
++	long ahead = update_number - update_client_globals.next_update_number_to_dequeue;
++
++	if (ahead < 0 || ahead >= MAXIMUM_NUMBER_OF_CLIENT_UPDATES || (ahead >= port_client_update_count && !port_client_updates_grow())) return NULL;
++	return &port_client_updates[update_number & (port_client_update_count - 1)];
+ }

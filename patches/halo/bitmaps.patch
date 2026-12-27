@@ -1,0 +1,113 @@
+diff --git a/source/bitmaps/bitmap_drawing.c b/source/bitmaps/bitmap_drawing.c
+index cba7d9fbeb7050af316af97f1e5972dcfb8939f1..b38b84c4639f5b35fd97722f7099ab57c9ee68eb 100644
+--- a/source/bitmaps/bitmap_drawing.c
++++ b/source/bitmaps/bitmap_drawing.c
+@@ -536,3 +536,3 @@ void bitmap_copy(
+ 					{
+-						*((word *)destination_address)++ = *((word *)source_address)++;
++						*(*(word **)&destination_address)++ = *(*(word **)&source_address)++;
+ 					}
+@@ -542,5 +542,5 @@ void bitmap_copy(
+ 					{
+-						word source_pixel = *((word *)source_address)++;
++						word source_pixel = *(*(word **)&source_address)++;
+ 
+-						*((word *)destination_address)++ = PIXEL16_1555_TO_PIXEL16_565(source_pixel);
++						*(*(word **)&destination_address)++ = PIXEL16_1555_TO_PIXEL16_565(source_pixel);
+ 					}
+@@ -550,5 +550,5 @@ void bitmap_copy(
+ 					{
+-						word source_pixel = *((word *)source_address)++;
++						word source_pixel = *(*(word **)&source_address)++;
+ 
+-						*((word *)destination_address)++ = PIXEL16_565_TO_PIXEL16_1555(source_pixel);
++						*(*(word **)&destination_address)++ = PIXEL16_565_TO_PIXEL16_1555(source_pixel);
+ 					}
+@@ -558,5 +558,5 @@ void bitmap_copy(
+ 					{
+-						word source_pixel = *((word *)source_address)++;
++						word source_pixel = *(*(word **)&source_address)++;
+ 
+-						*((pixel32 *)destination_address)++ = PIXEL16_565_TO_PIXEL32(source_pixel);
++						*(*(pixel32 **)&destination_address)++ = PIXEL16_565_TO_PIXEL32(source_pixel);
+ 					}
+@@ -566,5 +566,5 @@ void bitmap_copy(
+ 					{
+-						word source_pixel = *((word *)source_address)++;
++						word source_pixel = *(*(word **)&source_address)++;
+ 
+-						*((pixel32 *)destination_address)++ = PIXEL16_4444_TO_PIXEL32(source_pixel);
++						*(*(pixel32 **)&destination_address)++ = PIXEL16_4444_TO_PIXEL32(source_pixel);
+ 					}
+@@ -574,3 +574,3 @@ void bitmap_copy(
+ 					{
+-						word pixel = *((word *)source_address)++;
++						word pixel = *(*(word **)&source_address)++;
+ 						pixel32 source_pixel = PIXEL16_4444_TO_PIXEL32(pixel);
+@@ -580,3 +580,3 @@ void bitmap_copy(
+ 						*(pixel32 *)destination_address = PIXEL32_BLEND(source_pixel, *(pixel32 *)destination_address, alpha, inverse_alpha);
+-						((pixel32 *)destination_address)++;
++						(*(pixel32 **)&destination_address)++;
+ 					}
+@@ -602,3 +602,3 @@ void bitmap_copy(
+ 					{
+-						*((pixel32 *)destination_address)++ = *((pixel32 *)source_address)++;
++						*(*(pixel32 **)&destination_address)++ = *(*(pixel32 **)&source_address)++;
+ 					}
+@@ -608,3 +608,3 @@ void bitmap_copy(
+ 					{
+-						pixel32 source_pixel = *((pixel32 *)source_address)++;
++						pixel32 source_pixel = *(*(pixel32 **)&source_address)++;
+ 						byte alpha = (byte)PIXEL32_ALPHA(source_pixel);
+@@ -613,3 +613,3 @@ void bitmap_copy(
+ 						*(pixel32 *)destination_address = PIXEL32_BLEND(source_pixel, *(pixel32 *)destination_address, alpha, inverse_alpha);
+-						((pixel32 *)destination_address)++;
++						(*(pixel32 **)&destination_address)++;
+ 					}
+@@ -619,5 +619,5 @@ void bitmap_copy(
+ 					{
+-						pixel32 pixel = *((pixel32 *)source_address)++;
++						pixel32 pixel = *(*(pixel32 **)&source_address)++;
+ 
+-						*((pixel32 *)destination_address)++ = PIXEL32_MODULATE(pixel, converted_color);
++						*(*(pixel32 **)&destination_address)++ = PIXEL32_MODULATE(pixel, converted_color);
+ 					}
+@@ -629,3 +629,3 @@ void bitmap_copy(
+ 						byte inverse_alpha;
+-						pixel32 source_pixel = *((pixel32 *)source_address)++;
++						pixel32 source_pixel = *(*(pixel32 **)&source_address)++;
+ 
+@@ -636,3 +636,3 @@ void bitmap_copy(
+ 						*(pixel32 *)destination_address = PIXEL32_BLEND(source_pixel, *(pixel32 *)destination_address, alpha, inverse_alpha);
+-						((pixel32 *)destination_address)++;
++						(*(pixel32 **)&destination_address)++;
+ 					}
+@@ -642,5 +642,5 @@ void bitmap_copy(
+ 					{
+-						pixel32 source_pixel = *((pixel32 *)source_address)++;
++						pixel32 source_pixel = *(*(pixel32 **)&source_address)++;
+ 
+-						*((word *)destination_address)++ = PIXEL32_TO_PIXEL16_565(source_pixel);
++						*(*(word **)&destination_address)++ = PIXEL32_TO_PIXEL16_565(source_pixel);
+ 					}
+@@ -650,5 +650,5 @@ void bitmap_copy(
+ 					{
+-						pixel32 source_pixel = *((pixel32 *)source_address)++;
++						pixel32 source_pixel = *(*(pixel32 **)&source_address)++;
+ 
+-						*((word *)destination_address)++ = PIXEL32_TO_PIXEL16_4444(source_pixel);
++						*(*(word **)&destination_address)++ = PIXEL32_TO_PIXEL16_4444(source_pixel);
+ 					}
+diff --git a/source/bitmaps/bitmap_group.c b/source/bitmaps/bitmap_group.c
+index 3e9b77034aed635327eb4e96239b2cb195025477..615775644f158fb0764040dee22e76f9dc663e38 100644
+--- a/source/bitmaps/bitmap_group.c
++++ b/source/bitmaps/bitmap_group.c
+@@ -25,5 +25,5 @@ static boolean postprocess_bitmap_group(long bitmap_group_index, boolean editing
+ 
+-static struct tag_block_definition bitmap_data_block;
+-static struct tag_block_definition bitmap_group_sprite_block;
+-static struct tag_block_definition bitmap_group_sequence_block;
++extern struct tag_block_definition bitmap_data_block;
++extern struct tag_block_definition bitmap_group_sprite_block;
++extern struct tag_block_definition bitmap_group_sequence_block;
+ 

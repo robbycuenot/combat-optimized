@@ -1,0 +1,1596 @@
+diff --git a/source/render/render.c b/source/render/render.c
+index 752d9096be5afd7b99a8761bd81189d138fcd09c..9437e989f325b910963c0f350d815128c5e3ae80 100644
+--- a/source/render/render.c
++++ b/source/render/render.c
+@@ -112,2 +112,39 @@ void render_dispose(
+ 
++/* the second camera of a window is nearly always the same as the first: then so is its frustum. (Functions of their own: the callers keep their shape, so that
++   the compiler's profile still fits them) */
++static __attribute__((noinline)) void port_second_frustum(
++	struct render_camera const *camera,
++	struct render_camera const *first_camera,
++	real_rectangle2d const *frustum_bounds,
++	struct render_frustum const *first_frustum,
++	struct render_frustum *frustum)
++{
++	if (!memcmp(camera, first_camera, sizeof(*camera)))
++	{
++		*frustum = *first_frustum;
++	}
++	else
++	{
++		render_camera_build_frustum(camera, frustum_bounds, frustum, TRUE);
++	}
++}
++
++/* the window of the console, the black bars and the messages has the same camera in every picture: its frustum is worked out once */
++static __attribute__((noinline)) void port_overlay_frustum(
++	struct render_camera const *camera,
++	struct render_frustum *frustum)
++{
++	static struct { struct render_camera camera; struct render_frustum frustum; real wide; boolean valid; } kept;
++
++	if (!kept.valid || kept.wide != PORT_WIDE || memcmp(&kept.camera, camera, sizeof(*camera)))
++	{
++		render_camera_build_frustum(camera, NULL, &kept.frustum, TRUE);
++		kept.camera = *camera;
++		kept.wide = PORT_WIDE;
++		kept.valid = TRUE;
++	}
++
++	*frustum = kept.frustum;
++}
++
+ static void render_player_frame(
+@@ -181,3 +218,3 @@ static void render_player_frame(
+ 	render_camera_build_frustum(camera, &frustum_bounds, &render_frustum, TRUE);
+-	render_camera_build_frustum(&window->rasterizer_camera, &frustum_bounds, &rasterizer_frustum, TRUE);
++	port_second_frustum(&window->rasterizer_camera, camera, &frustum_bounds, &render_frustum, &rasterizer_frustum);
+ 
+@@ -234,5 +271,5 @@ static void render_nonplayer_frame(
+ 	render.camera = window->render_camera;
+-	render_camera_build_frustum(&render.camera, NULL, &render.frustum, TRUE);
++	port_overlay_frustum(&render.camera, &render.frustum);
+ 	rasterizer_parameters.camera = window->rasterizer_camera;
+-	render_camera_build_frustum(&rasterizer_parameters.camera, NULL, &rasterizer_parameters.frustum, TRUE);
++	port_second_frustum(&rasterizer_parameters.camera, &render.camera, NULL, &render.frustum, &rasterizer_parameters.frustum);
+ 	rasterizer_parameters.rasterizer_target = _rasterizer_target_render_primary;
+@@ -264,2 +301,4 @@ static void render_nonplayer_frame(
+ 
++static boolean port_bars_follow;		/* the window that draws the black bars comes after this one */
++
+ void render_frame(
+@@ -278,3 +317,4 @@ void render_frame(
+ 	memset(&parameters, 0, sizeof(parameters));
+-	parameters.game_time_sec = game_time_get() * (1.f / TICKS_PER_SECOND);
++	parameters.game_time_sec = (game_time_get() + port_alpha - 1.f) * (1.f / TICKS_PER_SECOND);
++	port_stamp(P_render_setup);
+ 	rasterizer_frame_begin(&parameters);
+@@ -287,2 +327,3 @@ void render_frame(
+ 		render.window_index = window_index;
++		port_bars_follow = window_index + 1 < window_count && windoze[window_index + 1].console_window;
+ 
+@@ -317,2 +358,19 @@ void render_frame(
+ 
++/* Between which lines (480 per picture) is the picture seen, when black bars will cover the rest of it in the end? FALSE: everywhere, or something reads
++   what would be under them. From here on nothing is drawn there. */
++static void port_bars_begin(void)
++{
++	extern real port_letterbox_next(void);
++	extern boolean port_screen_effect_possible(void), port_camouflage_seen(void);
++	extern void port_flares_lines(real *top, real *bottom);
++	extern void port_band_begin(long top, long bottom);
++	real scale, top, bottom;
++
++	if (!port_opt[O_film_bars] || !port_bars_follow || !port_full_window() || (scale = 0.125f * port_letterbox_next()) <= 0.f) return;
++	top = (real)fast_ftol(480.f * scale); bottom = (real)fast_ftol(480.f - 480.f * scale);
++	if (port_camouflage_seen() || port_screen_effect_possible()) return;
++	port_flares_lines(&top, &bottom);
++	port_band_begin((long)top, (long)bottom + 1);
++}
++
+ static void render_window(
+@@ -342,4 +400,6 @@ static void render_window(
+ 	parameters.fog = render.fog;
++	port_stamp(P_visibility);
+ 	structure_visibility_compute();
+ 	player_effect_get_screen_flash(local_player_index, &parameters.screen_flash);
++	{ extern int port_sky_fills; extern boolean port_sky_solid(void); port_sky_fills = render.visible_sky_model && !bink_playback_in_progress() && port_sky_solid(); }
+ 	rasterizer_window_begin(&parameters);
+@@ -351,12 +411,23 @@ static void render_window(
+ 		build_sprite_prepare_for_window();
++		port_stamp(P_sky);
+ 		render_sky();
++		port_stamp(P_weapon_lights_setup);
+ 		first_person_weapon_render_update();
+ 		lights_preprocess_scene();
++		port_stamp(P_objects);
+ 		render_objects();
++		port_stamp(P_lightmaps);
+ 		structure_render_preprocess();
++		port_bars_begin();
+ 		structure_render_lightmaps();
++		port_stamp(P_sky);
++		port_sky_late();
++		port_stamp(P_lightmaps);
+ 		rasterizer_lens_flares_submit_occlusion_tests();
++		port_stamp(P_shadows);
+ 		render_object_shadows();
++		port_stamp(P_lights_diffuse);
+ 		lights_render_diffuse();
+ 
++		port_stamp(P_decals);
+ 		rasterizer_decals_begin(_decal_layer_light);
+@@ -379,4 +450,6 @@ static void render_window(
+ 
++		port_stamp(P_diffuse_textures);
+ 		structure_render_diffuse_texture();
+ 
++		port_stamp(P_decals2);
+ 		rasterizer_decals_begin(_decal_layer_primary);
+@@ -399,9 +472,16 @@ static void render_window(
+ 
++		port_stamp(P_lights_specular);
+ 		lights_render_specular();
++		port_stamp(P_specular_lightmaps);
+ 		structure_render_specular_lightmaps();
++		port_stamp(P_reflection_masks);
+ 		structure_render_reflection_lightmap_masks();
++		port_stamp(P_reflections);
+ 		structure_render_reflection_mirrors();
+ 		structure_render_reflections();
++		port_stamp(P_glass);
+ 		structure_render_transparent_geometry();
++		port_stamp(P_fog);
+ 		structure_render_fog();
++		port_stamp(P_particles);
+ 		game_engine_post_rasterize_objects();
+@@ -411,2 +491,3 @@ static void render_window(
+ 		render_contrails_normal();
++		port_stamp(P_transparent);
+ 		rasterizer_transparent_geometry_draw(TRUE);
+@@ -422,8 +503,14 @@ static void render_window(
+ 
++		port_stamp(P_detail_objects);
+ 		structure_render_detail_objects();
++		port_stamp(P_transparent);
+ 		rasterizer_transparent_geometry_draw(FALSE);
+ 		rasterizer_transparent_geometry_stop();
++		port_stamp(P_fog_screen);
+ 		structure_render_fog_screen();
++		port_stamp(P_lens_flares);
+ 		rasterizer_lens_flares_draw();
++		port_stamp(P_hud);
+ 		interface_draw_screen();
++		port_stamp(P_menus_movies);
+ 		rasterizer_screen_flash();
+@@ -432,3 +519,5 @@ static void render_window(
+ 
++	{ extern void port_band_end(void); port_band_end(); }
+ 	bink_playback_render();
++	port_stamp(P_end_window);
+ 	render_camera_debug_frustum(&render.camera, &render.frustum);
+@@ -493,2 +582,3 @@ void render_frame_present(
+ {
++	port_stamp(P_present);
+ 	rasterizer_present(bitmap, screenshot_index);
+diff --git a/source/render/render.h b/source/render/render.h
+index 419505748a55bfbbb5b332f4d0f2a82d2d9464f6..da781cead58c35950256a38447a29e621a1b120c 100644
+--- a/source/render/render.h
++++ b/source/render/render.h
+@@ -149,3 +149,3 @@ struct render_globals
+ 	short rendered_cluster_count;
+-	unsigned long environment_surface_flags[MAXIMUM_SURFACES_PER_STRUCTURE];
++	unsigned long environment_surface_flags[MAXIMUM_SURFACES_PER_STRUCTURE / LONG_BITS];	/* was a whole word per surface though only bits are used: 508 KB lost */
+ 	short environment_surface_count;
+diff --git a/source/render/render_cameras.c b/source/render/render_cameras.c
+index a5bdc99fef155a183fa72800cfe1e97c4b6ee8e7..04b6a8e8b2007f3038afc3ebe6aaa4e608eca81d 100644
+--- a/source/render/render_cameras.c
++++ b/source/render/render_cameras.c
+@@ -234,3 +234,3 @@ boolean render_camera_build_clipped_frustum_bounds(
+ 		real y_scale = 1.f / tangent(camera->vertical_field_of_view * 0.5f);
+-		real x_scale = y_scale * viewport_height_over_width;
++		real x_scale = y_scale * viewport_height_over_width * PORT_SQUEEZE;
+ 
+@@ -287,3 +287,3 @@ void render_camera_build_frustum(
+ 	tangent_value = tangent(camera->vertical_field_of_view * 0.5f);
+-	half_width = viewport_width / viewport_height * half_width;
++	half_width = viewport_width / viewport_height * PORT_WIDE * half_width;
+ 	x_scale = 1.f / (half_width * tangent_value);
+diff --git a/source/render/render_contrails.c b/source/render/render_contrails.c
+index c0421b700dc5f89bff027af315a095b45c886b37..ccb563fa1b332703c9974cd5d9e88e98d126da8e 100644
+--- a/source/render/render_contrails.c
++++ b/source/render/render_contrails.c
+@@ -172,2 +172,4 @@ static void render_contrail(
+ 				real_vector3d normal;
++				real_point3d corners[2];
++				pixel32 color;
+ 				struct contrail_point_datum *point = contrail_point_get(point_index);
+@@ -188,2 +190,10 @@ static void render_contrail(
+ 
++				if (point->next_contrail_point_index != NONE)
++				{
++					struct contrail_point_datum const *next = contrail_point_get(point->next_contrail_point_index);
++
++					__builtin_prefetch(next, 0, 3);
++					__builtin_prefetch(&next->next_contrail_point_index, 0, 3);
++				}
++
+ 				rgbcolor.alpha = (state->color_upper_bound.alpha - state->color_lower_bound.alpha) * color_scale + state->color_lower_bound.alpha;
+@@ -244,6 +254,2 @@ static void render_contrail(
+ 				width *= 0.5f;
+-				vertices[0].texcoord.x = texture_u;
+-				vertices[0].texcoord.y = texture_v1;
+-				vertices[1].texcoord.x = texture_u;
+-				vertices[1].texcoord.y = texture_v0;
+ 				centroid.x += point->position.x;
+@@ -255,8 +261,8 @@ static void render_contrail(
+ 				case _contrail_render_type_vertical:
+-					vertices[0].position.x = point->position.x;
+-					vertices[0].position.y = point->position.y;
+-					vertices[0].position.z = point->position.z - width;
+-					vertices[1].position.x = point->position.x;
+-					vertices[1].position.y = point->position.y;
+-					vertices[1].position.z = point->position.z + width;
++					corners[0].x = point->position.x;
++					corners[0].y = point->position.y;
++					corners[0].z = point->position.z - width;
++					corners[1].x = point->position.x;
++					corners[1].y = point->position.y;
++					corners[1].z = point->position.z + width;
+ 
+@@ -300,8 +306,8 @@ static void render_contrail(
+ 					normalize2d(&vector);
+-					vertices[0].position.x = point->position.x - vector.i * width;
+-					vertices[0].position.y = point->position.y - vector.j * width;
+-					vertices[0].position.z = point->position.z;
+-					vertices[1].position.x = vector.i * width + point->position.x;
+-					vertices[1].position.y = vector.j * width + point->position.y;
+-					vertices[1].position.z = point->position.z;
++					corners[0].x = point->position.x - vector.i * width;
++					corners[0].y = point->position.y - vector.j * width;
++					corners[0].z = point->position.z;
++					corners[1].x = vector.i * width + point->position.x;
++					corners[1].y = vector.j * width + point->position.y;
++					corners[1].z = point->position.z;
+ 
+@@ -342,8 +348,8 @@ static void render_contrail(
+ 					normalize3d(&vector);
+-					vertices[0].position.x = point->position.x - vector.i * width;
+-					vertices[0].position.y = point->position.y - vector.j * width;
+-					vertices[0].position.z = point->position.z - vector.k * width;
+-					vertices[1].position.x = vector.i * width + point->position.x;
+-					vertices[1].position.y = vector.j * width + point->position.y;
+-					vertices[1].position.z = vector.k * width + point->position.z;
++					corners[0].x = point->position.x - vector.i * width;
++					corners[0].y = point->position.y - vector.j * width;
++					corners[0].z = point->position.z - vector.k * width;
++					corners[1].x = vector.i * width + point->position.x;
++					corners[1].y = vector.j * width + point->position.y;
++					corners[1].z = vector.k * width + point->position.z;
+ 
+@@ -366,4 +372,19 @@ static void render_contrail(
+ 				rgbcolor.alpha = PIN(rgbcolor.alpha, 0.f, 1.f);
+-				vertices[1].color = real_argb_color_to_pixel32(&rgbcolor);
+-				vertices[0].color = vertices[1].color;
++				color = real_argb_color_to_pixel32(&rgbcolor);
++
++				if (!previous_point && !TEST_FLAG(contrail_definition->flags, _contrail_first_point_unfaded_bit) ||
++					point->next_contrail_point_index == NONE && !TEST_FLAG(contrail_definition->flags, _contrail_last_point_unfaded_bit))
++				{
++					color &= ~PIXEL32_ALPHA_MASK;
++				}
++
++				/* write-combined memory: in order, nothing skipped, nothing read back */
++				vertices[0].position = corners[0];
++				vertices[0].texcoord.x = texture_u;
++				vertices[0].texcoord.y = texture_v1;
++				vertices[0].color = color;
++				vertices[1].position = corners[1];
++				vertices[1].texcoord.x = texture_u;
++				vertices[1].texcoord.y = texture_v0;
++				vertices[1].color = color;
+ 				texture_u += texture_u_delta;
+@@ -374,16 +395,2 @@ static void render_contrail(
+ 
+-			vertices -= vertex_count;
+-
+-			if (!TEST_FLAG(contrail_definition->flags, _contrail_first_point_unfaded_bit))
+-			{
+-				vertices[0].color &= ~PIXEL32_ALPHA_MASK;
+-				vertices[1].color &= ~PIXEL32_ALPHA_MASK;
+-			}
+-
+-			if (!TEST_FLAG(contrail_definition->flags, _contrail_last_point_unfaded_bit))
+-			{
+-				vertices[vertex_count - 1].color &= ~PIXEL32_ALPHA_MASK;
+-				vertices[vertex_count - 2].color &= ~PIXEL32_ALPHA_MASK;
+-			}
+-
+ 			{
+diff --git a/source/render/render_debug.c b/source/render/render_debug.c
+index a113c41caaec569d9b39246a4fad0c5c82cd9a39..67ff628d1d1ac123279b4c03796e572c43263f20 100644
+--- a/source/render/render_debug.c
++++ b/source/render/render_debug.c
+@@ -1334,6 +1334,6 @@ static void render_debug_structure(
+ 		{
+-			struct collision_edge *edge = TAG_BLOCK_GET_ELEMENT(&bsp->edges, edge_index, struct collision_edge);
++			struct collision_edge *edge = COL_EDGE(&bsp->edges, edge_index);
+ 			struct collision_vertex *vertex0 = TAG_BLOCK_GET_ELEMENT(
+ 				&bsp->vertices,
+-				edge->vertex_indices[0],
++				COL_EDGE_VERTEX(edge, 0),
+ 				struct collision_vertex);
+@@ -1341,3 +1341,3 @@ static void render_debug_structure(
+ 				&bsp->vertices,
+-				edge->vertex_indices[1],
++				COL_EDGE_VERTEX(edge, 1),
+ 				struct collision_vertex);
+@@ -1365,5 +1365,5 @@ static void render_debug_bsp(
+ 		{
+-			struct bsp3d_node *node = TAG_BLOCK_GET_ELEMENT(&bsp3d->nodes, node_index, struct bsp3d_node);
++			struct bsp3d_node *node = COL_NODE(&bsp3d->nodes, node_index);
+ 			boolean front = plane3d_distance_to_point(
+-				TAG_BLOCK_GET_ELEMENT(&bsp3d->planes, node->plane, real_plane3d),
++				TAG_BLOCK_GET_ELEMENT(&bsp3d->planes, COL_NODE_PLANE(node), real_plane3d),
+ 				&render.camera.position) >= 0.f;
+@@ -1371,5 +1371,5 @@ static void render_debug_bsp(
+ 			match_assert("c:\\halo\\SOURCE\\render\\render_debug.c", 1618, plane_count<MAXIMUM_BSP3D_DEPTH);
+-			plane_indices[plane_count++] = node->plane;
+-			s += sprintf(s, "%5d %5d %c|n", node_index, node->plane, front ? '+' : '-');
+-			node_index = node->child_indices[front];
++			plane_indices[plane_count++] = COL_NODE_PLANE(node);
++			s += sprintf(s, "%5d %5d %c|n", node_index, COL_NODE_PLANE(node), front ? '+' : '-');
++			node_index = COL_NODE_CHILD(node, front);
+ 		}
+diff --git a/source/render/render_objects.c b/source/render/render_objects.c
+index 24d24f4989524c3ab2eed35f94618f6f0acdbc4f..ff5b8227c371aca91f27eae455eeab27737bb425 100644
+--- a/source/render/render_objects.c
++++ b/source/render/render_objects.c
+@@ -30,2 +30,4 @@ RENDER_OBJECTS.C
+ #include "camera_scripting.h"
++#include "port/models/part_heads.h"
++#include "port/models/model_send_options.h"
+ 
+@@ -45,3 +47,3 @@ enum
+ #define OBJECT_SHADOW_LEVEL_OF_DETAIL_SCALE 0.3f			/* fake name */
+-#define OBJECT_SHADOW_MINIMUM_PIXELS 30.f					/* fake name */
++#define OBJECT_SHADOW_MINIMUM_PIXELS (float)(port_opt[O_shadow_least_pixels] << port_level)					/* fake name */
+ #define OBJECT_SHADOW_FADE_PIXELS 15.f						/* fake name */
+@@ -103,2 +105,3 @@ static real object_get_level_of_detail_pixels(long object_index);
+ static boolean render_object_shadow_begin(struct object_render_data *data, real lod);
++extern boolean lamp_shadow_of(long object, real_matrix4x3 const *matrix, real radius), lamp_shadow_listed(void); extern void lamp_shadow_over(void); extern int lamp_shade; extern boolean lamp_shadow_seen(real_point3d const *centre, real radius, real_rectangle3d const *box, short plane_count, real_plane3d const *planes); extern int port_full_window(void);		/* structure_render.c, output.h */
+ static void bounding_planes_from_point_and_normal(real_vector3d const *n, real_point3d const *p, real_plane3d *lb, real_plane3d *ub);
+@@ -128,2 +131,10 @@ static struct render_object_globals render_object_globals;
+ 
++static long port_camera_unit;		/* the unit of this window's player, looked up once for all objects */
++static long port_known_object;		/* the object whose size on the screen was worked out last, for this very drawing */
++static real port_known_pixels;
++/* Which of the rendered objects can have a shadow: found out while the objects are drawn, when everything about them is at hand. Drawing the shadows, a little later in the same window, then
++   looks at these alone and not at the header, five lines of the object and three of its lighting for each of a hundred trees, only to find that they have none. For an object too small
++   on the screen the loop would work out the same size again and look up its lighting, which has been refreshed for this picture and stays as it is. */
++static long port_shadowed_objects[MAXIMUM_RENDERED_OBJECTS]; static short port_shadowed_count = NONE;	/* NONE: not known, look at them all */
++
+ boolean debug_inactive_objects = FALSE;
+@@ -132,2 +143,69 @@ boolean debug_inactive_objects = FALSE;
+ 
++/* reading ahead for an object that is drawn soon, in three steps because each needs what the one before brought in */
++static inline void object_ahead_first(long object_index)
++{
++	AHEAD(&object_header_get(object_index)->datum);
++}
++
++static inline void object_ahead_second(long object_index, boolean shadow)
++{
++	struct object_datum const *object = object_get(object_index);
++
++	TOUCH(object);
++	AHEAD(&object->object.bounding_sphere_center);
++	AHEAD(&object->object.type);
++	AHEAD(&object->object.next_object_index);
++	AHEAD(&object->object.first_widget_index);
++	AHEAD(object->object.region_permutations);
++	if (!shadow)
++	{
++		AHEAD(object->object.outgoing_function_values);
++		AHEAD(&object->object.node_matrices);
++	}
++}
++
++static inline void object_ahead_third(long object_index, boolean shadow)
++{
++	struct object_datum const *object = object_get(object_index);
++	long state_index = object->object.cached_render_state_index;
++
++	if (state_index!=NONE)
++	{
++		struct object_render_state const *state = object_render_state_get(state_index);
++
++		TOUCH(state);
++		AHEAD(&state->lighting.shadow_color);
++		if (!shadow)
++		{
++			AHEAD((char const *)state + 0x20);
++			AHEAD((char const *)state + 0x40);
++			AHEAD((char const *)state + 0x60);
++			AHEAD(&state->desired_lighting.point_light_count);
++			AHEAD(&state->desired_lighting.point_light_indices[1]);
++		}
++	}
++	if (!shadow)
++	{
++		AHEAD(&tag_get('obje', object->definition_index));
++		if (object->object.node_matrices.offset>0)
++		{
++			char const *matrices = (char const *)object + object->object.node_matrices.offset;
++
++			TOUCH(matrices);
++			AHEAD(matrices + 32);
++			AHEAD(matrices + 64);
++			AHEAD(matrices + 96);
++		}
++	}
++}
++
++static inline void object_ahead_fourth(long object_index)
++{
++	char const *definition = (char const *)object_definition_get(object_get(object_index)->definition_index);
++
++	TOUCH_TAG(definition);
++	AHEAD(definition + 0x34);
++	AHEAD(definition + 0x9c);
++}
++
+ void render_objects_initialize(
+@@ -251,3 +329,3 @@ static boolean object_is_first_person_camera(
+ 	return
+-		((local_player_get_player_index(render.local_player_index) == NONE ? NONE : player_get(local_player_get_player_index(render.local_player_index))->unit_index) == object_index &&
++		(port_camera_unit == object_index &&
+ 		director_get_perspective(render.local_player_index) == _director_perspective_first_person) ||
+@@ -289,2 +367,4 @@ static void find_rendered_objects(
+ 
++long const *smoke_objects(long *count) { *count = render_object_globals.rendered_object_count; return render_object_globals.rendered_object_indices; }
++
+ static void process_rendered_objects(
+@@ -293,6 +373,25 @@ static void process_rendered_objects(
+ 	short rendered_object_index;
+-
+-	for (rendered_object_index = 0; rendered_object_index < render_object_globals.rendered_object_count; rendered_object_index++)
++	long const *objects = data->shadow && port_shadowed_count!=NONE ? port_shadowed_objects : render_object_globals.rendered_object_indices;
++	short count = objects==port_shadowed_objects ? port_shadowed_count : render_object_globals.rendered_object_count;
++	long const *next = objects;
++	long player_index = local_player_get_player_index(render.local_player_index);
++
++	port_shadowed_count = data->shadow || port_opt[O_test_models_off] & 1 ? NONE : 0;
++	port_camera_unit = player_index == NONE ? NONE : player_get(player_index)->unit_index;
++
++	if (count>0) object_ahead_first(next[0]);
++	if (count>1) object_ahead_first(next[1]);
++	if (count>2) object_ahead_first(next[2]);
++	if (count>0) object_ahead_second(next[0], data->shadow);
++	if (count>1) object_ahead_second(next[1], data->shadow);
++	if (count>0) object_ahead_third(next[0], data->shadow);
++
++	for (rendered_object_index = 0; rendered_object_index < count; rendered_object_index++)
+ 	{
+-		data->object_index = render_object_globals.rendered_object_indices[rendered_object_index];
++		next = &objects[rendered_object_index];
++		if (!data->shadow) object_ahead_fourth(next[0]);
++		if (rendered_object_index+2<count) object_ahead_second(next[2], data->shadow);
++		if (rendered_object_index+3<count) object_ahead_first(next[3]);
++		if (rendered_object_index+1<count) object_ahead_third(next[1], data->shadow);
++		data->object_index = next[0];
+ 		render_object(data);
+@@ -317,6 +416,6 @@ static void render_object(
+ 
+-			data->lighting = object_get_cached_render_lighting(
+-				data->object_index,
+-				object_get_level_of_detail_pixels(data->object_index));
+ 			level_of_detail_pixels = object_get_level_of_detail_pixels(data->object_index);
++			port_known_object = data->object_index;
++			port_known_pixels = level_of_detail_pixels;
++			data->lighting = object_get_cached_render_lighting(data->object_index, level_of_detail_pixels);
+ 			darkness = 1.f - real_rgb_color_brightness(&data->lighting->shadow_color);
+@@ -353,5 +452,10 @@ static void render_object(
+ 			{
+-				data->lighting = object_get_cached_render_lighting(
+-					data->object_index,
+-					object_get_level_of_detail_pixels(data->object_index));
++				port_known_pixels = object_get_level_of_detail_pixels(data->object_index);
++				port_known_object = data->object_index;
++				data->lighting = object_get_cached_render_lighting(data->object_index, port_known_pixels);
++				if (port_shadowed_count!=NONE && port_known_pixels > OBJECT_SHADOW_MINIMUM_PIXELS && !TEST_FLAG(object->object.flags, _object_shadowless_bit) &&
++					(!TEST_FLAG(object->object.flags, _object_invisible_bit) || object->object.first_child_object_index != NONE))
++				{
++					port_shadowed_objects[port_shadowed_count++] = data->object_index;
++				}
+ 			}
+@@ -359,2 +463,3 @@ static void render_object(
+ 			{
++				port_known_object = NONE;
+ 				data->lighting = NULL;
+@@ -379,2 +484,17 @@ static void render_object(
+ 
++/* option rider_shadow_detail (INEXACT): somebody riding in a vehicle is a few points of the vehicle's shadow map (128 across), however close to the eye. No finer model than for this many times the points it covers there */
++static real lamp_rider_pixels(
++	struct object_render_data const *data,
++	struct object_datum const *object,
++	real pixels)
++{
++	if (port_opt[O_rider_shadow_detail] && object->object.parent_object_index != NONE)
++	{
++		real most = 128.f * object->object.bounding_sphere_radius / data->shadow_bounding_radius * port_opt[O_rider_shadow_detail];
++
++		if (most < pixels) pixels = most;
++	}
++	return pixels;
++}
++
+ static void render_object_list(
+@@ -388,2 +508,5 @@ static void render_object_list(
+ 
++		if (object->object.first_child_object_index!=NONE) object_ahead_second(object->object.first_child_object_index, data->shadow);
++		if (object->object.next_object_index!=NONE && object->object.parent_object_index!=NONE) object_ahead_second(object->object.next_object_index, data->shadow);
++
+ 		if (!object_is_first_person_camera(object_index) || render.camera.mirrored)
+@@ -405,6 +528,2 @@ static void render_object_list(
+ 				}
+-				else
+-				{
+-					model_effect = *parent_model_effect;
+-				}
+ 			}
+@@ -414,3 +533,3 @@ static void render_object_list(
+ 				struct object_definition *definition = object_definition_get(object->definition_index);
+-				real level_of_detail_pixels = object_get_level_of_detail_pixels(object_index);
++				real level_of_detail_pixels = object_index == port_known_object ? port_known_pixels : object_get_level_of_detail_pixels(object_index);
+ 
+@@ -509,3 +628,3 @@ static void render_object_list(
+ 						definition->object.model.index,
+-						level_of_detail_pixels * OBJECT_SHADOW_LEVEL_OF_DETAIL_SCALE,
++						lamp_rider_pixels(data, object, level_of_detail_pixels) * OBJECT_SHADOW_LEVEL_OF_DETAIL_SCALE,
+ 						object_get_node_matrices(object_index),
+@@ -810,2 +929,62 @@ static real object_get_level_of_detail_pixels(
+ 
++/* is anything in view that this shadow could fall on? (before its object is drawn) */
++static boolean lamp_shadow_visible(
++	struct object_render_data const *data)
++{
++	real_plane3d bounding_cube[6];
++	real_rectangle3d axis_aligned_bounding_cube;
++	real shadow_length;
++
++	bounding_planes_from_point_and_normal(
++		&data->shadow_matrix.up,
++		&data->shadow_matrix.position,
++		&bounding_cube[0],
++		&bounding_cube[1]);
++	bounding_cube[0].d -= OBJECT_SHADOW_OFFSET_SCALE * data->shadow_bounding_radius;
++	shadow_length = OBJECT_SHADOW_LENGTH_SCALE * data->shadow_bounding_radius;
++	bounding_cube[1].d -= shadow_length;
++	bounding_planes_from_point_and_normal(
++		&data->shadow_matrix.forward,
++		&data->shadow_matrix.position,
++		&bounding_cube[2],
++		&bounding_cube[3]);
++	bounding_cube[2].d -= data->shadow_bounding_radius;
++	bounding_cube[3].d -= data->shadow_bounding_radius;
++	bounding_planes_from_point_and_normal(
++		&data->shadow_matrix.left,
++		&data->shadow_matrix.position,
++		&bounding_cube[4],
++		&bounding_cube[5]);
++	bounding_cube[4].d -= data->shadow_bounding_radius;
++	bounding_cube[5].d -= data->shadow_bounding_radius;
++
++	axis_aligned_bounding_cube.x1 = ABS(data->shadow_matrix.forward.i) + ABS(data->shadow_matrix.left.i);
++	axis_aligned_bounding_cube.x0 = -axis_aligned_bounding_cube.x1;
++	axis_aligned_bounding_cube.y1 = ABS(data->shadow_matrix.forward.j) + ABS(data->shadow_matrix.left.j);
++	axis_aligned_bounding_cube.y0 = -axis_aligned_bounding_cube.y1;
++	axis_aligned_bounding_cube.z1 = ABS(data->shadow_matrix.forward.k) + ABS(data->shadow_matrix.left.k);
++	axis_aligned_bounding_cube.z0 = -axis_aligned_bounding_cube.z1;
++	axis_aligned_bounding_cube.x0 += data->shadow_matrix.up.i <= 0.f ?
++		data->shadow_matrix.up.i * OBJECT_SHADOW_LENGTH_SCALE :
++		data->shadow_matrix.up.i * -OBJECT_SHADOW_OFFSET_SCALE;
++	axis_aligned_bounding_cube.x1 += data->shadow_matrix.up.i > 0.f ?
++		data->shadow_matrix.up.i * OBJECT_SHADOW_LENGTH_SCALE :
++		data->shadow_matrix.up.i * -OBJECT_SHADOW_OFFSET_SCALE;
++	axis_aligned_bounding_cube.y0 += data->shadow_matrix.up.j <= 0.f ?
++		data->shadow_matrix.up.j * OBJECT_SHADOW_LENGTH_SCALE :
++		data->shadow_matrix.up.j * -OBJECT_SHADOW_OFFSET_SCALE;
++	axis_aligned_bounding_cube.y1 += data->shadow_matrix.up.j > 0.f ?
++		data->shadow_matrix.up.j * OBJECT_SHADOW_LENGTH_SCALE :
++		data->shadow_matrix.up.j * -OBJECT_SHADOW_OFFSET_SCALE;
++	axis_aligned_bounding_cube.z0 += data->shadow_matrix.up.k * OBJECT_SHADOW_LENGTH_SCALE;
++	axis_aligned_bounding_cube.z1 -= data->shadow_matrix.up.k * OBJECT_SHADOW_OFFSET_SCALE;
++	axis_aligned_bounding_cube.x0 = axis_aligned_bounding_cube.x0 * data->shadow_bounding_radius + data->shadow_matrix.position.x;
++	axis_aligned_bounding_cube.x1 = axis_aligned_bounding_cube.x1 * data->shadow_bounding_radius + data->shadow_matrix.position.x;
++	axis_aligned_bounding_cube.y0 = axis_aligned_bounding_cube.y0 * data->shadow_bounding_radius + data->shadow_matrix.position.y;
++	axis_aligned_bounding_cube.y1 = axis_aligned_bounding_cube.y1 * data->shadow_bounding_radius + data->shadow_matrix.position.y;
++	axis_aligned_bounding_cube.z0 = axis_aligned_bounding_cube.z0 * data->shadow_bounding_radius + data->shadow_matrix.position.z;
++	axis_aligned_bounding_cube.z1 = axis_aligned_bounding_cube.z1 * data->shadow_bounding_radius + data->shadow_matrix.position.z;
++	return lamp_shadow_seen(&data->shadow_matrix.position, shadow_length, &axis_aligned_bounding_cube, NUMBEROF(bounding_cube), bounding_cube);
++}
++
+ static boolean render_object_shadow_begin(
+@@ -841,2 +1020,10 @@ static boolean render_object_shadow_begin(
+ 
++	lamp_shade = (port_opt[O_shadow_model_detail] & 16) | (PORT_TIGHT(O_shadow_model_detail) & ~16);		/* the only place that reads the option: it stays the same until the shadow is done */
++	if (lamp_shade & 21)
++	{
++		boolean known = lamp_shadow_of(data->object_index, &data->shadow_matrix, bounding_sphere_radius);
++		data->shadow_bounding_radius = bounding_sphere_radius;
++		if ((lamp_shade & 20) && !(known ? lamp_shadow_seen(&data->shadow_matrix.position, 0.f, NULL, 0, NULL) : lamp_shadow_visible(data))) { lamp_shadow_over(); return FALSE; }
++	}
++
+ 	inverse_shadow_scale = 1.f - shadow_scale;
+@@ -846,3 +1033,3 @@ static boolean render_object_shadow_begin(
+ 
+-	return rasterizer_environment_shadow_begin(
++	if (rasterizer_environment_shadow_begin(
+ 		data->object_index,
+@@ -851,3 +1038,5 @@ static boolean render_object_shadow_begin(
+ 		bounding_sphere_radius,
+-		&data->shadow_bounding_radius);
++		&data->shadow_bounding_radius)) return TRUE;
++	lamp_shadow_over();
++	return FALSE;
+ }
+@@ -877,2 +1066,10 @@ static void render_object_shadow_end(
+ 
++	if (lamp_shadow_listed())		/* the surfaces are known already, so nobody asks for the box */
++	{
++		structure_render_shadow(&data->shadow_matrix.position, 0.f, NULL, 0, NULL);
++		rasterizer_environment_shadow_end();
++		lamp_shadow_over();
++		return;
++	}
++
+ 	bounding_planes_from_point_and_normal(
+@@ -933,2 +1130,3 @@ static void render_object_shadow_end(
+ 	rasterizer_environment_shadow_end();
++	lamp_shadow_over();
+ 
+diff --git a/source/render/render_particles.c b/source/render/render_particles.c
+index b720246120d2cb81b988ca3ea262a9628a757dbf..ba754d9a35de48bc3a9e0dcf2d61f52ea932be19 100644
+--- a/source/render/render_particles.c
++++ b/source/render/render_particles.c
+@@ -22,2 +22,10 @@ RENDER_PARTICLES.C
+ 
++#if defined SMOKE_FORCE || defined SMOKE_FORCE_PARTICLES		/* for checks whose option list is older */
++#define SMOKE_PARTICLES 1
++#else
++#define SMOKE_PARTICLES port_opt[O_batched_particles]
++#endif
++boolean smoke_particles_wanted(short orientation);
++void smoke_particles(struct build_sprite_data *data, struct particle_definition const *definition, struct particle_datum *particles, long const (*records)[2], long const (*end)[2], long const (*last)[2], real *total_radius, short *rendered_count);
++
+ /* ---------- constants */
+@@ -35,6 +43,4 @@ struct rendered_particle_datum
+ {
+-	short particle_index;
+-	short definition_index;
+-	short cluster_index;
+-	boolean attached_to_first_person_weapon;
++	long key;				/* definition, then cluster, then attached to first person weapon */
++	long particle_index;
+ };
+@@ -43,3 +49,3 @@ struct rendered_particle_datum
+ 
+-static int __cdecl compare_rendered_particles(void const *a, void const *b);
++static void sort_rendered_particles(struct rendered_particle_datum *base, long count);
+ 
+@@ -95,2 +101,4 @@ void render_particles(
+ 	short rendered_particle_count = 0;
++	struct particle_datum *particles = (struct particle_datum *)particle_data->data;
++	boolean const smoke = SMOKE_PARTICLES;
+ 
+@@ -102,3 +110,4 @@ void render_particles(
+ 	{
+-		long particle_index;
++		long slot;
++		long slot_count = particle_data->count;
+ 		short local_player_index = render.local_player_index;
+@@ -110,21 +119,32 @@ void render_particles(
+ 
+-		for (particle_index = data_next_index(particle_data, NONE);
+-			particle_index != NONE;
+-			particle_index = data_next_index(particle_data, particle_index))
++		for (slot = 0; slot < slot_count; slot++)
+ 		{
+-			struct particle_datum *particle = particle_get(particle_index);
+-			boolean local_particle = particle->local_player_index == local_player_index;
++			struct particle_datum *particle = &particles[slot];
+ 
+-			if (render_location_visible(&particle->location) &&
+-				(!TEST_FLAG(particle->flags, _particle_dont_draw_first_person_bit) || !local_particle) &&
+-				(!TEST_FLAG(particle->flags, _particle_dont_draw_third_person_bit) || local_particle))
++			/* what this pass reads of the particles ahead (up to the cluster); the next pass fetches the rest, of those that are drawn */
++			__builtin_prefetch((byte const *)particle + 4 * sizeof(struct particle_datum) + 0x00, 0, 3);
++			__builtin_prefetch((byte const *)particle + 4 * sizeof(struct particle_datum) + 0x20, 0, 3);
++			__builtin_prefetch((byte const *)particle + 4 * sizeof(struct particle_datum) + 0x2c, 0, 3);
++
++			if (particle->identifier && render_location_visible(&particle->location))
+ 			{
+-				struct rendered_particle_datum *rendered_particle = &rendered_particles[rendered_particle_count++];
+-
+-				rendered_particle->particle_index = (short)particle_index;
+-				rendered_particle->definition_index = (short)particle->definition_index;
+-				rendered_particle->cluster_index = particle->location.cluster_index;
+-				rendered_particle->attached_to_first_person_weapon =
+-					local_particle &&
+-					TEST_FLAG(particle->flags, _particle_dont_draw_third_person_bit);
++				unsigned long flags = particle->flags;
++				boolean attached = FALSE;
++
++				if (flags & (FLAG(_particle_dont_draw_first_person_bit) | FLAG(_particle_dont_draw_third_person_bit)))
++				{
++					boolean local_particle = particle->local_player_index == local_player_index;
++
++					if (TEST_FLAG(flags, _particle_dont_draw_first_person_bit) && local_particle ||
++						TEST_FLAG(flags, _particle_dont_draw_third_person_bit) && !local_particle)
++					{
++						continue;
++					}
++
++					attached = local_particle && TEST_FLAG(flags, _particle_dont_draw_third_person_bit);
++				}
++
++				rendered_particles[rendered_particle_count].key = (long)((unsigned long)particle->definition_index << SHORT_BITS) | particle->location.cluster_index << 1 | attached;
++				rendered_particles[rendered_particle_count].particle_index = slot;
++				rendered_particle_count++;
+ 			}
+@@ -135,57 +155,21 @@ void render_particles(
+ 	{
+-		short sprite_groups[MAXIMUM_PARTICLE_SPRITE_GROUPS];
+-		struct rendered_particle_datum *rendered_particle;
+-		short *current_sprite_group;
+-		short definition_index;
+-		short cluster_index;
+-		boolean attached_to_first_person_weapon;
+-		short sprite_group_index;
++		struct rendered_particle_datum const *rendered_particle = rendered_particles;
++		struct rendered_particle_datum const *last_rendered_particle = rendered_particles + rendered_particle_count;
+ 		short sprite_group_count = 0;
+ 
+-		qsort(
+-			rendered_particles,
+-			rendered_particle_count,
+-			sizeof(*rendered_particles),
+-			compare_rendered_particles);
+-		rendered_particle = rendered_particles;
+-		definition_index = NONE;
+-		cluster_index = NONE;
+-		attached_to_first_person_weapon = FALSE;
+-
+-		while (rendered_particle_count-- > 0)
+-		{
+-			if (rendered_particle->definition_index == definition_index &&
+-				rendered_particle->cluster_index == cluster_index &&
+-				rendered_particle->attached_to_first_person_weapon == attached_to_first_person_weapon)
+-			{
+-				(*current_sprite_group)++;
+-			}
+-			else
+-			{
+-				if (sprite_group_count < MAXIMUM_PARTICLE_SPRITE_GROUPS)
+-				{
+-					current_sprite_group = &sprite_groups[sprite_group_count++];
+-					*current_sprite_group = 1;
+-					definition_index = rendered_particle->definition_index;
+-					cluster_index = rendered_particle->cluster_index;
+-					attached_to_first_person_weapon = rendered_particle->attached_to_first_person_weapon;
+-				}
+-				else
+-				{
+-					break;
+-				}
+-			}
++		sort_rendered_particles(rendered_particles, rendered_particle_count);
+ 
+-			rendered_particle++;
+-		}
+-
+-		rendered_particle = rendered_particles;
+-
+-		for (sprite_group_index = 0; sprite_group_index < sprite_group_count; sprite_group_index++)
++		while (rendered_particle < last_rendered_particle && sprite_group_count++ < MAXIMUM_PARTICLE_SPRITE_GROUPS)
+ 		{
+ 			struct build_sprite_data data;
+-			struct particle_definition *definition = particle_definition_get(rendered_particle->definition_index);
++			long key = rendered_particle->key;
++			struct particle_definition *definition = particle_definition_get(key >> SHORT_BITS);
+ 			real total_radius = 0.f;
+ 			short rendered_sprite_count = 0;
+-			short sprite_count = sprite_groups[sprite_group_index];
++			short sprite_count = 1;
++
++			while (rendered_particle + sprite_count < last_rendered_particle && rendered_particle[sprite_count].key == key)
++			{
++				sprite_count++;
++			}
+ 
+@@ -196,3 +180,10 @@ void render_particles(
+ 				&definition->shader,
+-				rendered_particle->attached_to_first_person_weapon ? FLAG(_build_sprites_first_person_bit) : 0);
++				key & 1 ? FLAG(_build_sprites_first_person_bit) : 0);
++
++			if (smoke && smoke_particles_wanted(definition->sprite_orientation))
++			{
++				smoke_particles(&data, definition, particles, (long const (*)[2])rendered_particle, (long const (*)[2])(rendered_particle + sprite_count), (long const (*)[2])last_rendered_particle, &total_radius, &rendered_sprite_count);
++				rendered_particle += sprite_count;
++				sprite_count = 0;
++			}
+ 
+@@ -203,4 +194,16 @@ void render_particles(
+ 				real pixels;
+-				struct particle_datum *particle = particle_get(rendered_particle->particle_index);
+-				real radius = particle_get_radius(rendered_particle->particle_index);
++				struct particle_datum *particle = &particles[rendered_particle->particle_index];
++				/* particle_get_radius */
++				real radius = ((definition->final_radius_modifier - definition->initial_radius_modifier) * (particle->life_time / particle->life_span) + definition->initial_radius_modifier) * particle->radius;
++
++				if (rendered_particle + 2 < last_rendered_particle)
++				{
++					byte const *next = (byte const *)&particles[rendered_particle[2].particle_index];
++
++					__builtin_prefetch(next + 0x00, 0, 3);
++					__builtin_prefetch(next + 0x20, 0, 3);
++					__builtin_prefetch(next + 0x40, 0, 3);
++					__builtin_prefetch(next + 0x60, 0, 3);
++					__builtin_prefetch(next + 0x6c, 0, 3);
++				}
+ 
+@@ -220,3 +223,3 @@ void render_particles(
+ 					{
+-						particle_delete(rendered_particle->particle_index);
++						particle_delete((short)rendered_particle->particle_index);
+ 						rendered_particle++;
+@@ -232,3 +235,2 @@ void render_particles(
+ 					world_direction = particle->direction;
+-					particle->object_index = NONE;
+ 				}
+@@ -264,2 +266,3 @@ void render_particles(
+ 					SET_FLAG(flags, _build_sprite_v_mirror_bit, TEST_FLAG(particle->flags, _particle_v_mirror_bit));
++					port_puff = (unsigned long)particle;
+ 					build_sprite(
+@@ -276,2 +279,3 @@ void render_particles(
+ 						flags);
++					port_puff = 0;
+ 					particle->last_rendered_frame_index = render.frame_index;
+@@ -294,17 +298,82 @@ void render_particles(
+ 
+-static int __cdecl compare_rendered_particles(
+-	void const *a,
+-	void const *b)
++/* The library's quicksort (port/system/fast_libc.c) for these pairs, step by step the same: particles with equal keys must end up in the same order, it is the order they are
++   drawn in. */
++static __inline __attribute__((always_inline)) void swap_rendered_particles(
++	struct rendered_particle_datum *a,
++	struct rendered_particle_datum *b)
+ {
+-	struct rendered_particle_datum const *particle0 = a;
+-	struct rendered_particle_datum const *particle1 = b;
+-	int result = particle0->definition_index - particle1->definition_index;
++	struct rendered_particle_datum t = *a;
++
++	*a = *b;
++	*b = t;
+ 
+-	if (result == 0)
++	return;
++}
++
++static void sort_rendered_particles(
++	struct rendered_particle_datum *base,
++	long count)
++{
++	struct rendered_particle_datum *b = base;
++	struct rendered_particle_datum *limit = base + count;
++	struct rendered_particle_datum *stack[64];
++	struct rendered_particle_datum **sp = stack;
++	struct rendered_particle_datum *i;
++	struct rendered_particle_datum *j;
++
++	for (;;)
+ 	{
+-		result = particle0->cluster_index - particle1->cluster_index;
++		if (limit - b > 7)
++		{
++			long key;
++
++			i = b + 1;
++			j = limit - 1;
++			swap_rendered_particles(b + (limit - b) / 2, b);
++			if (i->key > j->key) swap_rendered_particles(i, j);
++			if (b->key > j->key) swap_rendered_particles(b, j);
++			if (i->key > b->key) swap_rendered_particles(i, b);
++			key = b->key;
++
++			for (;;)
++			{
++				do i++; while (i->key < key);
++				do j--; while (j->key > key);
++				if (i > j) break;
++				swap_rendered_particles(i, j);
++			}
+ 
+-		if (result == 0)
++			swap_rendered_particles(b, j);
++
++			if (j - b > limit - i)
++			{
++				*sp++ = b;
++				*sp++ = j;
++				b = i;
++			}
++			else
++			{
++				*sp++ = i;
++				*sp++ = limit;
++				limit = j;
++			}
++		}
++		else
+ 		{
+-			result = particle0->attached_to_first_person_weapon - particle1->attached_to_first_person_weapon;
++			/* put each in its place among those before it */
++			for (i = b + 1; i < limit; i++)
++			{
++				struct rendered_particle_datum t = *i;
++
++				for (j = i; j > b && j[-1].key > t.key; j--)
++				{
++					*j = j[-1];
++				}
++
++				*j = t;
++			}
++
++			if (sp == stack) break;
++			limit = *--sp;
++			b = *--sp;
+ 		}
+@@ -312,3 +381,3 @@ static int __cdecl compare_rendered_particles(
+ 
+-	return result;
++	return;
+ }
+diff --git a/source/render/render_sky.c b/source/render/render_sky.c
+index 5fc1457600ba0ee84de557c7a3e2e0dc30dcc3bd..adda15f7869f9bdbc368822575d2a68f5d6c94b2 100644
+--- a/source/render/render_sky.c
++++ b/source/render/render_sky.c
+@@ -38,2 +38,27 @@ static struct
+ 
++/* The sky fills the whole screen several layers deep, and most of it is then painted over. Drawn after the walls, at the far end of
++   the depth range, only the pixels that stay visible cost anything. */
++static int port_sky_model = NONE; static real_matrix4x3 *port_sky_matrices; static real *port_sky_values;
++void port_sky_late(void)
++{
++	struct render_lighting lighting;
++	if (port_sky_model == NONE) return;
++	port_sky_depth(1);
++	rasterizer_models_begin(TRUE);
++	memset(&lighting, 0, sizeof(lighting)); lighting.ambient_color = *global_real_rgb_white;
++	render_model(port_sky_model, 0.f, port_sky_matrices, NULL, NULL, port_sky_values, &lighting, &render.camera.position, 0.f, NULL, 0, 0, FLAG(_rasterizer_geometry_no_sort_bit));
++	rasterizer_models_end();
++	port_sky_depth(0);
++	port_sky_model = NONE;
++}
++
++/* Is this sky known to cover everything? Others can be stars added to black, as in the main menu, and need the screen cleared first */
++boolean port_sky_solid(void)
++{
++	struct sky *sky = scenario_get_sky(render.visible_sky_index);
++	char const *name = sky && sky->model.index != NONE ? tag_get_name(sky->model.index) : NULL;
++
++	return name && !strcmp(name, "sky\\clear afternoon\\clear afternoon");
++}
++
+ void render_sky(
+@@ -41,3 +66,3 @@ void render_sky(
+ {
+-	real_matrix4x3 node_matrices[MAXIMUM_NODES_PER_MODEL];
++	static real_matrix4x3 node_matrices[MAXIMUM_NODES_PER_MODEL];
+ 	struct sky *sky;
+@@ -46,3 +71,3 @@ void render_sky(
+ 	real_orientation node_orientations[MAXIMUM_NODES_PER_MODEL];
+-	real shader_values[MAXIMUM_SHADER_FUNCTIONS_PER_SKY];
++	static real shader_values[MAXIMUM_SHADER_FUNCTIONS_PER_SKY];
+ 	short animation_index;
+@@ -181,2 +206,3 @@ void render_sky(
+ 
++		if (port_opt[O_sky_last] && port_full_window()) { port_sky_model = sky->model.index; port_sky_matrices = node_matrices; port_sky_values = shader_values; return; }
+ 		rasterizer_models_begin(TRUE);
+diff --git a/source/render/render_sprite.c b/source/render/render_sprite.c
+index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..81987ba21fdec18f5b9be3e34a5cd732628ec5c6 100644
+--- a/source/render/render_sprite.c
++++ b/source/render/render_sprite.c
+@@ -14,2 +14,7 @@ RENDER_SPRITE.C
+ #include "texture_cache.h"
++#include <xmmintrin.h>
++#include "port/effects/smoke_depth.h"
++#include "particles.h"
++#include "particle_definitions.h"
++#include "first_person_weapons.h"
+ 
+@@ -40,2 +45,27 @@ enum
+ 
++struct smoke_sprite smoke_sprites[SMOKE_SPRITES]; int smoke_count, smoke_ready, smoke_new_map, smoke_on; struct smoke_run smoke_runs[SMOKE_BUFFERS];
++static __inline boolean smoke_wanted(struct build_sprite_data const *data)
++{
++	return smoke_on && data->shader && data->shader->effect.secondary_map.index != NONE && data->shader->effect.secondary_map_anchor == _shader_effect_secondary_map_zsprite &&
++		!(data->flags & (FLAG(_build_sprites_first_person_bit) | FLAG(_build_sprites_screen_space_bit)));
++}
++/* which squares of the picture a sprite touches and how far away it is. sides: what port_view_fraction found, x0 y0 x1 y1 of the box around it, from -1 to 1; low: its farthest corner */
++static struct { __m128 scale, shift, low, high; int nx, ny; } smoke_grid;
++static __inline __attribute__((always_inline)) void smoke_record(long buffer, short sprite, __m128 low, __m128 high, __m128 sides)
++{
++	struct smoke_run *r; int n = smoke_count; struct smoke_sprite *s = &smoke_sprites[n]; union { __m128 v; signed char c[16]; } b; real w = -_mm_cvtss_f32(_mm_movehl_ps(low, low));
++	if ((unsigned long)buffer >= SMOKE_BUFFERS) return;
++	r = &smoke_runs[buffer]; if (!sprite) { r->first = n; r->count = r->squares = 0; }
++	if (n >= SMOKE_SPRITES || r->count != sprite) { r->count = -1; return; }		/* one is missing: this group is drawn as ever */
++	r->last = n; r->count = sprite + 1; smoke_count = n + 1; s->buffer = buffer;
++	if (_mm_cvtss_f32(_mm_movehl_ps(high, high)) < -.08f && w < 1000.f)
++	{	/* two pixels larger on every side. The whole numbers are in the lowest bytes: x0 y1 x1 y0; out of view it ends before it begins */
++		int x, y;
++		b.v = _mm_add_ps(_mm_min_ps(_mm_max_ps(_mm_add_ps(_mm_mul_ps(sides, smoke_grid.scale), smoke_grid.shift), smoke_grid.low), smoke_grid.high), _mm_set1_ps(12582912.f));
++		s->x0 = b.c[0]; s->y0 = b.c[12]; s->x1 = b.c[8]; s->y1 = b.c[4]; s->w = w; x = b.c[8] - b.c[0] + 1; y = b.c[4] - b.c[12] + 1;
++		if (x > 0 && y > 0 && r->squares < 30000) r->squares += x * y;
++	}
++	else { s->x0 = s->y0 = 0; s->x1 = smoke_grid.nx - 1; s->y1 = smoke_grid.ny - 1; s->w = 1e9f; }		/* reaches the eye, or nothing is known about it */
++}
++
+ static void build_sprite_transform_origin_and_direction(struct build_sprite_data const *data, unsigned long flags, real_point3d const *untransformed_origin, real_vector3d const *untransformed_direction, real_point3d *transformed_origin, real_vector3d *transformed_direction);
+@@ -60,2 +90,3 @@ struct
+ } build_sprite_globals;
++static struct build_sprite_data const *port_room_data; static short port_room[MAXIMUM_NUMBER_OF_BUILD_SPRITE_BITMAPS];
+ 
+@@ -76,2 +107,4 @@ real const one_over_full_circle = 1.f / (2.f * _pi);
+ 
++static signed char port_usual;	/* port_usual_projection */
++
+ /* ---------- public code */
+@@ -226,2 +259,16 @@ __inline real build_sprite_compute_vertex_fade(
+ 
++/* groups.py: this picture's sprites by how opaque they are (0, 1, 2-3, 4-7, ... 128-255): how many, and how many screens they cover */
++__attribute__((used)) struct { long count; real area, largest; } port_sprites[9], port_sprites_last[9];
++/* Thin smoke (option x28: 1 only when pictures are late, 2 always). Of the large puffs of smoke every second one goes, and the others take over its opacity:
++   the cloud keeps its look for about half the work. It comes and goes over several pictures, and with the size of a puff, so that nothing pops.
++   port_thin: how far, 0..1 */
++__attribute__((used)) static float volatile port_thin;
++unsigned long port_puff;
++static __inline boolean port_smoke_plain(struct build_sprite_data const *data)
++{
++	return data->shader && data->shader->effect.framebuffer_blend_function == _shader_framebuffer_blend_function_alpha_blend && data->shader->effect.secondary_map.index == NONE &&
++		!(data->flags & (FLAG(_build_sprites_first_person_bit) | FLAG(_build_sprites_screen_space_bit)));
++}
++
++static void port_trims_forget(void);
+ void build_sprite_prepare_for_window(
+@@ -243,2 +290,15 @@ void build_sprite_prepare_for_window(
+ 
++	if (port_opt[O_test_effect_groups]) { memcpy(port_sprites_last, port_sprites, sizeof port_sprites); memset(port_sprites, 0, sizeof port_sprites); }
++	{	/* late: on for the next two seconds, then slowly back to all of the smoke for as long as pictures stay on time */
++		static int hold; extern int port_late;
++
++		if (port_late && !port_opt[O_test_benchmark]) hold = 120; else if (hold) hold--;
++		port_thin = port_opt[O_thin_smoke] >= 2 ? 1.f : (port_opt[O_thin_smoke] || port_level) && hold ? MIN(port_thin + .05f, 1.f) : MAX(port_thin - .02f, 0.f);
++	}
++	smoke_count = smoke_ready = 0; smoke_grid.nx = (PORT_OUT_W + SMOKE_TILE - 1) / SMOKE_TILE; smoke_grid.ny = (PORT_OUT_H + SMOKE_TILE - 1) / SMOKE_TILE;
++	{	/* from -1 to 1 to squares; .5: it is rounded to the nearest, the smaller one is wanted */
++		real x = PORT_OUT_W * .5f / SMOKE_TILE, y = PORT_OUT_H * .5f / SMOKE_TILE;
++		smoke_grid.scale = _mm_setr_ps(x, -y, x, -y); smoke_grid.shift = _mm_setr_ps(x - .57f, y - .43f, x - .43f, y - .57f); smoke_grid.low = _mm_setr_ps(0.f, -1.f, -1.f, 0.f); smoke_grid.high = _mm_setr_ps(smoke_grid.nx, smoke_grid.ny - 1, smoke_grid.nx - 1, smoke_grid.ny);
++	}
++	smoke_on = SMOKE_ON && smoke_grid.nx <= SMOKE_W && smoke_grid.ny <= SMOKE_H;
+ 	build_sprite_globals.screen_coverage = 0.f;
+@@ -248,2 +308,4 @@ void build_sprite_prepare_for_window(
+ 
++	port_trims_forget();
++
+ 	return;
+@@ -273,2 +335,4 @@ static short build_sprite_get_group(
+ 			struct build_sprite_group *group = &data->groups[group_index];
++			extern long port_dynamic_vertices_spare(short type);
++			short port_more = 0;
+ 
+@@ -279,2 +343,8 @@ static short build_sprite_get_group(
+ 			{
++				if (port_opt[O_sprite_outlines] && port_opt[O_trimmed_sprites] && data->shader && data->shader->effect.framebuffer_blend_function == _shader_framebuffer_blend_function_alpha_blend && !TEST_FLAG(data->flags, _build_sprites_screen_space_bit))
++				{
++					port_more = 2 * MIN(data->maximum_sprite_count, 16);
++					if (port_dynamic_vertices_spare(_rasterizer_vertex_type_dynamic_unlit) < NUMBER_OF_VERTICES_PER_SPRITE * (data->maximum_sprite_count + port_more)) port_more = 0;
++				}
++
+ 				rasterizer_globals.current_lock_operation = _rasterizer_lock_sprite;
+@@ -284,3 +354,3 @@ static short build_sprite_get_group(
+ 						_rasterizer_vertex_type_dynamic_unlit,
+-					NUMBER_OF_VERTICES_PER_SPRITE * data->maximum_sprite_count);
++					NUMBER_OF_VERTICES_PER_SPRITE * (data->maximum_sprite_count + port_more));
+ 
+@@ -288,2 +358,3 @@ static short build_sprite_get_group(
+ 				{
++					if ((unsigned long)group->vertex_buffer_index < SMOKE_BUFFERS) smoke_runs[group->vertex_buffer_index].count = 0;		/* the number may have been used before */
+ 					group->vertices = rasterizer_dynamic_vertices_lock(group->vertex_buffer_index);
+@@ -310,2 +381,4 @@ static short build_sprite_get_group(
+ 			group->sprite_count = 0;
++			if (port_room_data != data || !group_index) { port_room_data = data; memset(port_room, 0, sizeof port_room); }
++			if (group->vertices) port_room[group_index] = port_more;
+ 		}
+@@ -342,2 +415,3 @@ void build_sprites_begin(
+ 	data->centroid = *global_origin3d;
++	port_usual = NONE;
+ 	SET_FLAG(data->flags, _build_sprites_valid_bit, TRUE);
+@@ -395,2 +469,7 @@ void build_sprites_end(
+ 		}
++		else if (port_opt[O_sprites_out_of_view] && group->vertices)
++		{
++			rasterizer_dynamic_vertices_unlock(group->vertex_buffer_index);
++			rasterizer_dynamic_vertices_delete(group->vertex_buffer_index);
++		}
+ 	}
+@@ -402,2 +481,231 @@ void build_sprites_end(
+ 
++/* Most smoke and dirt pictures are half empty, and an empty pixel costs the graphics chip as much as a full one. This finds, once per sprite, the
++   smallest box that holds everything with any opacity; build_sprite then draws only that part. Only for alpha blending (additive effects ignore opacity). */
++void *_texture_cache_bitmap_get_hardware_format(struct bitmap_data const *bitmap, boolean block, boolean load);
++static struct { struct bitmap_group_sprite const *sprite; long pixels; short x0, x1, y0, y1; } port_trims[256];
++static struct { short s0, s1, d0, d1; } port_trim_slants[256];		/* the same for x + y and x - y */
++static unsigned short port_trim_legs[4]; static long port_trim_frame, port_trim_work;
++/* one block of 4x4 texels: which are not empty (dxt3: opacity 0; dxt5: the codes that stand for 0), bit 0 the one at the top left */
++static __inline unsigned long port_trim_block(unsigned long const *q, boolean dxt3)
++{
++	unsigned long m = 0, a = q[0], b = q[1], codes, full; int i;
++	if (dxt3)
++	{
++		a |= a >> 1; a |= a >> 2; a &= 0x11111111; a |= a >> 3; a &= 0x03030303; a |= a >> 6; a &= 0x000f000f; a |= a >> 12;
++		b |= b >> 1; b |= b >> 2; b &= 0x11111111; b |= b >> 3; b &= 0x03030303; b |= b >> 6; b &= 0x000f000f; b |= b >> 12;
++		return (a & 255) | (b & 255) << 8;
++	}
++	full = 255 & ~((a & 0xff) == 0) & ~(((a & 0xff00) == 0) << 1) & ~(((a & 0xff) <= (a >> 8 & 0xff)) << 6);
++	if (full == 255) return 0xffff;
++	codes = a >> 16 | (b & 0xff) << 16;
++	if (!(codes | b >> 8)) return full & 1 ? 0xffff : 0;
++	for (i = 0; i < 8; i++, codes >>= 3) m |= (full >> (codes & 7) & 1) << i;
++	for (codes = b >> 8; i < 16; i++, codes >>= 3) m |= (full >> (codes & 7) & 1) << i;
++	return m;
++}
++struct port_extent { int x0, x1, y0, y1, s0, s1, d0, d1; };
++/* takes the block at x, y into account; nothing to look at when all of it lies inside what is known already */
++static void port_trim_add(struct port_extent *e, byte const *data, int pitch, boolean dxt3, int x, int y, int l, int r, int u, int d)
++{
++	int bx0 = MAX(x, l), bx1 = MIN(x + 4, r), by0 = MAX(y, u), by1 = MIN(y + 4, d), ty; unsigned long m;
++	if (e->x0 <= bx0 && e->x1 >= bx1 && e->y0 <= by0 && e->y1 >= by1 && e->s0 <= bx0 + by0 && e->s1 >= bx1 + by1 && e->d0 <= bx0 - by1 && e->d1 >= bx1 - by0) return;
++	m = port_trim_block((unsigned long const *)(data + 16 * (y / 4 * pitch + x / 4)), dxt3);
++	if (!m) return;
++	for (ty = by0; ty < by1; ty++)
++	{
++		unsigned long line = m >> 4 * (ty - y) & ((1 << (bx1 - x)) - 1) & ~((1 << (bx0 - x)) - 1); int a, b;
++		if (!line) continue;
++		a = x + __builtin_ctz(line); b = x + 31 - __builtin_clz(line);
++		if (a < e->x0) e->x0 = a; if (b + 1 > e->x1) e->x1 = b + 1; if (ty < e->y0) e->y0 = ty; if (ty + 1 > e->y1) e->y1 = ty + 1;
++		if (a + ty < e->s0) e->s0 = a + ty; if (b + ty + 2 > e->s1) e->s1 = b + ty + 2; if (a - ty - 1 < e->d0) e->d0 = a - ty - 1; if (b - ty + 1 > e->d1) e->d1 = b - ty + 1;
++	}
++}
++static boolean port_trim(struct bitmap_data const *bitmap, struct bitmap_group_sprite const *sprite, real_rectangle2d *box)
++{
++	int k = ((unsigned long)sprite >> 5) % NUMBEROF(port_trims), w = bitmap->width, h = bitmap->height, x, y, i;
++	if (bitmap->format != _bitmap_format_dxt3 && bitmap->format != _bitmap_format_dxt5) return FALSE;
++	if (port_trims[k].sprite != sprite || port_trims[k].pixels != bitmap->pixels_offset)
++	{
++		struct port_extent e = { w, 0, h, 0, 9999, -9999, 9999, -9999 }; boolean dxt3 = bitmap->format == _bitmap_format_dxt3; int l = (int)(sprite->bounds.x0 * w + .5f), r = (int)(sprite->bounds.x1 * w + .5f), u = (int)(sprite->bounds.y0 * h + .5f), d = (int)(sprite->bounds.y1 * h + .5f);
++		IDirect3DBaseTexture8 const *texture; byte const *data;
++		if (port_trim_frame != render.frame_index) { port_trim_frame = render.frame_index; port_trim_work = 0; }
++		if (port_trim_work >= 4096) return FALSE;                                /* not too many in one picture */
++		texture = _texture_cache_bitmap_get_hardware_format(bitmap, FALSE, FALSE);
++		if (!texture || r > w || d > h || l < 0 || u < 0 || 1 << (texture->Format >> 20 & 15) != w) return FALSE;		/* the last: a smaller one, softer_textures.h */
++		data = (byte const *)(texture->Data | 0x80000000); port_trim_work += (r - l) * (d - u);
++		/* a cross through the middle and the two diagonals first: after them most of the rest lies inside */
++		if (r > l && d > u)
++		{
++		for (x = l & ~3; x < r; x += 4) port_trim_add(&e, data, w / 4, dxt3, x, (u + d) / 2 & ~3, l, r, u, d);
++		for (y = u & ~3; y < d; y += 4)
++		{
++			i = (y - (u & ~3)) * (r - l) / (d - u) & ~3;
++			port_trim_add(&e, data, w / 4, dxt3, (l + r) / 2 & ~3, y, l, r, u, d);
++			if ((l & ~3) + i < r) port_trim_add(&e, data, w / 4, dxt3, (l & ~3) + i, y, l, r, u, d);
++			if (((r - 1) & ~3) - i >= (l & ~3)) port_trim_add(&e, data, w / 4, dxt3, ((r - 1) & ~3) - i, y, l, r, u, d);
++		}
++		for (y = u & ~3; y < d; y += 4) for (x = l & ~3; x < r; x += 4) port_trim_add(&e, data, w / 4, dxt3, x, y, l, r, u, d);
++		}
++		port_trims[k].sprite = sprite; port_trims[k].pixels = bitmap->pixels_offset;
++		port_trims[k].x0 = e.x0; port_trims[k].x1 = e.x1; port_trims[k].y0 = e.y0; port_trims[k].y1 = e.y1;
++		port_trim_slants[k].s0 = e.s0; port_trim_slants[k].s1 = e.s1; port_trim_slants[k].d0 = e.d0; port_trim_slants[k].d1 = e.d1;
++	}
++	port_trim_legs[0] = port_trim_legs[1] = port_trim_legs[2] = port_trim_legs[3] = 0;
++	if (port_trims[k].x1 <= port_trims[k].x0)
++	{	/* a picture without any opacity: a point is enough of it */
++		box->x0 = box->x1 = sprite->bounds.x0; box->y0 = box->y1 = sprite->bounds.y0;
++		return TRUE;
++	}
++	/* one texel more on every side: filtering mixes neighbours */
++	box->x0 = MAX(sprite->bounds.x0, (real)(port_trims[k].x0 - 1) / w); box->x1 = MIN(sprite->bounds.x1, (real)(port_trims[k].x1 + 1) / w);
++	box->y0 = MAX(sprite->bounds.y0, (real)(port_trims[k].y0 - 1) / h); box->y1 = MIN(sprite->bounds.y1, (real)(port_trims[k].y1 + 1) / h);
++	{	/* how much of each corner is empty too: the two short sides of the triangle that can go, in 1/16 texel. In the order in which corners are drawn */
++		real bx0 = box->x0 * w, bx1 = box->x1 * w, by0 = box->y0 * h, by1 = box->y1 * h, leg[4], least = MIN(bx1 - bx0, by1 - by0);
++		leg[0] = port_trim_slants[k].d0 - (bx0 - by1); leg[1] = bx1 + by1 - port_trim_slants[k].s1; leg[2] = bx1 - by0 - port_trim_slants[k].d1; leg[3] = port_trim_slants[k].s0 - (bx0 + by0);
++		for (i = 0; i < 4; i++) { leg[i] -= 2.5f; port_trim_legs[i] = leg[i] < least * .16f ? 0 : (unsigned short)(MIN(leg[i], least * .49f) * 16.f); }		/* .49: two on one side never meet */
++	}
++	return TRUE;
++}
++
++/* the finished boxes of port_trim: the same answer without four divisions */
++static struct { struct bitmap_group_sprite const *sprite; long pixels; real_rectangle2d box; unsigned short legs[4]; } port_boxes[256] __attribute__((aligned(32)));
++/* another map can have other pictures at the same addresses */
++static void port_trims_forget(void)
++{
++	extern int port_tags_changed; static int tags;
++
++	if (tags != port_tags_changed) { tags = port_tags_changed; memset(port_trims, 0, sizeof port_trims); memset(port_boxes, 0, sizeof port_boxes); }
++
++	return;
++}
++static __inline __attribute__((always_inline)) boolean port_trim_known(struct bitmap_data const *bitmap, struct bitmap_group_sprite const *sprite, real_rectangle2d *box)
++{
++	int k = ((unsigned long)sprite >> 5) % NUMBEROF(port_boxes);
++	if (port_boxes[k].sprite == sprite && port_boxes[k].pixels == bitmap->pixels_offset && (bitmap->format == _bitmap_format_dxt3 || bitmap->format == _bitmap_format_dxt5)) { _mm_storeu_ps((float *)box, _mm_loadu_ps((float const *)&port_boxes[k].box)); return box->x1 > box->x0 || port_opt[O_test_faded_sprites] || port_opt[O_sprites_out_of_view]; }
++	if (!port_trim(bitmap, sprite, box) || (box->x1 <= box->x0 && !port_opt[O_test_faded_sprites] && !port_opt[O_sprites_out_of_view])) return FALSE;
++	port_boxes[k].sprite = sprite; port_boxes[k].pixels = bitmap->pixels_offset; port_boxes[k].box = *box; memcpy(port_boxes[k].legs, port_trim_legs, sizeof port_trim_legs);
++	return TRUE;
++}
++
++/* sine and cosine together: one instruction, half the time of two, the same numbers. (A particle's angle is new in every picture: remembering does not help.) */
++static __inline __attribute__((always_inline)) void port_sine_cosine(real angle, real *s, real *c)
++{
++	if (angle > -1000000.f && angle < 1000000.f) { double a = angle, y, x; __asm__("fsincos" : "=t"(x), "=u"(y) : "0"(a)); *s = y; *c = x; }
++	else { *s = sine(angle); *c = cosine(angle); }
++}
++
++/* the four corners of a sprite in the picture's space, each as x, y, z, u; four at a time, every step rounded as the one-at-a-time code below does */
++struct port_corners { __m128 origin_x, origin_y, origin_z, scale, sine, cosine, base_x, base_y, mirror_x, mirror_y; };
++#define PORT_SPLAT(x) _mm_set1_ps(x)
++static __inline __attribute__((always_inline)) void port_corners_get(struct port_corners const *c, real_matrix4x3 const *basis, boolean normal, real_rectangle2d const *box, __m128 rows[4])
++{
++	__m128 b = _mm_loadu_ps((float const *)box);                          /* x0 x1 y0 y1 */
++	__m128 u = _mm_shuffle_ps(b, b, _MM_SHUFFLE(0, 1, 1, 0)), v = _mm_shuffle_ps(b, b, _MM_SHUFFLE(2, 2, 3, 3));
++	__m128 x0 = _mm_sub_ps(u, c->base_x), y0 = _mm_sub_ps(c->base_y, v);
++	__m128 x = _mm_xor_ps(_mm_sub_ps(_mm_mul_ps(x0, c->cosine), _mm_mul_ps(y0, c->sine)), c->mirror_x);
++	__m128 y = _mm_xor_ps(_mm_add_ps(_mm_mul_ps(y0, c->cosine), _mm_mul_ps(x0, c->sine)), c->mirror_y);
++	__m128 px, py, pz;
++	if (normal)
++	{	/* forward 1,0,0 and left 0,1,0 */
++		__m128 zero = _mm_setzero_ps(), zx = _mm_mul_ps(x, zero), zy = _mm_mul_ps(y, zero);
++		px = _mm_add_ps(x, zy); py = _mm_add_ps(zx, y); pz = _mm_add_ps(zx, zy);
++	}
++	else
++	{
++		px = _mm_add_ps(_mm_mul_ps(PORT_SPLAT(basis->forward.i), x), _mm_mul_ps(PORT_SPLAT(basis->left.i), y));
++		py = _mm_add_ps(_mm_mul_ps(PORT_SPLAT(basis->forward.j), x), _mm_mul_ps(PORT_SPLAT(basis->left.j), y));
++		pz = _mm_add_ps(_mm_mul_ps(PORT_SPLAT(basis->forward.k), x), _mm_mul_ps(PORT_SPLAT(basis->left.k), y));
++	}
++	px = _mm_add_ps(_mm_mul_ps(px, c->scale), c->origin_x);
++	py = _mm_add_ps(_mm_mul_ps(py, c->scale), c->origin_y);
++	pz = _mm_add_ps(_mm_mul_ps(pz, c->scale), c->origin_z);
++	{
++		__m128 a = _mm_unpacklo_ps(px, py), d = _mm_unpackhi_ps(px, py), e = _mm_unpacklo_ps(pz, u), f = _mm_unpackhi_ps(pz, u);
++		rows[0] = _mm_movelh_ps(a, e); rows[1] = _mm_movehl_ps(e, a); rows[2] = _mm_movelh_ps(d, f); rows[3] = _mm_movehl_ps(f, d);
++	}
++}
++
++/* render_frustum_cube_view_fraction, two sides at a time */
++static __inline __attribute__((always_inline)) real port_view_fraction(struct render_frustum const *frustum, __m128 low, __m128 high, __m128 *sides)
++{
++	real z0 = _mm_cvtss_f32(_mm_movehl_ps(low, low)), z1 = _mm_cvtss_f32(_mm_movehl_ps(high, high)), width, height, area;
++	__m128 m, n, a, inverse0, inverse1, t0, t1, least, most, size;
++	if (z0 >= 0.f) return 0.f;
++	if (z1 >= 0.f) return 1.f;
++	m = _mm_unpacklo_ps(_mm_load_ss(&frustum->projection_matrix[0][0]), _mm_load_ss(&frustum->projection_matrix[1][1])); m = _mm_movelh_ps(m, m);
++	n = _mm_unpacklo_ps(_mm_load_ss(&frustum->projection_matrix[2][0]), _mm_load_ss(&frustum->projection_matrix[2][1])); n = _mm_movelh_ps(n, n);
++	inverse1 = _mm_div_ps(_mm_set1_ps(-1.f), _mm_movehl_ps(high, low));   /* 1/z changes its sign exactly: z0 ? z1 ? */
++	inverse0 = _mm_shuffle_ps(inverse1, inverse1, _MM_SHUFFLE(0, 0, 0, 0)); inverse1 = _mm_shuffle_ps(inverse1, inverse1, _MM_SHUFFLE(2, 2, 2, 2));
++	a = _mm_mul_ps(m, _mm_movelh_ps(low, high));                          /* x0 y0 x1 y1 */
++	t0 = _mm_mul_ps(_mm_add_ps(a, _mm_mul_ps(n, _mm_set1_ps(z0))), inverse0);
++	t1 = _mm_mul_ps(_mm_add_ps(a, _mm_mul_ps(n, _mm_set1_ps(z1))), inverse1);
++	least = _mm_max_ps(_mm_min_ps(t1, t0), _mm_set1_ps(-1.f));
++	most = _mm_max_ps(t0, t1); most = _mm_min_ps(_mm_set1_ps(1.f), most);
++	size = _mm_sub_ps(_mm_movehl_ps(most, most), least); *sides = _mm_shuffle_ps(least, most, _MM_SHUFFLE(3, 2, 1, 0));
++	width = _mm_cvtss_f32(size); height = _mm_cvtss_f32(_mm_shuffle_ps(size, size, _MM_SHUFFLE(1, 1, 1, 1)));
++	area = width * height / 4.f;
++	return MAX(area, 0.f);
++}
++
++/* matrix4x3_transform_point to x, y, z (and leftovers) in one register */
++static __inline __attribute__((always_inline)) __m128 port_transform(real_matrix4x3 const *matrix, real_point3d const *point)
++{
++	__m128 x = _mm_load_ss(&point->x), y = _mm_load_ss(&point->y), z = _mm_load_ss(&point->z), sum;
++	if (matrix->scale != 1.f) { __m128 s = _mm_load_ss(&matrix->scale); x = _mm_mul_ss(x, s); y = _mm_mul_ss(y, s); z = _mm_mul_ss(z, s); }
++	x = _mm_shuffle_ps(x, x, 0); y = _mm_shuffle_ps(y, y, 0); z = _mm_shuffle_ps(z, z, 0);
++	sum = _mm_add_ps(_mm_mul_ps(_mm_loadu_ps(&matrix->up.i), z), _mm_mul_ps(_mm_loadu_ps(&matrix->left.i), y));
++	sum = _mm_add_ps(sum, _mm_mul_ps(_mm_loadu_ps(&matrix->forward.i), x));
++	return _mm_add_ps(sum, _mm_movelh_ps(_mm_loadl_pi(_mm_setzero_ps(), (__m64 const *)&matrix->position.x), _mm_load_ss(&matrix->position.z)));
++}
++
++/* real_argb_color_to_pixel32 without the x87: the product is rounded once more here, which can only matter when it lands exactly on a half; those, and
++   colours outside of 0 to 1, are left to the original. *alpha: the top byte as a number */
++static __inline __attribute__((always_inline)) pixel32 port_color(real_argb_color const *color, real *alpha)
++{
++	__m128 p = _mm_mul_ps(_mm_loadu_ps(&color->alpha), PORT_SPLAT(255.f)), magic = PORT_SPLAT(12582912.f), r = _mm_sub_ps(_mm_add_ps(p, magic), magic), d = _mm_sub_ps(p, r), ok, s;
++	__m128 high = p; int inside; ok = _mm_setzero_ps(); d = _mm_mul_ps(d, d);
++	/* in assembler: from the same thing in intrinsics clang makes twelve single comparisons (it has no whole-number vectors to put the answers in) */
++	__asm__("cmpleps %4, %0\n\tcmpleps %5, %1\n\tcmpltps %6, %2\n\tandps %1, %0\n\tandps %2, %0\n\tmovmskps %0, %3" : "+x"(ok), "+x"(high), "+x"(d), "=r"(inside) : "x"(p), "xm"(PORT_SPLAT(255.f)), "xm"(PORT_SPLAT(.25f)));
++	if (inside == 15)
++	{
++		static real const weights[4] __attribute__((aligned(16))) = { 1.f, 65536.f, 256.f, 1.f };
++		_mm_store_ss(alpha, r); s = _mm_mul_ps(r, _mm_load_ps(weights));
++		return _mm_cvttss_si32(_mm_add_ss(_mm_add_ss(_mm_shuffle_ps(s, s, 1), _mm_movehl_ps(s, s)), _mm_shuffle_ps(s, s, 3)));
++	}
++	else { pixel32 pixel = real_argb_color_to_pixel32(color); *alpha = PIXEL32_ALPHA(pixel); return pixel & 0xffffff; }
++}
++
++static __inline __attribute__((always_inline)) void port_put_corner(byte *to, __m128 row, __m128 rest)
++{
++	_mm_storel_pi((__m64 *)to, row); _mm_storeh_pi((__m64 *)(to + 8), row); _mm_storel_pi((__m64 *)(to + 16), rest);
++}
++
++/* is this window's projection the usual one: asked once per build_sprites_begin */
++static __inline boolean port_usual_projection(void)
++{
++	if (port_usual < 0) port_usual = !memcmp(render.frustum.projection_matrix, global_window_parameters.frustum.projection_matrix, sizeof render.frustum.projection_matrix);
++	return port_usual;
++}
++
++/* room for sprites that are drawn as three quadrilaterals: how many quadrilaterals more than sprites fit into the groups of port_room_data */
++#define PORT_ROOM(data, group_index) (port_room_data == (data) ? port_room[group_index] : 0)
++
++/* the sprite without its empty corners: three quadrilaterals that share their corners, so that no pixel is drawn twice */
++static void port_put_outline(byte *to, __m128 const rows[4], real_rectangle2d const *box, unsigned short const legs[4], real width, real height, pixel32 color)
++{
++	static unsigned char const order[12] = { 0, 1, 2, 3,  0, 3, 4, 7,  4, 5, 6, 7 };
++	__m128 at[8]; real v[8], const side[2] = { 1.f / ((box->x1 - box->x0) * width * 16.f), 1.f / ((box->y1 - box->y0) * height * 16.f) }, const high[4] = { box->y1, box->y1, box->y0, box->y0 }; int k;
++
++	for (k = 0; k < 4; k++)		/* sides 0-1 and 2-3 run along x, 1-2 and 3-0 along y */
++	{
++		int before = (k + 3) & 3, after = (k + 1) & 3; real s = legs[k] * side[before & 1], t = legs[k] * side[k & 1];
++
++		at[2*k] = at[2*k + 1] = rows[k]; v[2*k] = v[2*k + 1] = high[k];
++		if (!legs[k]) continue;
++		at[2*k] = _mm_add_ps(rows[k], _mm_mul_ps(_mm_sub_ps(rows[before], rows[k]), PORT_SPLAT(s))); v[2*k] = high[k] + (high[before] - high[k]) * s;
++		at[2*k + 1] = _mm_add_ps(rows[k], _mm_mul_ps(_mm_sub_ps(rows[after], rows[k]), PORT_SPLAT(t))); v[2*k + 1] = high[k] + (high[after] - high[k]) * t;
++	}
++	for (k = 0; k < 12; k++, to += 24) port_put_corner(to, at[order[k]], _mm_unpacklo_ps(_mm_load_ss(&v[order[k]]), _mm_load_ss((float const *)&color)));
++}
++
+ void build_sprite(
+@@ -452,3 +760,3 @@ void build_sprite(
+ 
+-					if (group->sprite_count < data->maximum_sprite_count)
++					if (group->sprite_count < data->maximum_sprite_count + PORT_ROOM(data, group_index))
+ 					{
+@@ -460,2 +768,4 @@ void build_sprite(
+ 						byte alpha;
++						boolean port_trimmed;
++						real_rectangle2d port_box;
+ 						short vertex;
+@@ -464,4 +774,6 @@ void build_sprite(
+ 						real rotation_cosine = 1.f;
+-
+-						bounding_rectangle = *global_null_rectangle3d;
++						boolean fast = !TEST_FLAG(data->flags, _build_sprites_screen_space_bit) && !debug_sprites && !port_opt[O_test_effect_groups];
++						real color_alpha;
++						real unscaled;
++						__m128 origin4;
+ 
+@@ -469,16 +781,39 @@ void build_sprite(
+ 						{
+-							rotation_sine = sine(rotation);
+-							rotation_cosine = cosine(rotation);
++							port_sine_cosine(rotation, &rotation_sine, &rotation_cosine);
++						}
++
++						if (fast && mode == _build_sprite_normal)
++						{
++							if (TEST_FLAG(flags, _build_sprite_viewer_space_bit))
++							{
++								origin4 = _mm_movelh_ps(_mm_unpacklo_ps(_mm_load_ss(&untransformed_origin->x), _mm_load_ss(&untransformed_origin->y)), _mm_load_ss(&untransformed_origin->z));
++							}
++							else
++							{
++								origin4 = port_transform(&render.frustum.world_to_view, untransformed_origin);
++							}
++
++							_mm_store_ss(&origin.z, _mm_movehl_ps(origin4, origin4));
++						}
++						else
++						{
++							build_sprite_transform_origin_and_direction(
++								data,
++								flags,
++								untransformed_origin,
++								untransformed_direction,
++								&origin,
++								&direction);
++							build_sprite_compute_basis(data, mode, flags, &origin, &direction, &basis);
++							origin4 = _mm_movelh_ps(_mm_unpacklo_ps(_mm_load_ss(&origin.x), _mm_load_ss(&origin.y)), _mm_load_ss(&origin.z));
+ 						}
+ 
+-						build_sprite_transform_origin_and_direction(
+-							data,
+-							flags,
+-							untransformed_origin,
+-							untransformed_direction,
+-							&origin,
+-							&direction);
+-						build_sprite_compute_basis(data, mode, flags, &origin, &direction, &basis);
++						unscaled = scale;
+ 						build_sprite_compute_scale(data, mode, flags, &origin, bitmap, &scale);
+ 
++						if (unscaled == 0.f || (bitmap->width & (bitmap->width - 1)))
++						{
++							unscaled = scale / bitmap->width;	/* otherwise that is what it was before */
++						}
++
+ 						if (data->shader &&
+@@ -494,3 +829,8 @@ void build_sprite(
+ 
+-						color_pixel = real_argb_color_to_pixel32(color);
++						port_trimmed = port_opt[O_trimmed_sprites] && data->shader && data->shader->effect.framebuffer_blend_function == _shader_framebuffer_blend_function_alpha_blend &&
++							!TEST_FLAG(data->flags, _build_sprites_screen_space_bit) && data->shader->effect.secondary_map.index == NONE &&
++							unscaled * render.frustum.projection_world_to_screen.i > -1.4f * origin.z &&	/* enlarged: the full size texture is used */
++							port_trim_known(bitmap, sprite, &port_box);
++
++						color_pixel = port_color(color, &color_alpha);
+ 
+@@ -504,5 +844,7 @@ void build_sprite(
+ 						{
+-							alpha = (byte)(PIXEL32_ALPHA(color_pixel) * fade);
++							alpha = (byte)(color_alpha * fade);
+ 						}
+ 
++						if (port_trimmed && !alpha && port_opt[O_test_faded_sprites]) { port_box.x1 = port_box.x0; port_box.y1 = port_box.y0; }     /* faded out: draws nothing */
++
+ 						color_pixel = PIXEL32_FROM_ARGB(
+@@ -513,2 +855,116 @@ void build_sprite(
+ 
++						if (fast)
++						{
++							static unsigned long const sign[4] __attribute__((aligned(16))) = { 0x80000000, 0x80000000, 0x80000000, 0x80000000 };
++							byte *to = (byte *)((struct dynamic_unlit_vertex *)group->vertices + vertex_index);
++							real_rectangle2d const *box = &sprite->bounds;
++							struct port_corners c;
++							__m128 rows[4];
++							__m128 rest;
++							__m128 low;
++							__m128 high;
++							__m128 sides;
++							real coverage;
++							int port_quads = 1;
++
++							c.origin_x = _mm_shuffle_ps(origin4, origin4, _MM_SHUFFLE(0, 0, 0, 0));
++							c.origin_y = _mm_shuffle_ps(origin4, origin4, _MM_SHUFFLE(1, 1, 1, 1));
++							c.origin_z = _mm_shuffle_ps(origin4, origin4, _MM_SHUFFLE(2, 2, 2, 2));
++							c.scale = PORT_SPLAT(scale);
++							c.sine = PORT_SPLAT(rotation_sine);
++							c.cosine = PORT_SPLAT(rotation_cosine);
++							c.base_x = PORT_SPLAT(sprite->bounds.x0 + sprite->registration_point.x);
++							c.base_y = PORT_SPLAT(sprite->bounds.y0 + sprite->registration_point.y);
++							c.mirror_x = TEST_FLAG(flags, _build_sprite_u_mirror_bit) ? _mm_load_ps((float const *)sign) : _mm_setzero_ps();
++							c.mirror_y = TEST_FLAG(flags, _build_sprite_v_mirror_bit) ? _mm_load_ps((float const *)sign) : _mm_setzero_ps();
++
++							if (mode == _build_sprite_normal)
++							{
++								port_corners_get(&c, NULL, TRUE, box, rows);
++							}
++							else
++							{
++								port_corners_get(&c, &basis, FALSE, box, rows);
++							}
++
++							low = _mm_min_ps(rows[3], _mm_min_ps(rows[2], _mm_min_ps(rows[1], _mm_min_ps(rows[0], PORT_SPLAT(global_null_rectangle3d->x0)))));
++							high = _mm_max_ps(rows[3], _mm_max_ps(rows[2], _mm_max_ps(rows[1], _mm_max_ps(rows[0], PORT_SPLAT(global_null_rectangle3d->x1)))));
++
++							coverage = port_view_fraction(&render.frustum, low, high, &sides);
++
++							/* faded out completely, a picture without any opacity, or out of view: it counts as before, but nothing is drawn */
++							if (port_opt[O_sprites_out_of_view] && !TEST_FLAG(data->flags, _build_sprites_first_person_bit) && ((coverage <= 0.f && port_usual_projection()) ||
++								(port_trimmed && port_box.x1 <= port_box.x0) || (!alpha && rasterizer_debug_options.draw_environment_fog && data->shader && data->shader->effect.framebuffer_blend_function == _shader_framebuffer_blend_function_alpha_blend && data->shader->effect.secondary_map.index == NONE)))
++							{
++								port_quads = 0;
++							}
++							else if (port_trimmed)	/* the size check still sees the whole sprite */
++							{
++								box = &port_box;
++
++								if (mode == _build_sprite_normal)
++								{
++									port_corners_get(&c, NULL, TRUE, box, rows);
++								}
++								else
++								{
++									port_corners_get(&c, &basis, FALSE, box, rows);
++								}
++							}
++
++							if (port_quads && port_puff && port_thin > 0.f && coverage > .02f && alpha && port_smoke_plain(data))
++							{
++								real a = alpha * (1.f / 255.f), thin = port_thin * MIN((coverage - .02f) * 40.f, 1.f);
++
++								a = (port_puff * 0x9E3779B1ul) >> 31 ? a * (1.f - thin) : a + thin * a * (1.f - a);
++								alpha = (byte)(a * 255.f + .5f);
++								if (!alpha) port_quads = 0;
++								color_pixel = color_pixel & 0x00ffffff | (unsigned long)alpha << 24;
++							}
++
++							if (port_quads && port_trimmed && port_opt[O_sprite_outlines] && coverage > .02f &&
++								group->sprite_count + 3 + data->maximum_sprite_count - data->sprite_count - 1 <= data->maximum_sprite_count + PORT_ROOM(data, group_index))		/* all that may still come has to fit */
++							{
++								unsigned short const *legs = port_boxes[((unsigned long)sprite >> 5) % NUMBEROF(port_boxes)].legs;
++								real cut = (real)(legs[0] * legs[0] + legs[1] * legs[1] + legs[2] * legs[2] + legs[3] * legs[3]) * (.5f / 256.f);
++
++								if (cut > .06f * (port_box.x1 - port_box.x0) * bitmap->width * (port_box.y1 - port_box.y0) * bitmap->height)
++								{
++									port_quads = 3;
++									port_put_outline(to, rows, &port_box, legs, bitmap->width, bitmap->height, color_pixel);
++								}
++							}
++
++							if (port_quads == 1)
++							{
++							/* straight through write-combined memory, nothing skipped */
++							rest = _mm_unpacklo_ps(_mm_load_ss(&box->y1), _mm_load_ss((float const *)&color_pixel));
++							port_put_corner(to, rows[0], rest);
++							port_put_corner(to + 24, rows[1], rest);
++							rest = _mm_unpacklo_ps(_mm_load_ss(&box->y0), _mm_load_ss((float const *)&color_pixel));
++							port_put_corner(to + 48, rows[2], rest);
++							port_put_corner(to + 72, rows[3], rest);
++							}
++
++							int smoke_before = smoke_count;
++							if (port_quads && smoke_wanted(data)) smoke_record(group->vertex_buffer_index, group->sprite_count, low, high, sides);
++							group->sprite_count += port_quads;
++
++							_mm_store_ss(&data->centroid.x, _mm_add_ss(_mm_load_ss(&data->centroid.x), origin4));
++							_mm_store_ss(&data->centroid.y, _mm_add_ss(_mm_load_ss(&data->centroid.y), c.origin_y));
++							_mm_store_ss(&data->centroid.z, _mm_add_ss(_mm_load_ss(&data->centroid.z), c.origin_z));
++							data->sprite_count++;
++							build_sprite_globals.screen_coverage += coverage;
++
++							if (coverage > BIG_SPRITE_SCREEN_COVERAGE && build_sprite_globals.big_sprite_count++ > MAXIMUM_BIG_SPRITES)
++							{
++								group->sprite_count -= port_quads; if (smoke_count > smoke_before) { smoke_runs[group->vertex_buffer_index].count--; smoke_count = smoke_before; smoke_runs[group->vertex_buffer_index].last = smoke_before - 1; }
++								data->sprite_count--;
++							}
++
++							return;
++						}
++
++						bounding_rectangle = *global_null_rectangle3d;
++
+ 						for (vertex = 0; vertex < NUMBER_OF_VERTICES_PER_SPRITE; vertex++)
+@@ -583,2 +1039,18 @@ void build_sprite(
+ 
++								if (port_trimmed)	/* the size checks above still see the whole sprite */
++								{
++									u = ((vertex >> 1) ^ vertex) & 1 ? port_box.x1 : port_box.x0;
++									v = TEST_FLAG(vertex, 1) ? port_box.y0 : port_box.y1;
++									x = u - (sprite->bounds.x0 + sprite->registration_point.x);
++									y = (sprite->bounds.y0 + sprite->registration_point.y) - v;
++									x_sine = x * rotation_sine;
++									x = x * rotation_cosine - y * rotation_sine;
++									y = y * rotation_cosine + x_sine;
++									if (TEST_FLAG(flags, _build_sprite_u_mirror_bit)) x = -x;
++									if (TEST_FLAG(flags, _build_sprite_v_mirror_bit)) y = -y;
++									point.x = (basis.forward.i * x + basis.left.i * y) * scale + origin.x;
++									point.y = (basis.forward.j * x + basis.left.j * y) * scale + origin.y;
++									point.z = (basis.forward.k * x + basis.left.k * y) * scale + origin.z;
++								}
++
+ 								unlit_vertex->position = point;
+@@ -603,2 +1075,3 @@ void build_sprite(
+ 							build_sprite_globals.screen_coverage += coverage;
++							if (port_opt[O_test_effect_groups]) { int k = 0; while (k < 8 && alpha >> k) k++; port_sprites[k].count++; port_sprites[k].area += coverage; port_sprites[k].largest = MAX(port_sprites[k].largest, coverage); }
+ 
+@@ -754,2 +1227,4 @@ void build_sprite_rotational(
+ 
++#include "port/effects/batched_particles.h"
++
+ /* ---------- private code */

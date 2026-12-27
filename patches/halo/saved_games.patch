@@ -1,0 +1,115 @@
+diff --git a/source/saved games/game_state.c b/source/saved games/game_state.c
+index 381f594d969318bb5077f980dec51851e5272118..30a8e24037ce591f7ef58448688bb4589d3365b6 100644
+--- a/source/saved games/game_state.c	
++++ b/source/saved games/game_state.c	
+@@ -71,2 +71,4 @@ static FILE *game_state_allocation_file; /* fake name */
+ 
++extern long port_state_loaded;	/* data.c */
++
+ static void (*before_save_procs[])(void) =
+@@ -124,2 +126,4 @@ static void game_state_call_before_load_procs(
+ 
++	port_state_loaded++;
++
+ 	for (proc_index = 0; proc_index < NUMBEROF(before_load_procs); proc_index++)
+@@ -137,2 +141,4 @@ static void game_state_call_after_load_procs(
+ 
++	port_state_loaded++;
++
+ 	for (proc_index = 0; proc_index < NUMBEROF(after_load_procs); proc_index++)
+@@ -171,2 +177,4 @@ void game_state_initialize_for_new_map(
+ {
++	port_stall_finish();	/* all of the state is cleared */
++	port_state_loaded++;
+ 	game_state_globals.locked = TRUE;
+@@ -282,5 +290,16 @@ void game_state_save(
+ 	game_state_call_before_save_procs();
+-	main_stop_time();
++
++	if (!port_stall_keep)
++	{
++		main_stop_time();
++	}
++
++	port_stall_lost = 0;
+ 	game_state_globals.saved_game_valid = game_state_write_to_file() != FALSE;
+-	main_start_time();
++
++	if (!port_stall_keep || !port_stall_busy)	/* the disk was waited for after all */
++	{
++		main_stop_time();
++		main_start_time();
++	}
+ 
+@@ -292,3 +311,4 @@ void game_state_revert(
+ {
+-	if (game_state_globals.saved_game_valid || recover_saved_games_hack)
++	port_stall_finish();	/* only now is it known whether the last one was written */
++	if ((game_state_globals.saved_game_valid && !port_stall_lost) || recover_saved_games_hack)
+ 	{
+diff --git a/source/saved games/game_state_xbox.c b/source/saved games/game_state_xbox.c
+index 323575b3168c3b9676626751101d2fe65439ecf9..631416d035c96eaa25b80013bad690f2f9ce0e3b 100644
+--- a/source/saved games/game_state_xbox.c	
++++ b/source/saved games/game_state_xbox.c	
+@@ -91,2 +91,3 @@ void game_state_free_buffer(
+ 
++	port_stall_finish();
+ 	XPhysicalFree(xbox_game_state_globals.buffer);
+@@ -137,2 +138,3 @@ void game_state_close_file(
+ 
++	port_stall_finish();
+ 	CloseHandle(xbox_game_state_globals.handle);
+@@ -148,2 +150,3 @@ boolean game_state_write_to_file(
+ 	boolean success = FALSE;
++	unsigned stall_from = STALL_NOW();
+ 
+@@ -152,3 +155,10 @@ boolean game_state_write_to_file(
+ 
+-	if (SetFilePointer(xbox_game_state_globals.handle, 0, NULL, FILE_BEGIN) != INVALID_SET_FILE_POINTER &&
++	port_stall_finish();
++
++	if (port_opt[O_background_checkpoint] && port_stall_save(xbox_game_state_globals.handle, xbox_game_state_globals.buffer, xbox_game_state_globals.buffer_size))
++	{
++		xbox_game_state_globals.file_valid_for_read = TRUE;
++		success = TRUE;
++	}
++	else if (SetFilePointer(xbox_game_state_globals.handle, 0, NULL, FILE_BEGIN) != INVALID_SET_FILE_POINTER &&
+ 		WriteFile(xbox_game_state_globals.handle, xbox_game_state_globals.buffer, xbox_game_state_globals.buffer_size, &bytes_written, NULL) &&
+@@ -170,2 +180,4 @@ boolean game_state_write_to_file(
+ 
++	port_stall_note(STALL_SAVE, stall_from, xbox_game_state_globals.buffer_size);
++
+ 	return success;
+@@ -178,2 +190,6 @@ boolean game_state_read_from_file(
+ 	boolean success = FALSE;
++	unsigned stall_from;
++
++	port_stall_finish();
++	stall_from = STALL_NOW();
+ 
+@@ -200,2 +216,4 @@ boolean game_state_read_from_file(
+ 
++	port_stall_note(STALL_LOAD, stall_from, xbox_game_state_globals.buffer_size);
++
+ 	return success;
+@@ -266,3 +284,6 @@ void game_state_read_core(
+ 	HANDLE file;
++	unsigned stall_from;
+ 
++	port_stall_finish();
++	stall_from = STALL_NOW();
+ 	sprintf(filename, CORE_PATH_FORMAT, name);
+@@ -281,2 +302,3 @@ void game_state_read_core(
+ 	CloseHandle(file);
++	port_stall_note(STALL_CORE, stall_from, buffer_size);
+ 
+@@ -373,2 +395,4 @@ void game_state_write_to_persistent_storage(
+ 
++	port_stall_finish();
++
+ 	if (file != INVALID_HANDLE_VALUE)
+@@ -416,2 +440,4 @@ void game_state_read_from_persistent_storage(
+ 
++	port_stall_finish();
++
+ 	if (file != INVALID_HANDLE_VALUE)

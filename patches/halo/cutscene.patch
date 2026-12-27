@@ -1,0 +1,29 @@
+diff --git a/source/cutscene/cinematics.c b/source/cutscene/cinematics.c
+index d9d0f83840c794d10db27d7033bce9f5284b8d9e..efc23b0760dcd320cc62a59298ca4ef7f560223a 100644
+--- a/source/cutscene/cinematics.c
++++ b/source/cutscene/cinematics.c
+@@ -171,3 +171,8 @@ void draw_quad(
+ 	parameters.map[0] = bitmap;
+-	rasterizer_psuedo_dynamic_screen_quad_draw(&parameters, vertices);
++	{	/* an opaque bar need not be mixed with what is behind it */
++		extern int port_quad_opaque, port_plain_map(int usage);
++		port_quad_opaque = port_opt[O_film_bars] && color >> 24 == 255 && port_plain_map(1);
++		rasterizer_psuedo_dynamic_screen_quad_draw(&parameters, vertices);
++		port_quad_opaque = 0;
++	}
+ 
+@@ -231,2 +236,14 @@ void cinematic_suppress_bsp_object_creation(
+ 
++/* how far the black bars will be in when cinematic_render draws them at the end of this picture; 0: no bars */
++real port_letterbox_next(
++	void)
++{
++	real amount = cinematic_globals->letter_box_amount, change;
++
++	if ((!cinematic_globals->letter_box && !(amount > 0.f)) || ui_widgets_active()) return 0.f;
++	change = (game_time_get() - cinematic_globals->letter_box_last_game_time) * (1.f / TICKS_PER_SECOND);
++	amount = cinematic_globals->letter_box ? amount + change : amount - change;
++	return PIN(amount, 0.f, 1.f);
++}
++
+ void cinematic_render(

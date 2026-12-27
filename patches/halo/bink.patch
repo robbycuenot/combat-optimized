@@ -1,0 +1,167 @@
+diff --git a/source/bink/bink_playback.c b/source/bink/bink_playback.c
+index 20635fd21a9c818e107d04dac7a3ade8250e3c2b..8805fa032b6539b923b0614280d89ea4d41da380 100644
+--- a/source/bink/bink_playback.c
++++ b/source/bink/bink_playback.c
+@@ -7,2 +7,3 @@ BINK_PLAYBACK.C
+ #include "cseries.h"
++#include "port/system/port.h"
+ #include "bink_playback.h"
+@@ -91,2 +92,4 @@ static boolean bink_saved_frame_rate_throttle = TRUE; /* fake name */
+ 
++/* what a film may read ahead, lent by the texture cache. At 1920x1080 the cache is so small that the sum came out below nothing: at least 2 MB */
++#define PORT_BINK_AHEAD MAX(0x200000, BINK_MEMORY_POOL_EXTRA_SIZE - (1408 - (long)port_texture_pages) * 0x4000)
+ static void *bink_pointer_list[MAXIMUM_BINK_POINTER_BLOCKS] = {0};
+@@ -98,3 +101,9 @@ boolean debug_bink = FALSE;
+ struct _bink_globals bink_globals = {0};
++#include "port/memory/idle_memory.h"
+ static long bink_pointer_count = 0;
++/* the widescreen intro film, port/film/film_play.c: the game's film goes on underneath for its sound and its clock, without its picture */
++extern int port_film_play; int port_film_play_start(char *memory, unsigned long bytes); void port_film_play_stop(void); void *port_film_play_slot(int i); int port_film_play_next(int frame); extern int port_film_there(void);
++static IDirect3DBaseTexture8 port_film_texture[3]; static struct bitmap_data port_film_bitmap[3];
++#define PORT_BINK_PICTURE(bink) (((long *)(bink))[0x264 / 4])		/* 0: BinkDoFrame leaves the picture alone */
++void port_bink_memory(void) { RADSetMemory(bink_alloc, bink_free); }	/* film_make.c had its own */
+ 
+@@ -127,4 +136,6 @@ void bink_playback_stop(
+ 		{
++			port_film_play_stop();
+ 			BinkClose(bink_globals.bink);
+ 			bink_globals.bink = NULL;
++			port_idle_memory_films(0);
+ 		}
+@@ -188,3 +199,5 @@ static void bink_playback_update__internal(
+ 
+-		if (global_frame_rate_throttle)
++		if (port_film_play)
++			;
++		else if (global_frame_rate_throttle)
+ 		{
+@@ -207,2 +220,5 @@ static void bink_playback_update__internal(
+ 			{
++				struct gamepad_state const *pad; short pad_index, pad_button;
++				for (pad_index = 0; pad_index < MAXIMUM_GAMEPADS; pad_index++) if ((pad = input_get_gamepad_state(pad_index)) != NULL) for (pad_button = 0; pad_button < NUMBEROF(pad->buttons); pad_button++) if (pad->buttons[pad_button])
++					port_log("film: stopped at picture %d, controller %d button %d (%d)", (int)bink_globals.bink->FrameNum, pad_index + 1, pad_button, pad->buttons[pad_button]);
+ 				stop_playback = TRUE;
+@@ -225,3 +241,14 @@ void bink_playback_render(
+ {
+-	if (bink_globals.initialized && bink_globals.bink)
++	if (bink_globals.initialized && bink_globals.bink && port_film_play)
++	{	/* as fast as the television, whatever the film's own clock does */
++		if (!BinkWait(bink_globals.bink))
++		{
++			BinkDoFrame(bink_globals.bink);
++			BinkNextFrame(bink_globals.bink);
++		}
++		bink_globals.screen_geometry_parameters.map[0] = &port_film_bitmap[port_film_play_next((int)bink_globals.bink->FrameNum - 2)];
++		bink_draw_frame();
++		bink_playback_update__internal();
++	}
++	else if (bink_globals.initialized && bink_globals.bink)
+ 	{
+@@ -253,2 +280,3 @@ void bink_playback_render(
+ 
++int port_intro_film;	/* the film being shown is the one at the start */
+ void bink_playback_start(
+@@ -257,2 +285,4 @@ void bink_playback_start(
+ {
++	unsigned wait_log_start;
++	boolean port_film;
+ 	long surface_types[] = {BINKSURFACE32, BINKSURFACE32A, BINKSURFACE555, BINKSURFACE565, BINKSURFACE5551, BINKSURFACE4444};
+@@ -267,9 +297,17 @@ void bink_playback_start(
+ 
+-		bink_globals.memory_pool_size = BINK_MEMORY_POOL_SIZE + (TEST_FLAG(flags, _bink_playback_eat_up_memory_like_a_goddamn_beaver_bit) ? BINK_MEMORY_POOL_EXTRA_SIZE : 0);
++		bink_globals.memory_pool_size = BINK_MEMORY_POOL_SIZE + (TEST_FLAG(flags, _bink_playback_eat_up_memory_like_a_goddamn_beaver_bit) ? PORT_BINK_AHEAD : 0);
++		port_intro_film = strstr(full_pathname, "\\intro.") != NULL;
++		port_film = strstr(full_pathname, "\\intro.") && port_set[S_film] && !port_running[1] && port_film_there();
++		if (port_film) bink_globals.memory_pool_size = ((long)port_texture_pages - 172) * 0x4000;		/* all but 40 pages: 131 lie around what is lent. Nothing else needs textures now, and what is read ahead covers a slow drive */
+ 		bink_globals.memory_pool_offset = 0;
+-		bink_globals.memory_pool_base = texture_cache_steal_memory(bink_globals.memory_pool_size);
++		if (port_film && !(bink_globals.memory_pool_base = texture_cache_steal_memory(bink_globals.memory_pool_size)))
++		{
++			port_film = FALSE;
++			bink_globals.memory_pool_size = BINK_MEMORY_POOL_SIZE + (TEST_FLAG(flags, _bink_playback_eat_up_memory_like_a_goddamn_beaver_bit) ? PORT_BINK_AHEAD : 0);
++		}
++		if (!port_film) bink_globals.memory_pool_base = texture_cache_steal_memory(bink_globals.memory_pool_size);
+ 		match_assert("c:\\halo\\SOURCE\\bink\\bink_playback.c", 424, 0 == (bink_globals.memory_pool_size % CPU_PAGE_SIZE));
+-		XPhysicalProtect(bink_globals.memory_pool_base, bink_globals.memory_pool_size, PAGE_READONLY);
++		if (bink_globals.memory_pool_base) XPhysicalProtect(bink_globals.memory_pool_base, bink_globals.memory_pool_size, PAGE_READONLY);
+ 
+-		if (bink_globals.memory_pool_base)
++		if (bink_globals.memory_pool_base && port_idle_memory_films(1))
+ 		{
+@@ -278,2 +316,3 @@ void bink_playback_start(
+ 
++			wait_log_start = STALL_NOW();
+ 			bink_get_memory_available("begin BinkOpen");
+@@ -297,3 +336,3 @@ void bink_playback_start(
+ 			{
+-				BinkSetIOSize(BINK_IO_BUFFER_SIZE);
++				BinkSetIOSize(port_film ? 0x100000 : PORT_BINK_AHEAD);
+ 				bink_globals.bink = BinkOpen(full_pathname, BINKIOSIZE);
+@@ -305,2 +344,3 @@ void bink_playback_start(
+ 			bink_get_memory_available("end BinkOpen");
++			port_wait_note(WAIT_LOG_FILM, wait_log_start, 0, 0);
+ 
+@@ -308,3 +348,15 @@ void bink_playback_start(
+ 			{
+-				long frame_memory_size = (bink_globals.bink->Width * bink_globals.bink->Height * 4 + (CPU_PAGE_SIZE - 1)) & ~(CPU_PAGE_SIZE - 1);
++				if (port_film)
++				{
++					char *next = (char *)(((unsigned long)bink_globals.memory_pool_base + bink_globals.memory_pool_offset + 0x10fff) & ~0xffful);	/* a little is left for what it may still ask for */
++
++					XPhysicalProtect(next, (char *)bink_globals.memory_pool_base + bink_globals.memory_pool_size - next, PAGE_READWRITE);
++					if (port_film_play_start(next, (char *)bink_globals.memory_pool_base + bink_globals.memory_pool_size - next))
++					{
++						bink_globals.memory_pool_size = next - (char *)bink_globals.memory_pool_base;
++						PORT_BINK_PICTURE(bink_globals.bink) = 0;
++					}
++				}
++				{
++				long frame_memory_size = port_film_play ? 0x1000 : (bink_globals.bink->Width * bink_globals.bink->Height * 4 + (CPU_PAGE_SIZE - 1)) & ~(CPU_PAGE_SIZE - 1);
+ 				char *frame_memory = bink_alloc_permanent(frame_memory_size, BINK_FRAME_BUFFER_ALIGNMENT);
+@@ -364,2 +416,11 @@ void bink_playback_start(
+ 				bink_globals.screen_geometry_parameters.map[0] = &bink_bitmap;
++				if (port_film_play) for (byte_index = 0; byte_index < 3; byte_index++)
++				{
++					IDirect3DBaseTexture8 *t = &port_film_texture[byte_index]; struct bitmap_data *b = &port_film_bitmap[byte_index];
++
++					t->Common = D3DCOMMON_TYPE_TEXTURE | 1; t->Data = 0; t->Lock = 0; t->Size = 0;
++					t->Format = (D3DFMT_DXT1 << D3DFORMAT_FORMAT_SHIFT) | (1 << D3DFORMAT_MIPMAP_SHIFT) | (2 << D3DFORMAT_DIMENSION_SHIFT) | (11 << D3DFORMAT_USIZE_SHIFT) | (10 << D3DFORMAT_VSIZE_SHIFT) | D3DFORMAT_BORDERSOURCE_COLOR | D3DFORMAT_DMACHANNEL_A;
++					IDirect3DBaseTexture8_Register(t, port_film_play_slot(byte_index));
++					*b = bink_bitmap; b->width = 2048; b->height = 1024; b->format = _bitmap_format_dxt1; b->flags = 0; b->hardware_format = t;
++				}
+ 
+@@ -374,2 +435,8 @@ void bink_playback_start(
+ 
++				if (port_film_play)
++				{
++					BinkDoFrame(bink_globals.bink);
++					BinkNextFrame(bink_globals.bink);
++				}
++				else
+ 				bink_decompress_video_frame();
+@@ -386,2 +453,3 @@ void bink_playback_start(
+ 				global_frame_rate_throttle = FALSE;
++				}
+ 			}
+@@ -389,2 +457,3 @@ void bink_playback_start(
+ 			{
++				port_idle_memory_films(0);
+ 				error(_error_silent, "### ERROR failed to open bink file '%s'", full_pathname);
+@@ -575,3 +644,3 @@ static void bink_draw_frame(
+ 
+-	if (TEST_FLAG(bink_globals.playback_flags, _bink_playback_full_screen_bit))
++	if (port_film_play || TEST_FLAG(bink_globals.playback_flags, _bink_playback_full_screen_bit))
+ 	{
+@@ -592,4 +661,4 @@ static void bink_draw_frame(
+ 	{
+-		real u = ((vertex_index + 1) & 2) ? (real)bink_globals.bink_frame_width : 0.0f;
+-		real v = vertex_index > 1 ? (real)bink_globals.bink_frame_height : 0.0f;
++		real u = ((vertex_index + 1) & 2) ? port_film_play ? 1280.f / 2048.f : (real)bink_globals.bink_frame_width : 0.0f;
++		real v = vertex_index > 1 ? port_film_play ? 720.f / 1024.f : (real)bink_globals.bink_frame_height : 0.0f;
+ 		real x = ((vertex_index + 1) & 2) ? (real)bounds.x1 : (real)bounds.x0;
+@@ -603,3 +672,5 @@ static void bink_draw_frame(
+ 	}
++	port_keep_shape = !port_film_play;
+ 	rasterizer_psuedo_dynamic_screen_quad_draw(&bink_globals.screen_geometry_parameters, vertices);
++	port_keep_shape = FALSE;
+ 

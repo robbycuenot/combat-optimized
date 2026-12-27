@@ -1,0 +1,854 @@
+diff --git a/source/interface/first_person_weapons.c b/source/interface/first_person_weapons.c
+index 52e0b6c2cffe7146b2b65061ac2d3ad698c53162..a3c6e20543b74ca27675d5926a65ccc18e3ca3e5 100644
+--- a/source/interface/first_person_weapons.c
++++ b/source/interface/first_person_weapons.c
+@@ -1224,2 +1224,26 @@ static void first_person_weapon_update(
+ 
++/* the gun between the last two ticks */
++static long port_gun_tick[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS], port_gun_index[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS];
++static real_orientation *port_gun_pose(short player, struct first_person_weapon *gun, short nodes)
++{
++	static real_orientation before[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS][MAXIMUM_NODES_PER_ANIMATION], now[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS][MAXIMUM_NODES_PER_ANIMATION], drawn[MAXIMUM_NODES_PER_ANIMATION];
++	long tick = game_time_get(), size = nodes*sizeof(real_orientation), elapsed = tick-port_gun_tick[player]; short i;
++	if (!port_opt[O_draw_60]) return gun->node_orientations;
++	if (elapsed) memcpy(before[player], now[player], size);
++	memcpy(now[player], gun->node_orientations, size);
++	if (elapsed<0 || elapsed>2 || port_gun_index[player]!=gun->weapon_index) memcpy(before[player], now[player], size);
++	port_gun_tick[player] = tick; port_gun_index[player] = gun->weapon_index;
++	if (port_alpha>.999f) return gun->node_orientations;
++	for (i = 0; i<nodes; i++)
++	{
++		real_orientation *a = &before[player][i], *b = &now[player][i], *d = &drawn[i];
++		d->scale = a->scale+(b->scale-a->scale)*port_alpha;
++		quaternions_interpolate_and_normalize(&a->rotation, &b->rotation, port_alpha, &d->rotation);
++		d->translation.x = a->translation.x+(b->translation.x-a->translation.x)*port_alpha;
++		d->translation.y = a->translation.y+(b->translation.y-a->translation.y)*port_alpha;
++		d->translation.z = a->translation.z+(b->translation.z-a->translation.z)*port_alpha;
++	}
++	return drawn;
++}
++
+ static void first_person_weapon_build_node_matrices(
+@@ -1235,2 +1259,4 @@ static void first_person_weapon_build_node_matrices(
+ 
++	if (!port_opt[O_draw_60] || port_gun_tick[local_player_index] != game_time_get())	/* once per tick: the gun sways with the turn from tick to tick */
++	{
+ 	first_person_weapon->last_render_facing = first_person_weapon->render_facing;
+@@ -1239,2 +1265,3 @@ static void first_person_weapon_build_node_matrices(
+ 	first_person_weapon->render_position = render.camera.position;
++	}
+ 	first_person_weapon->render_forward = render.camera.forward;
+@@ -1435,3 +1462,3 @@ static void first_person_weapon_build_node_matrices(
+ 			first_person_weapon->node_matrices,
+-			first_person_weapon->node_orientations,
++			port_gun_pose(local_player_index, first_person_weapon, (short)animation_graph->nodes.count),
+ 			&render.camera.position,
+diff --git a/source/interface/hud.c b/source/interface/hud.c
+index f2b281124146e05f930981b4b2ff0f54b484fec4..dc85926dc971643d225f18ea13a9c8563d2c623d 100644
+--- a/source/interface/hud.c
++++ b/source/interface/hud.c
+@@ -179,2 +179,3 @@ void hud_draw_screen(
+ 	rasterizer_hud_begin();
++	port_anchor = 0.f;
+ 
+@@ -198,3 +199,3 @@ void hud_draw_screen(
+ 			{
+-				hud_render_weapon_interface(player);
++				{ extern int port_weapon_hud; port_weapon_hud = TRUE; hud_render_weapon_interface(player); port_weapon_hud = FALSE; }
+ 				hud_show_action_response(player_index);
+@@ -220,2 +221,3 @@ void hud_draw_screen(
+ 	rasterizer_hud_end();
++	port_anchor = 0.f;
+ 
+@@ -653,3 +655,8 @@ static void hud_draw_friendly_indicator(
+ 
+-			corner.x = (short)fast_ftol(screen_pos.x) - render.camera.viewport_bounds.x0;
++			port_anchor = 0.f;
++			{
++				real port_half = (render.camera.viewport_bounds.x1 - render.camera.viewport_bounds.x0) * 0.5f;
++
++				corner.x = (short)fast_ftol((screen_pos.x - render.camera.viewport_bounds.x0 - port_half) * PORT_WIDE + port_half);
++			}
+ 			corner.y = (short)fast_ftol(screen_pos.y) - render.camera.viewport_bounds.y0;
+diff --git a/source/interface/hud_draw.c b/source/interface/hud_draw.c
+index ae51a73c0269350ab81d4fd52719a804810d0da1..1921084d4490f429d86722664481e9778ffd7f98 100644
+--- a/source/interface/hud_draw.c
++++ b/source/interface/hud_draw.c
+@@ -49,2 +49,4 @@ static void hud_draw_multitexture_overlay(struct multitexture_overlay_hud_elemen
+ 
++int port_weapon_hud;		/* the parts drawn now belong to a weapon */
++
+ /* ---------- public code */
+@@ -131,2 +133,8 @@ void hud_calculate_point(
+ 
++	if (!port_anchor_locked)
++	{
++		/* the scales and numbers in the sniper rifle's scope are placed from the corner too, but belong to the middle; every other part of a weapon's HUD is at most 21 lines away from its corner */
++		port_anchor = absolute_placement->corner < _hud_center && !(port_weapon_hud && placement->offset.y > 60) ? (TEST_FLAG(absolute_placement->corner, 0) ? 1.f : -1.f) : 0.f;
++	}
++
+ 	if (absolute_placement->corner < _hud_center)
+@@ -1198,4 +1206,4 @@ static void hud_draw_bitmap_internal(
+ 
+-	sine_theta = sine(theta);
+-	cosine_theta = cosine(theta);
++	sine_theta = theta == 0.f ? 0.f : sine(theta);
++	cosine_theta = theta == 0.f ? 1.f : cosine(theta);
+ 
+@@ -1322,4 +1330,4 @@ static void hud_draw_multitexture_overlay(
+ 
+-	sine_theta = sine(theta);
+-	cosine_theta = cosine(theta);
++	sine_theta = theta == 0.f ? 0.f : sine(theta);
++	cosine_theta = theta == 0.f ? 1.f : cosine(theta);
+ 	texture_offset[0].x = overlay->map_offset[0].i;
+diff --git a/source/interface/hud_nav_points.c b/source/interface/hud_nav_points.c
+index c85eac1b4c4ab65374f8bebea2afb5eb6b10c403..f02400661752f6e491b52290b3546617e3bd6680 100644
+--- a/source/interface/hud_nav_points.c
++++ b/source/interface/hud_nav_points.c
+@@ -348,5 +348,6 @@ void custom_render_nav_point(
+ 		screen_position.y -= render.camera.viewport_bounds.y0 + (render.camera.viewport_bounds.y1 - render.camera.viewport_bounds.y0) / 2;
++		screen_position.x *= PORT_WIDE;
+ 	}
+ 
+-	a = ((render.camera.window_bounds.x1 - render.camera.window_bounds.x0) - (hud_globals->waypoint.right_offset + hud_globals->waypoint.left_offset)) / 2.f;
++	a = ((render.camera.window_bounds.x1 - render.camera.window_bounds.x0) * PORT_WIDE - (hud_globals->waypoint.right_offset + hud_globals->waypoint.left_offset)) / 2.f;
+ 	b = ((render.camera.window_bounds.y1 - render.camera.window_bounds.y0) - (hud_globals->waypoint.bottom_offset + hud_globals->waypoint.top_offset)) / 2.f;
+@@ -386,2 +387,4 @@ void custom_render_nav_point(
+ 
++			port_anchor = 0.f;
++			port_anchor_locked = TRUE;
+ 			corner.x = (short)screen_position.x;
+@@ -421,2 +424,3 @@ void custom_render_nav_point(
+ 			}
++			port_anchor_locked = FALSE;
+ 		}
+diff --git a/source/interface/hud_unit.c b/source/interface/hud_unit.c
+index bad7af26eea081c57061fb042cc33c6d5d70e794..b5547b2dcf572aeab194e747d12b652f7d5a769a 100644
+--- a/source/interface/hud_unit.c
++++ b/source/interface/hud_unit.c
+@@ -311,2 +311,3 @@ void hud_render_damage_indicators(
+ 						{
++							port_anchor = index == 1 ? -1.f : index == 3 ? 1.f : 0.f;
+ 							corner.x = (short)position.x;
+diff --git a/source/interface/interface.c b/source/interface/interface.c
+index c681ceebdf3281ca2e3e01c9d5e2881a6f1e7c57..0ebf810879c39ec13a979da680ca1bfd2de4b7e3 100644
+--- a/source/interface/interface.c
++++ b/source/interface/interface.c
+@@ -304,2 +304,16 @@ static long interface_get_weapon_hud_index(
+ 
++/* can interface_draw_screen draw an effect that reads the picture back (night vision, scopes)? If in doubt, yes */
++boolean port_screen_effect_possible(
++	void)
++{
++	extern boolean port_cinematic_screen_effect(void);
++	real flashlight_power;
++	long weapon_hud_index;
++
++	if (render.local_player_index == NONE) return FALSE;
++	if (port_cinematic_screen_effect()) return TRUE;
++	weapon_hud_index = interface_get_weapon_hud_index(&flashlight_power);
++	return weapon_hud_index != NONE && weapon_hud_interface_definition_get(weapon_hud_index)->screen_effects.count > 0;
++}
++
+ void interface_draw_screen(
+@@ -622,3 +636,3 @@ static void render_debug_profile(
+ 				{
+-					real frame_time = (real)(current_vertical_blank_index - vertical_blank_index) * (1.f / VBLANKS_PER_SECOND);
++					real frame_time = (real)(current_vertical_blank_index - vertical_blank_index) * (1.f / port_refresh);
+ 
+@@ -719,3 +733,3 @@ static void render_debug_profile(
+ 			{
+-				real frame_time = (real)(current_vertical_blank_index - vertical_blank_index) * (1.f / VBLANKS_PER_SECOND);
++				real frame_time = (real)(current_vertical_blank_index - vertical_blank_index) * (1.f / port_refresh);
+ 
+@@ -797,2 +811,3 @@ void interface_draw_fullscreen_overlays(
+ 	hud_render_timer();
++	port_anchor = 0.f;
+ 	terminal_draw();
+diff --git a/source/interface/marketing_and_strategic_business_development.c b/source/interface/marketing_and_strategic_business_development.c
+index 9d1370c61179127cc043424a1784ffd134f4f7ce..0cece90566014ccff81b4f9a857ab9a85ef3cbc4 100644
+--- a/source/interface/marketing_and_strategic_business_development.c
++++ b/source/interface/marketing_and_strategic_business_development.c
+@@ -1,136 +1,139 @@
+-/*
+-MARKETING_AND_STRATEGIC_BUSINESS_DEVELOPMENT.C
+-*/
+-
+-/* ---------- headers */
+-
+-#include "cseries.h"
+-#include "marketing_and_strategic_business_development.h"
+-#include "interface.h"
+-#include "ui_widget.h"
+-#include "ai_scenario_definitions.h"
+-#include "game_globals.h"
+-#include "damage.h"
+-#include "breakable_surfaces.h"
+-#include "scenario.h"
+-#include "network_game_globals.h"
+-#include "unicode.h"
+-#include "input.h"
+-#include "sound_manager.h"
+-#include "player_profile.h"
+-#include "saved_game_files.h"
+-#include "physical_memory_map.h"
+-
+-/* ---------- prototypes */
+-
+-static void clean_up_for_image_launch(void);
+-
+-/* ---------- globals */
+-
+-static boolean bss_00453ccc;
+-static boolean data_002fd5a0 = TRUE;
+-
+-/* ---------- public code */
+-
+-boolean xbox_demos_available(
+-	void)
+-{
+-	struct file_reference file;
+-	
+-	if (data_002fd5a0==TRUE)
+-	{
+-		if (file_reference_create_from_path(&file, "d:\\XDemos\\XDemos.xbe", FALSE))
+-		{
+-			if (file_exists(&file))
+-			{
+-				bss_00453ccc = TRUE;
+-			}
+-		}
+-
+-		data_002fd5a0 = FALSE;
+-	}
+-
+-	return bss_00453ccc;
+-}
+-
+-/* must include here to preserve order */
+-#include "rasterizer/xbox/rasterizer_xbox.h"
+-
+-void xbox_demos_launch(
+-	void)
+-{
+-	if (xbox_demos_available())
+-	{
+-		LAUNCH_DATA launch_data = {0};
+-
+-		clean_up_for_image_launch();
+-		XLaunchNewImageA("d:\\XDemos\\XDemos.xbe", &launch_data);
+-
+-		XLaunchNewImageA(NULL, &launch_data);
+-
+-		while (TRUE)
+-		{
+-			;
+-		}
+-	}
+-	else
+-	{
+-		error(_error_silent, "XDEMOS not found!");
+-	}
+-
+-	return;
+-}
+-
+-void xbox_dashboard_launch(
+-	void)
+-{
+-	LAUNCH_DATA launch_data = {0};
+-	long abort_error;
+-
+-	clean_up_for_image_launch();
+-
+-	abort_error = dashboard_abort_error;
+-	switch (abort_error)
+-	{
+-	case 0x21:
+-	case 0x22:
+-	{
+-		((PLD_LAUNCH_DASHBOARD)&launch_data)->dwReason = XLD_LAUNCH_DASHBOARD_MEMORY;
+-		break;
+-	}
+-	case 0x23:
+-	{
+-		((PLD_LAUNCH_DASHBOARD)&launch_data)->dwReason = XLD_LAUNCH_DASHBOARD_MAIN_MENU;
+-		break;
+-	}
+-	}
+-
+-	XLaunchNewImageA(NULL, &launch_data);
+-
+-	while (TRUE)
+-	{
+-		;
+-	}
+-
+-	return;
+-}
+-
+-/* ---------- private code */
+-
+-static void clean_up_for_image_launch(
+-	void)
+-{
+-	error(_error_silent, "preparing for XLaunchNewImage()...");
+-	saved_game_files_take_mutex();
+-
+-	if (cache_files_precache_in_progress())
+-	{
+-		error(_error_silent, "stopping map file precaching...");
+-		cache_files_precache_map_end();
+-	}
+-
+-	if (FAILED(IDirect3DDevice8_PersistDisplay(global_d3d_device)))
+-	{
+-		match_vhalt("c:\\halo\\SOURCE\\interface\\marketing_and_strategic_business_development.c", 64, "IDirect3DDevice8_PersistDisplay() failed in clean_up_for_image_launch()");
+-	}
+-}
++/*
++MARKETING_AND_STRATEGIC_BUSINESS_DEVELOPMENT.C
++*/
++
++/* ---------- headers */
++
++#include "cseries.h"
++#include "marketing_and_strategic_business_development.h"
++#include "interface.h"
++#include "ui_widget.h"
++#include "ai_scenario_definitions.h"
++#include "game_globals.h"
++#include "damage.h"
++#include "breakable_surfaces.h"
++#include "scenario.h"
++#include "network_game_globals.h"
++#include "unicode.h"
++#include "input.h"
++#include "sound_manager.h"
++#include "player_profile.h"
++#include "saved_game_files.h"
++#include "physical_memory_map.h"
++
++/* ---------- prototypes */
++
++static void clean_up_for_image_launch(void);
++
++/* ---------- globals */
++
++static boolean bss_00453ccc;
++static boolean data_002fd5a0 = TRUE;
++
++/* ---------- public code */
++
++boolean xbox_demos_available(
++	void)
++{
++	struct file_reference file;
++	
++	if (data_002fd5a0==TRUE)
++	{
++		if (file_reference_create_from_path(&file, "d:\\XDemos\\XDemos.xbe", FALSE))
++		{
++			if (file_exists(&file))
++			{
++				bss_00453ccc = TRUE;
++			}
++		}
++
++		data_002fd5a0 = FALSE;
++	}
++
++	return bss_00453ccc;
++}
++
++/* must include here to preserve order */
++#include "rasterizer/xbox/rasterizer_xbox.h"
++void port_large_off(void);
++
++void port_clock_stock(void);
++
++void xbox_demos_launch(
++	void)
++{
++	if (xbox_demos_available())
++	{
++		LAUNCH_DATA launch_data = {0};
++
++		clean_up_for_image_launch();
++		port_clock_stock(), port_large_off(), XLaunchNewImageA("d:\\XDemos\\XDemos.xbe", &launch_data);
++
++		port_large_off(), XLaunchNewImageA(NULL, &launch_data);
++
++		while (TRUE)
++		{
++			;
++		}
++	}
++	else
++	{
++		error(_error_silent, "XDEMOS not found!");
++	}
++
++	return;
++}
++
++void xbox_dashboard_launch(
++	void)
++{
++	LAUNCH_DATA launch_data = {0};
++	long abort_error;
++
++	clean_up_for_image_launch();
++
++	abort_error = dashboard_abort_error;
++	switch (abort_error)
++	{
++	case 0x21:
++	case 0x22:
++	{
++		((PLD_LAUNCH_DASHBOARD)&launch_data)->dwReason = XLD_LAUNCH_DASHBOARD_MEMORY;
++		break;
++	}
++	case 0x23:
++	{
++		((PLD_LAUNCH_DASHBOARD)&launch_data)->dwReason = XLD_LAUNCH_DASHBOARD_MAIN_MENU;
++		break;
++	}
++	}
++
++	port_clock_stock(), port_large_off(), XLaunchNewImageA(NULL, &launch_data);
++
++	while (TRUE)
++	{
++		;
++	}
++
++	return;
++}
++
++/* ---------- private code */
++
++static void clean_up_for_image_launch(
++	void)
++{
++	error(_error_silent, "preparing for XLaunchNewImage()...");
++	saved_game_files_take_mutex();
++
++	if (cache_files_precache_in_progress())
++	{
++		error(_error_silent, "stopping map file precaching...");
++		cache_files_precache_map_end();
++	}
++
++	if (FAILED(IDirect3DDevice8_PersistDisplay(global_d3d_device)))
++	{
++		match_vhalt("c:\\halo\\SOURCE\\interface\\marketing_and_strategic_business_development.c", 64, "IDirect3DDevice8_PersistDisplay() failed in clean_up_for_image_launch()");
++	}
++}
+diff --git a/source/interface/motion_sensor.c b/source/interface/motion_sensor.c
+index d0e1c5aabee5e4fd367dfdd8a5a26b0c5c440e04..531ed02bfa15079125244a45154c1c4e49a76361 100644
+--- a/source/interface/motion_sensor.c
++++ b/source/interface/motion_sensor.c
+@@ -109,3 +109,3 @@ static boolean should_track_object(long object_index, boolean unused);
+ static boolean should_draw_object(long object_index);
+-static void render_blip(struct motion_sensor_datum *sensor_datum, char blip_type, char blip_size_type, real_point2d const *point, real relative_scale, real fade, real radius);
++static void render_blip(struct motion_sensor_datum *sensor_datum, char blip_type, char blip_size_type, real_point2d const *point, real relative_scale, real fade, real radius, real yaw_sine, real yaw_cosine);
+ static void motion_sensor_update(void);
+@@ -396,2 +396,19 @@ static boolean should_draw_object(
+ 
++/* a blip keeps its distance as long as it stays in the history (10 steps, 20 pictures): remember the powers. An empty place says that 0 to the power of 0.7 is 0 */
++static real port_distance_power(
++	real distance)
++{
++	static struct { unsigned long distance; real power; } known[256];
++	unsigned long bits = *(unsigned long const *)&distance;
++	unsigned long place = (bits ^ (bits >> 8) ^ (bits >> 16)) & 255;
++
++	if (known[place].distance != bits)
++	{
++		known[place].power = (real)pow(distance, 0.7);
++		known[place].distance = bits;
++	}
++
++	return known[place].power;
++}
++
+ static void render_blip(
+@@ -403,3 +420,5 @@ static void render_blip(
+ 	real fade,
+-	real radius)
++	real radius,
++	real yaw_sine,
++	real yaw_cosine)
+ {
+@@ -408,3 +427,3 @@ static void render_blip(
+ 	match_assert("c:\\halo\\SOURCE\\interface\\motion_sensor.c", 410, _blip_type_none != blip_type);
+-	rotate_vector2d(&relative_diff, sine(-sensor_datum->yaw), cosine(-sensor_datum->yaw), &relative_diff);
++	rotate_vector2d(&relative_diff, yaw_sine, yaw_cosine, &relative_diff);
+ 
+@@ -428,3 +447,3 @@ static void render_blip(
+ 		normalized_distance = distance / hud_globals->defaults.motion_sensor_range;
+-		scaled_distance = (real)pow(normalized_distance, 0.7);
++		scaled_distance = port_distance_power(normalized_distance);
+ 		scale_vector2d(&relative_diff, scaled_distance * hud_globals->defaults.motion_sensor_range, &relative_diff);
+@@ -771,4 +790,11 @@ static void render_motion_sensor(
+ 			real fade = radius * radius;
++			real yaw_sine = 0.f, yaw_cosine = 0.f;
++			boolean yaw_known = FALSE;
++			static real port_radius[MAX_SENSOR_HISTORY];	/* always the same ten numbers, none of them 0 */
+ 
+-			radius = (real)(pow(1.f - radius, 3.5) * 7.0 + 1.0);
++			if (port_radius[history_index] == 0.f)
++			{
++				port_radius[history_index] = (real)(pow(1.f - radius, 3.5) * 7.0 + 1.0);
++			}
++			radius = port_radius[history_index];
+ 
+@@ -782,4 +808,10 @@ static void render_motion_sensor(
+ 
++					if (!yaw_known)
++					{
++						yaw_sine = sine(-sensor->yaw);
++						yaw_cosine = cosine(-sensor->yaw);
++						yaw_known = TRUE;
++					}
+ 					tiny_point2d_get(&blip->pt, &blip_pos);
+-					render_blip(sensor, blip->type, blip->size, &blip_pos, relative_scale, fade, radius);
++					render_blip(sensor, blip->type, blip->size, &blip_pos, relative_scale, fade, radius, yaw_sine, yaw_cosine);
+ 				}
+@@ -796,3 +828,3 @@ static void render_motion_sensor(
+ 					tiny_point2d_get(&sensor->custom_blips[blip_index], &blip_pos);
+-					render_blip(sensor, _blip_type_custom, _hud_blip_type_medium, &blip_pos, relative_scale, fade, radius);
++					render_blip(sensor, _blip_type_custom, _hud_blip_type_medium, &blip_pos, relative_scale, fade, radius, sine(-sensor->yaw), cosine(-sensor->yaw));
+ 				}
+diff --git a/source/interface/progress_bar.c b/source/interface/progress_bar.c
+index 6048ed6bdf3b8621dc3125ec110b7bdf9d964cb8..55c18c0f9bc2962fdf0806edf145e98f3a6a38d7 100644
+--- a/source/interface/progress_bar.c
++++ b/source/interface/progress_bar.c
+@@ -99,2 +99,24 @@ unsigned long current_time;
+ 
++/* port/chip/corner_lists.c */
++extern void *port_lists_lend(void), port_lists_take_back(void);
++static IDirect3DTexture8 port_lent_textures[2];
++static char *port_lent;
++
++static void port_loading_texture(short index, long width, long height, long offset, IDirect3DTexture8 **texture)
++{
++	if (port_lent)
++	{
++		IDirect3DTexture8 *t = &port_lent_textures[index];
++
++		t->Common = D3DCOMMON_TYPE_TEXTURE | 1;
++		t->Data = 0;
++		t->Lock = 0;
++		t->Size = ((width * 4 / D3DTEXTURE_PITCH_ALIGNMENT - 1) << D3DSIZE_PITCH_SHIFT) | ((height - 1) << D3DSIZE_HEIGHT_SHIFT) | (width - 1);
++		t->Format = (D3DFMT_LIN_A8B8G8R8 << D3DFORMAT_FORMAT_SHIFT) | (1 << D3DFORMAT_MIPMAP_SHIFT) | (2 << D3DFORMAT_DIMENSION_SHIFT) | D3DFORMAT_BORDERSOURCE_COLOR | D3DFORMAT_DMACHANNEL_A;
++		IDirect3DBaseTexture8_Register((IDirect3DBaseTexture8 *)t, port_lent + offset);
++		*texture = t;
++	}
++	else IDirect3DDevice8_CreateTexture(global_d3d_device, width, height, 1, 0, D3DFMT_LIN_A8B8G8R8, 0, texture);
++}
++
+ static boolean progress_bar_enabled = TRUE;	/* fake name */
+@@ -241,2 +263,3 @@ void progress_bar_begin(
+ 	progress_bar_active = TRUE;
++	{ extern int port_loading_waited; port_loading_waited = 1; }	/* no sleep before the first picture: it waits for the screen soon enough */
+ 	SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+@@ -410,3 +433,3 @@ static void this_is_awful(
+ 	texture->Lock = 0;
+-	texture->Size =
++	texture->Size = port_hd ? surface->Size :
+ 		(RASTERIZER_TARGET_RENDER_PRIMARY_WIDTH - 1) |
+@@ -418,3 +441,3 @@ static void this_is_awful(
+ 		(2 << D3DFORMAT_DIMENSION_SHIFT) |
+-		(D3DFMT_LIN_A8R8G8B8 << D3DFORMAT_FORMAT_SHIFT) |
++		(port_hd ? surface->Format & 0xff00 : D3DFMT_LIN_A8R8G8B8 << D3DFORMAT_FORMAT_SHIFT) |
+ 		(1 << D3DFORMAT_MIPMAP_SHIFT);
+@@ -424,2 +447,9 @@ static void this_is_awful(
+ 
++extern void __stdcall port_SetScissors(unsigned long, int, D3DRECT const *) __asm__("_D3DDevice_SetScissors@12");
++int port_loading_waited;
++/* The loading screen moves by a step per picture, made for the 30 to 37 pictures a second it had with its sleep. At 60 every step is that much smaller (0.6); at 30 it is the game's own (1).
++   All belong together: the zoom, the fade, the light of the logo (each picture adds to what is left of those before), the smoothing and the wobble */
++static real port_pace = 1.f;
++static real port_from_x, port_from_y;		/* where the picture that is read begins on the screen */
++
+ static void do_convoluation_coords(
+@@ -428,6 +458,9 @@ static void do_convoluation_coords(
+ {
+-	IDirect3DDevice8_SetVertexData2f(global_d3d_device, D3DVSDE_TEXCOORD0, x - convolution_offset, convolution_offset + y);
+-	IDirect3DDevice8_SetVertexData2f(global_d3d_device, D3DVSDE_TEXCOORD1, x - convolution_offset, y - convolution_offset);
+-	IDirect3DDevice8_SetVertexData2f(global_d3d_device, D3DVSDE_TEXCOORD2, convolution_offset + x, y - convolution_offset);
+-	IDirect3DDevice8_SetVertexData2f(global_d3d_device, D3DVSDE_TEXCOORD3, convolution_offset + x, convolution_offset + y);
++	/* the previous frame is read from the screen buffer, which can be larger than the frame that is drawn */
++	real const sx = port_hd ? (real)(port_narrow ? PORT_SCREEN_W : PORT_OUT_W) / RASTERIZER_TARGET_RENDER_PRIMARY_WIDTH : 1.f, sy = port_hd ? (real)PORT_OUT_H / RASTERIZER_TARGET_RENDER_PRIMARY_HEIGHT : 1.f;
++
++	IDirect3DDevice8_SetVertexData2f(global_d3d_device, D3DVSDE_TEXCOORD0, (x - convolution_offset) * sx - port_from_x, (convolution_offset + y) * sy - port_from_y);
++	IDirect3DDevice8_SetVertexData2f(global_d3d_device, D3DVSDE_TEXCOORD1, (x - convolution_offset) * sx - port_from_x, (y - convolution_offset) * sy - port_from_y);
++	IDirect3DDevice8_SetVertexData2f(global_d3d_device, D3DVSDE_TEXCOORD2, (convolution_offset + x) * sx - port_from_x, (y - convolution_offset) * sy - port_from_y);
++	IDirect3DDevice8_SetVertexData2f(global_d3d_device, D3DVSDE_TEXCOORD3, (convolution_offset + x) * sx - port_from_x, (convolution_offset + y) * sy - port_from_y);
+ 
+@@ -448,13 +481,13 @@ static void draw_fade_layer(
+ 	IDirect3DDevice8_SetVertexData4f(global_d3d_device, D3DVSDE_DIFFUSE, 254.f / 255.f, 254.f / 255.f, 1.f, alpha);
+-	do_convoluation_coords(3.f, 0.f);
+-	y0 = (1.f - y_offset) / 128.f + 1.f;
+-	x0 = (-1.f - x_offset) / 128.f - 1.f;
++	do_convoluation_coords(3.f * port_pace, 0.f);
++	y0 = (1.f - y_offset) * port_pace / 128.f + 1.f;
++	x0 = (-1.f - x_offset) * port_pace / 128.f - 1.f;
+ 	IDirect3DDevice8_SetVertexData4f(global_d3d_device, D3DVSDE_VERTEX, x0, y0, .5f, 1.f);
+-	do_convoluation_coords(637.f, 0.f);
+-	x1 = (1.f - x_offset) / 128.f + 1.f;
++	do_convoluation_coords(640.f - 3.f * port_pace, 0.f);
++	x1 = (1.f - x_offset) * port_pace / 128.f + 1.f;
+ 	IDirect3DDevice8_SetVertexData4f(global_d3d_device, D3DVSDE_VERTEX, x1, y0, .5f, 1.f);
+-	do_convoluation_coords(637.f, RASTERIZER_TARGET_RENDER_PRIMARY_HEIGHT);
+-	y1 = (-1.f - y_offset) / 128.f - 1.f;
++	do_convoluation_coords(640.f - 3.f * port_pace, RASTERIZER_TARGET_RENDER_PRIMARY_HEIGHT);
++	y1 = (-1.f - y_offset) * port_pace / 128.f - 1.f;
+ 	IDirect3DDevice8_SetVertexData4f(global_d3d_device, D3DVSDE_VERTEX, x1, y1, .5f, 1.f);
+-	do_convoluation_coords(3.f, RASTERIZER_TARGET_RENDER_PRIMARY_HEIGHT);
++	do_convoluation_coords(3.f * port_pace, RASTERIZER_TARGET_RENDER_PRIMARY_HEIGHT);
+ 	IDirect3DDevice8_SetVertexData4f(global_d3d_device, D3DVSDE_VERTEX, x0, y1, .5f, 1.f);
+@@ -465,2 +498,6 @@ static void draw_fade_layer(
+ 
++extern D3DSurface port_color, port_depth;
++extern void port_middle_of(D3DSurface *to, D3DSurface const *whole);	/* port/display/output.h: a 4:3 picture in the middle of a wide screen */
++static D3DSurface port_front_middle, port_back_middle;
++
+ void progress_bar_enable(
+@@ -484,5 +521,10 @@ static void progress_bar_render(
+ 	static real wobble = 0.f;
++	real fade;
+ 
+-	wobble += .01f;
+-	t = (real)((sine(wobble) * .05 + t - last_t) * .2 + last_t);
++#ifndef PORT_PLAYER
++	{ extern void port_load_note(int); port_load_note(0); }
++#endif
++	port_pace = port_refresh == 60 && port_opt[O_draw_60] ? .6f : 1.f;
++	wobble += .01f * port_pace;
++	t = (real)((sine(wobble) * .05 + t - last_t) * (port_pace == 1.f ? .2 : 1. - pow(.8, port_pace)) + last_t);
+ 
+@@ -496,2 +538,8 @@ static void progress_bar_render(
+ 	color.blue = (real)pow(sin(t * 3.14159), .9f);
++	fade = t < .9f ? .9f : .9f - (t - .9f) * 9.f;
++	if (port_pace != 1.f)
++	{
++		color.blue *= (1.f - (real)pow(.9, port_pace)) * 10.f;		/* smaller steps leave more of the pictures before: as bright in the end */
++		fade = fade > 0.f ? (real)pow(fade, port_pace) : 0.f;
++	}
+ 	color.green = color.blue;
+@@ -567,2 +615,7 @@ static void progress_bar_render(
+ 
++	{	/* with smaller steps of fading the last few levels of grey would round to themselves for ever: 7 of 255 instead of the game's 4. One level less in every eighth picture ends that */
++		static unsigned long count;
++
++		blur_shader.PSConstant0[0] = port_pace != 1.f && !(++count & 7) ? 0x00010101 : 0;
++	}
+ 	// Set Blur Effect, used on the previous frame (front buffer, the current surface)
+@@ -573,3 +626,4 @@ static void progress_bar_render(
+ 	// Data hack on the front_buffer to make it a usable texture
+-	this_is_awful(&front_buffer_texture, front_buffer);
++	if (port_side) { port_middle_of(&port_front_middle, front_buffer); }
++	this_is_awful(&front_buffer_texture, port_side ? &port_front_middle : front_buffer);
+ 
+@@ -587,9 +641,18 @@ static void progress_bar_render(
+ 	// Draw the fade effect with the blur
+-	if (t < .9f)
+-	{
+-		draw_fade_layer(0.f, 0.f, .9f);
+-	}
+-	else
+-	{
+-		draw_fade_layer(0.f, 0.f, .9f - (t - .9f) * 9.f);
++	draw_fade_layer(0.f, 0.f, fade);
++
++	{	/* the same again for the corner where the counter stands, from what was below it: it would leave a trail too */
++		extern int port_count_under(D3DBaseTexture **from, D3DRECT *place, int *x, int *y);
++		D3DBaseTexture *from; D3DRECT place; int x, y;
++
++		if (port_count_under(&from, &place, &x, &y))
++		{
++			if (from) for (stage = 0; stage < NUMBER_OF_TEXTURE_STAGES; stage++) IDirect3DDevice8_SetTexture(global_d3d_device, stage, from);
++			port_SetScissors(1, FALSE, &place);
++			IDirect3DDevice8_Clear(global_d3d_device, 1, &place, D3DCLEAR_TARGET, 0, 1.f, 0);
++			port_from_x = (real)x; port_from_y = (real)y;
++			draw_fade_layer(0.f, 0.f, fade);
++			port_from_x = port_from_y = 0.f;
++			port_SetScissors(0, FALSE, NULL);
++		}
+ 	}
+@@ -605,2 +668,8 @@ static void progress_bar_render(
+ 
++	{
++		D3DMATRIX port_projection = progress_bar_projection;
++
++		port_projection._11 *= PORT_SQUEEZE;
++		IDirect3DDevice8_SetTransform(global_d3d_device, D3DTS_PROJECTION, &port_projection);
++	}
+ 	draw_initial_layer(&color, t);
+@@ -618,3 +687,12 @@ static void progress_bar_render(
+ 
++	{ extern void port_vertex_programs_forget(void); port_vertex_programs_forget(); }
++#ifndef PORT_PLAYER
++	{ extern void port_load_note(int); port_load_note(1); }
++#endif
+ 	IDirect3DDevice8_BlockUntilVerticalBlank(global_d3d_device);
++	if (!port_opt[O_draw_60] && port_refresh == 60) IDirect3DDevice8_BlockUntilVerticalBlank(global_d3d_device);	/* the player wants 30 */
++	port_loading_waited = 1;
++#ifndef PORT_PLAYER
++	{ extern void port_load_note(int); port_load_note(2); }
++#endif
+ 
+@@ -665,11 +743,4 @@ static void progress_bar_uncompress_grayscale_buffer(
+ 
+-	IDirect3DDevice8_CreateTexture(
+-		global_d3d_device,
+-		width,
+-		height,
+-		1,
+-		0,
+-		D3DFMT_LIN_A8B8G8R8,
+-		0,
+-		texture);
++	port_lent = port_lists_lend();
++	port_loading_texture(0, width, height, 0, texture);
+ 	IDirect3DTexture8_LockRect(*texture, 0, &locked_rect, NULL, 0);
+@@ -702,3 +773,3 @@ static void progress_bar_create_mask_texture(
+ 
+-	IDirect3DDevice8_CreateTexture(global_d3d_device, PROGRESS_BAR_MASK_TEXTURE_WIDTH, PROGRESS_BAR_MASK_TEXTURE_HEIGHT, 1, 0, D3DFMT_LIN_A8B8G8R8, 0, &progress_bar_mask_texture);
++	port_loading_texture(1, PROGRESS_BAR_MASK_TEXTURE_WIDTH, PROGRESS_BAR_MASK_TEXTURE_HEIGHT, 384 * 1024, &progress_bar_mask_texture);
+ 	IDirect3DTexture8_LockRect(progress_bar_mask_texture, 0, &locked_rect, NULL, 0);
+@@ -743,2 +814,8 @@ void progress_bar_eachframe(
+ 
++		if (port_lent)
++		{
++			progress_bar_texture = progress_bar_mask_texture = NULL;
++			port_lent = NULL;
++		}
++
+ 		if (progress_bar_texture)
+@@ -755,2 +832,4 @@ void progress_bar_eachframe(
+ 
++		port_lists_take_back();
++
+ 		if (progress_bar_texture)
+@@ -817,3 +896,3 @@ static void progress_bar_make_stuff_ready(
+ 	blur_shader.PSCombinerCount = PS_COMBINERCOUNT(
+-		3,
++		4,
+ 		PS_COMBINERCOUNT_MUX_LSB | PS_COMBINERCOUNT_SAME_C0 | PS_COMBINERCOUNT_SAME_C1);
+@@ -849,2 +928,9 @@ static void progress_bar_make_stuff_ready(
+ 		PS_COMBINEROUTPUT_IDENTITY | PS_COMBINEROUTPUT_AB_MULTIPLY | PS_COMBINEROUTPUT_CD_MULTIPLY | PS_COMBINEROUTPUT_AB_CD_SUM);
++	/* what is left of the pictures before, less the constant: see progress_bar_render */
++	blur_shader.PSRGBInputs[3] = PS_COMBINERINPUTS(
++		PS_REGISTER_R0 | PS_CHANNEL_RGB | PS_INPUTMAPPING_SIGNED_IDENTITY,
++		PS_REGISTER_ONE,
++		PS_REGISTER_C0 | PS_CHANNEL_RGB | PS_INPUTMAPPING_SIGNED_NEGATE,
++		PS_REGISTER_ONE);
++	blur_shader.PSRGBOutputs[3] = blur_shader.PSRGBOutputs[2];
+ 	blur_shader.PSAlphaInputs[0] = PS_COMBINERINPUTS(
+@@ -950,5 +1036,6 @@ static void progress_bar_make_stuff_ready(
+ 		IDirect3DDevice8_GetBackBuffer(global_d3d_device, -1, D3DBACKBUFFER_TYPE_MONO, &front_buffer);
+-		IDirect3DDevice8_SetRenderTarget(global_d3d_device, front_buffer, depth_buffer);
++		if (port_side) { port_middle_of(&port_front_middle, front_buffer); port_middle_of(&port_back_middle, back_buffer); front_buffer = &port_front_middle; back_buffer = &port_back_middle; }
++		IDirect3DDevice8_SetRenderTarget(global_d3d_device, front_buffer, port_hd ? NULL : depth_buffer);
+ 		IDirect3DDevice8_Clear(global_d3d_device, 0, NULL, D3DCLEAR_TARGET, 0, 0.f, 0);
+-		IDirect3DDevice8_SetRenderTarget(global_d3d_device, back_buffer, depth_buffer);
++		IDirect3DDevice8_SetRenderTarget(global_d3d_device, port_hd && (!port_native || port_narrow) ? &port_color : back_buffer, port_depth_lent ? NULL : port_hd ? &port_depth : depth_buffer);
+ 	}
+diff --git a/source/interface/ui_widget.c b/source/interface/ui_widget.c
+index e9aeb20d31f7463a68912ec7f92855c06c5de75f..9edf9cb1335ba82ba81bca319598fd13c8bb0c14 100644
+--- a/source/interface/ui_widget.c
++++ b/source/interface/ui_widget.c
+@@ -670,2 +670,5 @@ void ui_widget_delete(
+ 
++#include "port/menu/settings_screens.h"
++#include "port/menu/settings_panel.h"
++
+ void process_ui_widgets(
+@@ -715,2 +718,6 @@ void process_ui_widgets(
+ 		}
++		else if (port_panel_process())
++		{
++			event_manager_flush();
++		}
+ 		else if (attract_mode_should_start())
+@@ -1004,2 +1011,4 @@ void render_ui_widgets(
+ 
++			if (local_player_index == 0) port_panel_render();
++
+ 			if (widget_globals.fade_to_black >= 0.f && widget_globals.fade_to_black <= 1.f)
+@@ -1525,4 +1534,5 @@ void main_screen_shell_load(
+ 		ui_widgets_close_all();
++		port_screens_make();
+ 
+-		if (!ui_widget_load_by_name_or_tag(MAIN_MENU_WIDGET_NAME, NONE, NULL, NONE, NONE, NONE, NONE))
++		if (!ui_widget_load_by_name_or_tag(port_first_start_holds && port_screens_ok ? NULL : MAIN_MENU_WIDGET_NAME, port_first_start_holds && port_screens_ok ? PORT_ID(port_first_start_direct() ? W_work : W_setup) : NONE, NULL, NONE, NONE, NONE, NONE))
+ 		{
+@@ -1697,4 +1707,4 @@ void draw_bitmap_in_rect(
+ 			vertices[vertex_index].color = argb;
+-			vertices[vertex_index].texcoord.x = (vertex_index % 3) ? u : 0.f;
+-			vertices[vertex_index].texcoord.y = (vertex_index > 1) ? v : 0.f;
++			vertices[vertex_index].texcoord.x = ((vertex_index % 3) ? u : 0.f) + port_crop_x;
++			vertices[vertex_index].texcoord.y = ((vertex_index > 1) ? v : 0.f) + port_crop_y;
+ 			vertices[vertex_index].position = points[vertex_index];
+@@ -3726,2 +3736,4 @@ static void widget_instance_render_recursive(
+ 
++		port_screen_draw(widget, offset);
++
+ 		switch (widget->widget_type)
+diff --git a/source/interface/ui_widget.h b/source/interface/ui_widget.h
+index 61b540a03952ed0c3b033ce44d5b6cb4414e73ba..f1d7701217ae6d2bafd2db627ebcac1372caf74d 100644
+--- a/source/interface/ui_widget.h
++++ b/source/interface/ui_widget.h
+@@ -136,2 +136,4 @@ void set_ui_plasma_effect_color(real a, real r, real g, real b);
+ void ui_widgets_initialize(void);
++boolean port_screen_event(struct widget_instance *widget, short function, boolean *widget_deleted);	/* port/menu/settings_screens.h */
++void port_screen_input(struct widget_instance *list, short function);
+ void ui_widgets_dispose(void);
+diff --git a/source/interface/ui_widget_event_handler_functions.c b/source/interface/ui_widget_event_handler_functions.c
+index e1d3aec3e15d48f91e6de37c53df916a10e3f9a4..e62ae74d9bacfb30e097f4c360a97cffebf84b9c 100644
+--- a/source/interface/ui_widget_event_handler_functions.c
++++ b/source/interface/ui_widget_event_handler_functions.c
+@@ -641,3 +641,7 @@ boolean ui_widget_event_handler_function_invoke(
+ 
+-	if (function >= 0 && function < NUMBEROF(event_handler_function_list))
++	if (function >= 200)
++	{
++		success = port_screen_event(widget, function, widget_deleted);
++	}
++	else if (function >= 0 && function < NUMBEROF(event_handler_function_list))
+ 	{
+@@ -874,2 +878,3 @@ static boolean solo_level_set_next_map_name(
+ 		main_defer_map_map_change();
++		main_copy_early(1);
+ 	}
+@@ -4713,2 +4718,3 @@ static boolean new_campaign_decision(
+ 					main_defer_map_map_change();
++					main_copy_early(1);
+ 				}
+diff --git a/source/interface/ui_widget_game_data_input_functions.c b/source/interface/ui_widget_game_data_input_functions.c
+index ec6a598d9198e8e1159b08de60f334de9f64c5c7..9f7d3753ef80b410ab1fd13aba431284e31a8797 100644
+--- a/source/interface/ui_widget_game_data_input_functions.c
++++ b/source/interface/ui_widget_game_data_input_functions.c
+@@ -286,3 +286,7 @@ void ui_widget_game_data_function_invoke(
+ 
+-	if (function >= 0 && function < NUMBEROF(game_data_input_function_list))
++	if (function >= 200)
++	{
++		port_screen_input(widget, function);
++	}
++	else if (function >= 0 && function < NUMBEROF(game_data_input_function_list))
+ 	{
+diff --git a/source/interface/ui_widget_group.h b/source/interface/ui_widget_group.h
+index 789c7aff7f553044b20b9f5565800dde77a8db15..5e4b6fb706fc7594b9dc0582321e84259a5f6d5a 100644
+--- a/source/interface/ui_widget_group.h
++++ b/source/interface/ui_widget_group.h
+@@ -272,3 +272,3 @@ enum
+ 
+-#define ui_widget_definition_get(index) ((struct ui_widget_definition *)tag_get(UI_WIDGET_DEFINITION_TAG, (index))) /* fake name */
++#define ui_widget_definition_get(index) ((struct ui_widget_definition *)port_tag(UI_WIDGET_DEFINITION_TAG, (index))) /* fake name */
+ 

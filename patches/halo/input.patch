@@ -1,0 +1,14 @@
+diff --git a/source/input/input_abstraction.c b/source/input/input_abstraction.c
+index ae37869bf3668fb95ce570e16d61a1d6e7afda1c..5d5a3359fa5e9739f78e53ef4b172406da224e00 100644
+--- a/source/input/input_abstraction.c
++++ b/source/input/input_abstraction.c
+@@ -105,2 +105,4 @@ struct game_input_state *input_abstraction_get_input_state(
+ 
++extern int port_intro_film;
++
+ void input_abstraction_update_device_changes(
+@@ -112,3 +114,3 @@ void input_abstraction_update_device_changes(
+ 	{
+-		if (device_change_flags &&
++		if (device_change_flags && !(port_intro_film && bink_playback_active()) &&
+ 			(system_milliseconds() - input_abstraction_globals.device_enumeration_startup_timer >= 2*MILLISECONDS_PER_SECOND ||

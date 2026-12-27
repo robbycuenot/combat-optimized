@@ -1,0 +1,189 @@
+diff --git a/source/units/biped_limp_noodle.c b/source/units/biped_limp_noodle.c
+index e1ec78531fd9a74548eef3b5bc9cf3a6282adb77..9451115f23ef2d7f41778ffda4dc22d6e3218938 100644
+--- a/source/units/biped_limp_noodle.c
++++ b/source/units/biped_limp_noodle.c
+@@ -113,4 +113,2 @@ static boolean biped_limp_noodle_valid_joint_rotation(
+ 		normalize3d(&new_vector);
+-		cross_product3d(&old_vector, &new_vector, &rotation_axis);
+-		normalize3d(&rotation_axis);
+ 		cosine = dot_product3d(&old_vector, &new_vector);
+@@ -125,2 +123,4 @@ static boolean biped_limp_noodle_valid_joint_rotation(
+ 
++			cross_product3d(&old_vector, &new_vector, &rotation_axis);
++			normalize3d(&rotation_axis);
+ 			matrix4x3_inverse(&node_matrices[node->parent_node_index], &parent_inverse);
+@@ -188,3 +188,7 @@ static void biped_limp_noodle_move_relax_and_constrain_positions(
+ {
++#ifdef IDLE_MEMORY_LIMP		/* 44 KB of the stack, filled by collision_get_features_in_sphere before every use, instead of 44 KB that lie idle */
++	struct collision_feature_list features;
++#else
+ 	static struct collision_feature_list features;
++#endif
+ 	struct biped_datum *biped = biped_get(biped_index);
+@@ -453,6 +457,11 @@ static void biped_limp_noodle_adjust_orientations(
+ 				vector_from_points3d(&node_matrices[node->parent_node_index].position, &node_matrices[node_index].position, &new_vector);
++
++				/* the bone did not turn: the cosine below would be 1 (or 0, for a bone of no length), and either way nothing is done */
++				if (old_vector.i == new_vector.i && old_vector.j == new_vector.j && old_vector.k == new_vector.k)
++				{
++					continue;
++				}
++
+ 				normalize3d(&old_vector);
+ 				normalize3d(&new_vector);
+-				cross_product3d(&old_vector, &new_vector, &rotation_axis);
+-				normalize3d(&rotation_axis);
+ 				cosine = dot_product3d(&old_vector, &new_vector);
+@@ -465,2 +474,4 @@ static void biped_limp_noodle_adjust_orientations(
+ 					{
++						cross_product3d(&old_vector, &new_vector, &rotation_axis);
++						normalize3d(&rotation_axis);
+ 						if (!valid_real_vector3d_axes3(&node_matrices[node->parent_node_index].forward, &node_matrices[node->parent_node_index].left, &node_matrices[node->parent_node_index].up))
+diff --git a/source/units/bipeds.c b/source/units/bipeds.c
+index acdab82c8e1620ee953ce8adfad6e263f57cf335..4735466b9269b04e69dc477c296b703ca7993cdd 100644
+--- a/source/units/bipeds.c
++++ b/source/units/bipeds.c
+@@ -260,2 +260,11 @@ boolean biped_update(
+ 
++		/* biped_update_moving reads how far this animation moves the biped: two lines nothing else has touched yet */
++		if (biped->object.animation.state.index != NONE && biped->object.animation.animation_graph_index != NONE)
++		{
++			struct animation const *animation_definition = (struct animation const *)animation_graph_definition_get(biped->object.animation.animation_graph_index)->animations.address + biped->object.animation.state.index;
++
++			__builtin_prefetch(&animation_definition->frame_info_type, 0, 3);
++			__builtin_prefetch(&animation_definition->frame_info.address, 0, 3);
++		}
++
+ #ifdef DEBUG
+@@ -2749,7 +2758,7 @@ static void biped_update_physics(
+ 			{
+-				struct collision_surface *surface = TAG_BLOCK_GET_ELEMENT(&bsp->surfaces, physics->existing_support_surface_index, struct collision_surface);
+-				long edge_index = surface->first_edge_index;
++				struct collision_surface *surface = COL_SURF(&bsp->surfaces, physics->existing_support_surface_index);
++				long edge_index = COL_SURF_EDGE(surface);
+ 				real distance;
+ 
+-				bsp3d_get_plane_from_designator(&bsp->bsp3d, surface->plane_designator, &original_plane);
++				bsp3d_get_plane_from_designator(&bsp->bsp3d, COL_SURF_PLANE(surface), &original_plane);
+ 				distance = dot_product3d((real_vector3d *)&new_position, &original_plane.n) - original_plane.d;
+@@ -2758,5 +2767,5 @@ static void biped_update_physics(
+ 				{
+-					struct collision_edge *edge = TAG_BLOCK_GET_ELEMENT(&bsp->edges, edge_index, struct collision_edge);
+-					boolean reverse = physics->existing_support_surface_index == edge->surface_indices[1];
+-					long adjacent_surface_index = edge->surface_indices[!reverse];
++					struct collision_edge *edge = COL_EDGE(&bsp->edges, edge_index);
++					boolean reverse = physics->existing_support_surface_index == COL_EDGE_SURFACE(edge, 1);
++					long adjacent_surface_index = COL_EDGE_SURFACE_OR_NONE(edge, !reverse);
+ 
+@@ -2764,5 +2773,5 @@ static void biped_update_physics(
+ 					{
+-						struct collision_surface *adjacent_surface = TAG_BLOCK_GET_ELEMENT(&bsp->surfaces, adjacent_surface_index, struct collision_surface);
++						struct collision_surface *adjacent_surface = COL_SURF(&bsp->surfaces, adjacent_surface_index);
+ 
+-						if (TEST_FLAG(physics->in_flags, _biped_physics_in_climb_anything_bit) || TEST_FLAG(adjacent_surface->flags, _collision_surface_climbable_bit))
++						if (TEST_FLAG(physics->in_flags, _biped_physics_in_climb_anything_bit) || TEST_FLAG(COL_SURF_FLAGS(adjacent_surface), _collision_surface_climbable_bit))
+ 						{
+@@ -2772,3 +2781,3 @@ static void biped_update_physics(
+ 
+-							bsp3d_get_plane_from_designator(&bsp->bsp3d, adjacent_surface->plane_designator, &adjacent_plane);
++							bsp3d_get_plane_from_designator(&bsp->bsp3d, COL_SURF_PLANE(adjacent_surface), &adjacent_plane);
+ 							adjacent_velocity = dot_product3d(&new_velocity, &adjacent_plane.n);
+@@ -2777,4 +2786,4 @@ static void biped_update_physics(
+ 							{
+-								struct collision_vertex *vertex0 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, edge->vertex_indices[0], struct collision_vertex);
+-								struct collision_vertex *vertex1 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, edge->vertex_indices[1], struct collision_vertex);
++								struct collision_vertex *vertex0 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, 0), struct collision_vertex);
++								struct collision_vertex *vertex1 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, 1), struct collision_vertex);
+ 								real_vector3d p0_p1;
+@@ -2814,5 +2823,5 @@ static void biped_update_physics(
+ 
+-					edge_index = edge->edge_indices[reverse];
++					edge_index = COL_EDGE_EDGE(edge, reverse);
+ 				}
+-				while (edge_index != surface->first_edge_index);
++				while (edge_index != COL_SURF_EDGE(surface));
+ 			}
+@@ -3244,3 +3253,3 @@ static void biped_find_nearby_support_surface(
+ 		{
+-			struct collision_surface *surface = TAG_BLOCK_GET_ELEMENT(&bsp->surfaces, sphere_test_result.surface_indices[i], struct collision_surface);
++			struct collision_surface *surface = COL_SURF(&bsp->surfaces, sphere_test_result.surface_indices[i]);
+ 			real_plane3d plane;
+@@ -3248,3 +3257,3 @@ static void biped_find_nearby_support_surface(
+ 
+-			bsp3d_get_plane_from_designator(&bsp->bsp3d, surface->plane_designator, &plane);
++			bsp3d_get_plane_from_designator(&bsp->bsp3d, COL_SURF_PLANE(surface), &plane);
+ 			distance = dot_product3d(&plane.n, (real_vector3d *)&center) - plane.d;
+diff --git a/source/units/units.c b/source/units/units.c
+index f57bc0daee20f2b461eb3d295e24d70d32833bd3..ce2af213733e668b8226bdaebecc0e85214e1b22 100644
+--- a/source/units/units.c
++++ b/source/units/units.c
+@@ -43,2 +43,3 @@ UNITS.C
+ #include "collision_models.h"
++#include "port/simulation/kept_angles.h"
+ 
+@@ -610,2 +611,4 @@ boolean unit_update(
+ 
++	__builtin_prefetch(&unit->object.forward, 0, 3);
++	__builtin_prefetch(&unit->object.parent_object_index, 0, 3);
+ 	profile_enter(unit_update_section);
+@@ -1319,3 +1322,3 @@ boolean unit_update(
+ 
+-	interpolate_scalar(&unit->unit.mouth_aperture, 0.f, 0.1f);
++	interpolate_scalar(&unit->unit.mouth_aperture, port_opt[O_test_benchmark] && unit->unit.speech.sound_timer > 0 ? (game_time_get() % 7) * .1f : 0.f, 0.1f);
+ 
+@@ -1710,2 +1713,4 @@ void unit_preprocess_node_orientations(
+ 			real_euler_angles2d relative_aiming_angles = *global_zero_angles2d;
++			real_matrix4x3 matrix;	/* the same for aiming and looking */
++			boolean matrix_ready = FALSE;
+ 
+@@ -1713,3 +1718,2 @@ void unit_preprocess_node_orientations(
+ 			{
+-				real_matrix4x3 matrix;
+ 				real_vector3d relative_aiming_vector;
+@@ -1723,5 +1727,6 @@ void unit_preprocess_node_orientations(
+ 				matrix.position = *global_origin3d;
++				matrix_ready = TRUE;
+ 				matrix4x3_inverse_transform_normal(&matrix, &unit->unit.aiming_vector, &relative_aiming_vector);
+ 				match_assert_valid_real_vector3d("c:\\halo\\SOURCE\\units\\units.c", 1661, &relative_aiming_vector);
+-				euler_angles2d_from_vector3d(&relative_aiming_angles, &relative_aiming_vector);
++				unit_angles_from_vector(&relative_aiming_angles, &relative_aiming_vector);
+ 
+@@ -1749,3 +1754,2 @@ void unit_preprocess_node_orientations(
+ 				{
+-					real_matrix4x3 matrix;
+ 					real_euler_angles2d relative_looking_angles;
+@@ -1753,9 +1757,12 @@ void unit_preprocess_node_orientations(
+ 
+-					matrix.scale = 1.f;
+-					object_get_orientation(object_index, &matrix.forward, &matrix.up);
+-					cross_product3d(&matrix.up, &matrix.forward, &matrix.left);
+-					matrix.position = *global_origin3d;
++					if (!matrix_ready)
++					{
++						matrix.scale = 1.f;
++						object_get_orientation(object_index, &matrix.forward, &matrix.up);
++						cross_product3d(&matrix.up, &matrix.forward, &matrix.left);
++						matrix.position = *global_origin3d;
++					}
+ 					matrix4x3_inverse_transform_normal(&matrix, &unit->unit.looking_vector, &relative_looking_vector);
+ 					match_assert_valid_real_vector3d("c:\\halo\\SOURCE\\units\\units.c", 1703, &relative_looking_vector);
+-					euler_angles2d_from_vector3d(&relative_looking_angles, &relative_looking_vector);
++					unit_angles_from_vector(&relative_looking_angles, &relative_looking_vector);
+ 					relative_looking_angles.yaw -= relative_aiming_angles.yaw;
+@@ -2262,4 +2269,4 @@ void unit_euler_aiming_update(
+ 	circular = aiming_bounds->x1 - aiming_bounds->x0 - 2.f * _pi > -0.0001f;
+-	euler_angles2d_from_vector3d(&aiming_angles, &relative_aiming_vector);
+-	euler_angles2d_from_vector3d(&desired_aiming_angles, &relative_desired_aiming_vector);
++	unit_angles_from_vector(&aiming_angles, &relative_aiming_vector);
++	unit_angles_from_vector(&desired_aiming_angles, &relative_desired_aiming_vector);
+ 	achievable = TRUE;
+@@ -5144,3 +5151,3 @@ boolean unit_clip_to_aiming_bounds(
+ 			match_assert_valid_real_vector3d("c:\\halo\\SOURCE\\units\\units.c", 5626, &relative_vector);
+-			euler_angles2d_from_vector3d(&relative_aiming_angles, &relative_vector);
++			unit_angles_from_vector(&relative_aiming_angles, &relative_vector);
+ 		}
+@@ -8567,3 +8574,3 @@ void unit_set_mouth_aperture(
+ 
+-	*mouth_aperture += PIN(delta, -0.3f, 0.3f);
++	if (!port_opt[O_test_benchmark]) *mouth_aperture += PIN(delta, -0.3f, 0.3f);
+ 

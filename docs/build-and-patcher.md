@@ -1,0 +1,134 @@
+# Build and patcher
+
+The finished program is a `default.xbe` made from two things: our compiled code, and the player's own copy of the game. The project never contains or hands out the player's part.
+
+Only one version of the original is supported. Its SHA-256 is in `build/retail.sha256`.
+
+Paths beginning with `port/` are our own code, in `src/port/` of this repository. Paths beginning with `source/` are the decompiled game with our changes, see [Our code and the game's](architecture.md#6-how-our-code-is-included). Options are explained in [options.md](options.md).
+
+## Building
+
+On Linux or WSL with git, Python 3, make, rsync, patch, clang, lld and llvm (version 18 is used for releases):
+
+    ./build.sh path/to/your/default.xbe
+
+The result is `work/out/combat-optimized.xbe`.
+
+| Setting | Effect |
+|---|---|
+| `WORK=folder` | where to work. On WSL a folder inside Linux is much faster |
+| `TEST=1` | the test build, see below. Never publish it |
+| `PORT_IP=a,b,c,d` | test build: address for the debug link |
+| `HALO_GIT`, `OPENCE_GIT`, `NXDK_GIT` | other places to fetch the sources from |
+| `NXDK` | a finished copy of nxdk. It is then not built here, and its library may contain paths of your computer |
+
+### The steps
+
+1. **`build.sh`** checks the player's file, and fetches three projects at fixed versions: the decompiled game, OpenCE (declarations of the Xbox system functions) and nxdk (C library). It applies our changes to the game, one file for each folder of its source in `patches/halo/`, and `patches/opence-xdk.patch`, and calls the next two scripts. The sources are reset each time, so it can be run again.
+2. **`build.py`** compiles the game and `src/port` into `out/halo.exe`.
+   - Three pieces of data (the sound effects program, the logo and the tone of the loading screen) are read from the player's file into `gen/`. They are not in the repository.
+   - Functions of the original libraries are not compiled. Calls to them go to their addresses in the player's file, listed in `libsyms.json`.
+   - `halo.profdata` tells the compiler which code is busy. Busy code is made fast, the rest small. This saved about 180 KB of memory.
+   - The `.c` files of `src/port` are compiled apart from the game, without its link-time optimisation. The `.h` files are parts of the game's own source files.
+   - The unpacking code (zlib) is compiled for speed, without the profile: no level was copied while the profile was recorded.
+   - The old program is deleted before linking. If linking fails, the build stops with an error.
+3. **`mkxbe.py`** merges both into an XBE.
+
+### What `mkxbe.py` does
+
+- It checks the digest of every section of the player's file.
+- It keeps the library sections (Direct3D, sound, network, Bink, Dolby) at their old addresses and drops the old game code. The new code begins at 0x3C0000 and has section names starting with `H`.
+- It changes the start of the program so that it runs the new code, and adds four kernel functions to the import list.
+- It changes the libraries in a few places:
+
+| Place | Change |
+|---|---|
+| Direct3D and sound functions in the table `port_xdk_hooks` | a jump to our version |
+| Direct3D's question where the chip is reading (4 places) | also understands our own command lists |
+| A second start of the chip right after the first | removed |
+| Sound filter | asks once for room instead of before each word |
+| Network receive | test build only: calls the debug link |
+
+Each place is checked for the expected bytes first. If one differs, the script stops.
+
+- It adds the table for the intro film (`port/film/film_motion.tab`) as a section that is not loaded with the program.
+
+The result is not signed. It runs only on consoles that accept unsigned programs.
+
+### Players' build and test build
+
+| | Players | Test (`TEST=1`) |
+|---|---|---|
+| Debug link over the network | no | yes |
+| Test options changeable while running | no | yes |
+| Benchmark player | no | yes |
+| 1080 lines | no | yes |
+| First settings | 480 lines, 16:9, original clock | 720 lines, faster clock |
+
+The difference in the source is the symbol `PORT_PLAYER`.
+
+### Same program
+
+`tools/reorganize.py` moved `src/port` into folders and gave files, options and symbols the names in `tools/rename_map.json`. It is kept because it can show that such a change does not alter the program. `WORK` is a folder that `build.sh` has prepared with the old names.
+
+| Command | What it does |
+|---|---|
+| `reorganize.py MAP WORK check` | does everything in memory, shows that the code is the same but for names, and lists texts that still have an old name |
+| `reorganize.py MAP WORK write OUT` | the same, then writes the new files |
+| `reorganize.py MAP WORK undo` | prints a header that gives every new name its old one again |
+| `reorganize.py MAP WORK tables` | prints the tables of files and options |
+| `reorganize.py MAP compare OLD NEW` | compares two programs byte by byte, then without addresses |
+
+The header is needed because the order in which the linker places things depends on names. A build of the renamed source with that header gave the same program, byte for byte.
+
+## The patcher
+
+`patcher/index.html` turns the player's `default.xbe` into the new one, in the browser. The file does not leave the computer.
+
+| File | Purpose |
+|---|---|
+| `index.html` | the page |
+| `patch.js` | checks the file and applies the patch |
+| `patch-data.js` | the patch; made for each release, not in the repository |
+| `make_patch.py` | makes `patch-data.js` |
+| `test.js` | tests |
+
+### Making a release patch
+
+    ./build.sh path/to/default.xbe
+    python3 patcher/make_patch.py path/to/default.xbe work/out/combat-optimized.xbe VERSION patcher/patch-data.js
+    node patcher/test.js patcher/patch-data.js path/to/default.xbe work/out/combat-optimized.xbe
+
+Use only a players' build made by `build.sh` with its own nxdk. Search the XBE for your user name and home folder before publishing.
+
+### The format
+
+A list of steps: "take these new bytes", then "copy so many bytes from that place in the original". It starts with `COP1`; numbers are in LEB128 (7 bits per byte). The whole is packed with gzip and written as base64 text into a JavaScript file, so the page also works when opened from a folder.
+
+What the new file shares with the original is only referred to. Copies are at least 12 bytes long, so very short common pieces do appear as new bytes. In one earlier build (4,964,352 bytes) 4,070,542 bytes were new, and the patch file was 3.5 MB. Of the kept library sections, 134 bytes were in the patch: the changes in the table above.
+
+### Safety
+
+| Case | What happens |
+|---|---|
+| File over 64 MB, such as a disc image | refused before it is read |
+| Not an XBE, or empty | refused |
+| Another version, or changed before | refused, with the expected and the found SHA-256 |
+| Already the new version | the page says so |
+| Damaged patch data | error, nothing is offered |
+| Wrong result | thrown away; the result must match its SHA-256 |
+
+The page's security policy (`default-src 'none'`) forbids it to contact any server. The browser must support `DecompressionStream` and `crypto.subtle`. Many browsers allow the latter only on `https` pages and local files.
+
+To update, patch the **original** file again. A file made by an earlier release is refused as another version.
+
+`test.js` covers the right file, an already patched file, one changed byte, a file that is not an XBE, damaged patch data and a wrong result.
+
+## What must not be published
+
+- `default.xbe`, map files, films, and any finished XBE
+- the folders `retail`, `gen` and `out` in the work folder: they hold data from the player's file
+- test builds, and patches made from them
+- Microsoft SDK files
+
+`.gitignore` covers XBE, map, EXE, ISO, BIN and object files, the standard work folder and `patch-data.js`. A work folder with another name inside the repository is **not** covered.

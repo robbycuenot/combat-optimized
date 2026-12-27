@@ -1,0 +1,64 @@
+#pragma once
+/* phases of a frame; the names in live.py are read from here */
+enum port_phase {
+	P_loop, P_simulate, P_camera, P_render_setup, P_visibility, P_sky, P_weapon_lights_setup, P_objects, P_lightmaps, P_shadows, P_lights_diffuse,
+	P_decals, P_diffuse_textures, P_decals2, P_lights_specular, P_specular_lightmaps, P_reflection_masks, P_reflections, P_glass, P_fog, P_particles, P_transparent,
+	P_detail_objects, P_fog_screen, P_lens_flares, P_hud, P_menus_movies, P_end_window, P_scale, P_overlay, P_wait, P_present, NUMBER_OF_PORT_PHASES };
+/* switches that can be changed while the game runs (live.py set <name> <value>) */
+enum port_option { O_frame_counter, O_gpu_timing, O_hard_mipmaps, O_test_point_filter, O_test_no_blending, O_test_depth_always, O_test_mipmap_bias, O_test_depth_tile, O_test_color_tile, O_test_no_textures, O_test_no_stencil, O_test_one_combiner, O_block_phases, O_block_depth_bias, O_draw_60, O_present_early, O_no_color_clear, O_skip_empty_maps, O_block_sharpness, O_dynamic_detail, O_merged_reflection_masks, O_effect_alpha_cut, O_present_at_once, O_test_profiler, O_test_models, O_sky_last, O_shadow_least_pixels, O_large_pages, O_test_cpu_events, O_gpu_clock, O_fan_speed, O_test_fixed_step, O_test_player, O_test_benchmark, O_test_saved_state, O_test_effect_groups, O_trimmed_sprites, O_short_vertex_programs, O_unused_surf, O_same_part_state, O_unused_pose, O_corner_lists, O_gpu_lead, O_unused_0, O_unused_1, O_unused_2, O_unused_3, O_unused_4, O_unused_5, O_unused_6, O_same_model_state, O_light_rectangles, O_short_shadow_shader, O_short_full_model_shader, O_short_lightmap_shader, O_short_wall_shader, O_test_faded_sprites, O_parts_out_of_view, O_parts_under_fog, O_short_model_programs, O_two_sides_at_once, O_short_shadow_programs, O_no_plain_detail_map, O_fogless_walls, O_merged_wall_passes, O_merged_unlit_masks, O_tight_light_rectangles, O_sprites_out_of_view, O_film_bars, O_test_uncovered_magenta, O_sprite_outlines, O_thin_smoke, O_start_nodes, O_surface_spheres, O_sound_sources_30, O_program_slots, O_test_models_off /* 1 shadow list, 2 bones in one pass, 4 balls: off */, O_sound_manager_30, O_kept_triangles, O_still_objects, O_fast_tree_walk, O_blended_mipmaps, O_block_phases_step2, O_block_phases_step3, O_unused_calmgov, O_block_corrections, O_depth_placement, O_shadow_placement, O_known_state /* do not send again what the chip already has (port/chip/known_state.h): 1 constants, 2 viewport and program mode, 4 where corners lie, 8 texture state, 16 lights, 32 textures */, O_joined_blips /* all marks of the motion sensor in one draw */, O_fog_by_depth, O_model_strips /* stretches of models that cannot be seen are left out. To find out what costs what: 2 the looking only, drawn as ever; 3 drawn from the new lists, nothing left out */, O_unseen_parts /* parts of which nothing can be seen: no commands at all */, O_unseen_dots /* unseen_dots.h */, O_smoke_depth /* soft smoke plainly where nothing is near it */, O_stall_log, O_background_checkpoint /* 1 checkpoints behind the game, 3 and its time goes on */, O_ordered_reads, O_background_log, O_light_triangles, O_shadow_model_detail, O_rider_shadow_detail, O_tight_from /* tight.py: from so much chip time (0.1 ms) on the savings that cost the processor something */, O_line_of_sight, O_kept_sound_lines, O_kept_ear_filters, O_scene_savings /* see port/world/scene_savings.h */, O_program_reuse /* program_reuse_options.h: 1 corner programs jumped to, 2 places of corners from a table, 4 no light is not sent twice */, O_kept_ground_tree, O_packed_spheres, O_batched_particles, O_effect_runs /* effect_run_options.h */, O_particle_update /* particle_update.h */, O_model_sending /* model_send_options.h: 1 constants, 2 texture state, 4 reading ahead without waiting */, O_scenery_tail /* scenery_tail.h */, O_packed_sight_spheres /* sight_line takes the spheres of packed_spheres.h */, O_short_path_search /* path.c: a search without a destination goes only as far as it is asked */, O_aim_targets /* aim_targets.h */, O_kept_ground_answers /* 1 the ground under bipeds that hardly move is kept (kept_ground_answers.h), 2 models' trees fetched ahead */, O_moving_lights /* lights of moving objects: 1 their place in the lists of the clusters (moving_relink.h), 2 where they are (moving_lamps.h) */, O_shadow_surfaces, O_hidden_models /* models wholly behind the level are not drawn: hidden_models.h */, O_cold_pages /* start only: port/memory/cold_pages_code.h */, O_slim_corners /* at a map load: port/models/slim_corners_pack.h */, O_sound_split_size, O_sound_cache_size, O_scattered_sound_cache, O_sound_read_wait, O_idle_memory, O_third_buffer, O_two_corner_buffers, O_test_probe, O_packed_bsp /* collision data in half the room, at a level load: port/collision/packed_bsp_nodes.h */, O_lent_sound_cache /* start only: port/memory/lent_sound_cache.h */, O_texture_pieces /* before a level loads: port/memory/texture_pieces.h */, O_one_tile_1080 /* the two 1920x1080 buffers in one tiled area: output.h */, O_narrow_1080 /* start only: 1920x1080 drawn so many dots wide and stretched at the end: output.h */, O_stretch_1080 /* the stretch to 1920: 1..99 upright strips, +100 without dither, +200 nearest dot (to measure) */, O_test_stretch /* test: so many switches more between the narrow picture and the screen in each picture; +1000 without the safe way */, O_wait_log /* waits over 5 ms with file and size: port/system/wait_log.h */, O_checkpoint_room /* a checkpoint finds room for its copies more easily: xbox_texture_cache.c */, O_early_textures /* 1 small pictures of one kind together, 2 grenades ahead: port/disk/early_textures.h */, O_quiet_disk /* 1 no d:\\stabbed.txt, 2 lines of the log to the disk only while the game reads nothing */, O_sharp_pictures /* HUD at 540 and 720 lines: 1 meters with a smooth shape, 2 pictures redrawn at the size of the screen, 4 letters too: port/hud/sharp_shapes_draw.h */, O_softer_textures /* texture memory full: load a texture without its finest levels: port/memory/softer_textures.h */, O_early_level_copy /* a level that is not in the cache is copied behind the menu: 1 from the choice of the level on, 2 while the menu fades out: main_copy_early */, O_level_cache /* levels of the campaign are kept in D:\\cache: port/disk/level_cache.h */, NUMBER_OF_PORT_OPTIONS };
+#ifndef KEPT_GROUND
+#define KEPT_GROUND port_opt[O_kept_ground_answers]
+#endif
+#define PORT_TIGHT(o) (port_tight ? port_opt[o] : 0)
+#ifdef __cplusplus
+extern "C" {
+#endif
+extern int port_opt[256]; extern int port_tight;
+void port_stamp(int phase);
+/* stall_from: what makes the game stop for a moment. port_stall_note(kind, STALL_NOW(), bytes) after it: a line in port_stall[] if it took more than 3 ms */
+enum { STALL_SAVE = 1, STALL_WAIT, STALL_BEHIND, STALL_LOAD, STALL_TEXTURE, STALL_TEXTURE_FREE, STALL_SOUND, STALL_CHIP_LEAD, STALL_CHIP_IDLE, STALL_LOGLINE, STALL_ERRORFILE, STALL_BSP, STALL_PRESENT, STALL_BETWEEN, STALL_READ, STALL_CORE, STALL_PICTURE /* longer than 25 ms; bytes: the longest phase << 24 | its us */,
+	WAIT_LOG_SECTION /* a part of the level's section */, WAIT_LOG_STABBED /* d:\\stabbed.txt */, WAIT_LOG_SLOW /* a read nobody waited for, asked to done */, WAIT_LOG_FULL /* no free place in the list of reads */, WAIT_LOG_FILM /* a film opened */ };
+void port_stall_note(int kind, unsigned start, unsigned bytes); void port_wait_note(int kind, unsigned start, unsigned bytes, unsigned what); void port_wait_log_note(int kind, unsigned start, unsigned bytes, unsigned what); int port_stall_save(void *file, void *state, unsigned size); void port_stall_finish(void); void port_stall_end_all(void); void port_stall_rest(void); int port_stall_line(char const *text, int size);
+extern volatile int port_stall_busy; extern int port_stall_lost, port_stall_keep, port_stall_direct;
+static __inline unsigned STALL_NOW(void) { unsigned a; __asm__ volatile("rdtsc" : "=a"(a) : : "edx"); return a; }
+void port_frame_end(void);
+void port_xdk_forget(void);          /* d3d_fast.c: nothing is known about the state of the chip any more */
+void port_xdk_forget_textures(void);
+void port_phase(int phase);          /* output.h: sets the shading rate */
+enum { S_size, S_shape, S_fps, S_smooth, S_detail, S_smoke, S_clock, S_trial, S_film /* the intro film: 0 the original, 1 widescreen, 2 with 60 pictures a second */, PORT_SETTINGS };	/* display_settings.c, the player's display settings */
+#ifdef __cplusplus
+extern "C" {
+#endif
+extern int port_refresh; void port_refresh_measure(long count);	/* frame.c: how often a second the screen really takes a picture, 60 or 30 */
+extern int port_set[PORT_SETTINGS], port_running[2], port_out_w, port_out_h, port_screen_w, port_side; extern float port_wide;
+extern int port_hd; int port_size_shown(void);
+int port_mode_wide(unsigned long caps, int w, int h); void port_settings_load(void); void port_settings_save(void); void port_settings_apply(void); int port_auto(void); void port_settings_restart(void); int port_settings_restart_needed(void); void port_settings_proven(void);
+#ifdef __cplusplus
+}
+#endif
+extern int port_step;                /* DYNAMIC DETAIL: 0 full detail, 1 the usual phases in blocks, 2 and 3 more */
+extern int port_level;               /* how much more is shaded coarsely to stay in time: 0 nothing */
+extern unsigned port_mip_blend;      /* one bit per texture stage: blend its mipmaps in this phase */
+extern int port_block;               /* now shading once per 2x2 pixels */
+void port_block_end(void);
+void port_holes(int on);             /* the next part of the level has holes in its picture: not in blocks */
+#define PORT_FAR (port_opt[O_block_corrections] & 2 ? 16777213.f / 16777215.f : 1.f)      /* the depth of the end of the view; the sky is at 1 */
+int port_overlay_line(int line, char *text, int size);
+#ifdef __cplusplus
+}
+#endif
+extern int port_model_begin(char const *name, float pixels, int flags); extern void port_model_part(int kind, int triangles, int vertices);
+extern void port_sky_depth(int on); extern void port_sky_late(void);
+extern int port_full_window(void);
+extern int port_sky_now;
+extern unsigned long port_puff;		/* render_sprite.c, thin smoke: which particle is being drawn, 0: not one of render_particles.c */
+extern void port_unset_vector(float *v);   /* a variable the original game never sets: cleared in the benchmark, left as it is in play */
+#define SOUND_PAGES_BIG (port_opt[O_sound_split_size] ? port_opt[O_sound_split_size] : port_sound_cache_bytes < 0x400000 ? 32 : 0)		/* only where the sound cache is smaller than the game knows it */
+#define SOUND_PAGES_WAIT (port_opt[O_sound_read_wait] ? port_opt[O_sound_read_wait] : port_sound_cache_bytes < 0x400000 ? 60 : 0)
+extern long port_sound_cache_bytes;
+#ifndef COLD_ON
+#define COLD_ON __builtin_expect(port_opt[O_test_probe], 0)
+#endif
+#ifndef HIDDEN_ON
+#define HIDDEN_ON port_opt[O_hidden_models]	/* the offline check sets it to 1 */
+#endif

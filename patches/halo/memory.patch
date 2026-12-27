@@ -1,0 +1,964 @@
+diff --git a/source/memory/crc.c b/source/memory/crc.c
+index 69b7b49116c182cfb39c66f3f719f24730c2b9c9..1eda17b15fb85be18120f1c77f561201b02fdfd2 100644
+--- a/source/memory/crc.c
++++ b/source/memory/crc.c
+@@ -56,3 +56,3 @@ void crc_checksum_buffer(
+ 		temp1 = (crc>>8) & 0x00FFFFFF;
+-		temp2 = crc_table[(crc ^ *((byte *)buffer)++) & 0xFF];
++		temp2 = crc_table[(crc ^ *(*(byte **)&buffer)++) & 0xFF];
+ 		crc = temp1 ^ temp2;
+diff --git a/source/memory/data.c b/source/memory/data.c
+index f4fd8367a21f48893461dfd139a7c11d64292c38..177ba568946a198f3334252d306110b9250c0c2c 100644
+--- a/source/memory/data.c
++++ b/source/memory/data.c
+@@ -20,2 +20,6 @@ static void datum_initialize(struct data_array *data, struct datum_header *heade
+ 
++/* ---------- globals */
++
++long port_state_loaded;	/* counts replacements of the whole game state (new map, checkpoint, saved game): whatever is remembered outside of it is void then */
++
+ /* ---------- public code */
+@@ -159,2 +163,3 @@ long datum_new(
+ 	{
++		__builtin_prefetch((byte *)header+data->size*3);	/* six places are looked at for each new thing, each in memory of its own */
+ 		if (!header->identifier)
+diff --git a/source/memory/lruv_cache.c b/source/memory/lruv_cache.c
+index e7c9b621abb992dcb37f47587fc2c18e6a0f3f78..e8e07834d4c18e2dec5777f77d6046d4eca44067 100644
+--- a/source/memory/lruv_cache.c
++++ b/source/memory/lruv_cache.c
+@@ -187,2 +187,96 @@ void lruv_flush(
+ 
++/* the hole lruv_block_new would choose: for how many frames nothing in it was used (0: there is none) */
++unsigned long port_lruv_hole_age(
++	struct lruv_cache *cache,
++	long size)
++{
++	long wanted = lruv_cache_bytes_to_pages(cache, size), from = cache->first_block_index, start = 0;
++	unsigned long best = 0;
++
++	for (;;)
++	{
++		long index = from, page = start, room = 0;
++		unsigned long age = ULONG_MAX;
++
++		if (start >= cache->page_count) return best;	/* port_lruv_limit: what lies behind does not count */
++
++		while (room < wanted)
++		{
++			struct lruv_cache_block *block = index == NONE ? NULL : lruv_cache_block_get(cache, index);
++
++			if (!block)
++			{
++				room += cache->page_count - page;
++				break;
++			}
++
++			room += block->first_page_index - page;
++
++			if (room < wanted)
++			{
++				if (block->last_used_frame_index == cache->frame_index || cache->locked_block_proc && cache->locked_block_proc(index))
++				{
++					age = 0;
++					break;
++				}
++
++				age = MIN(age, cache->frame_index - block->last_used_frame_index);
++				room += block->page_count;
++				page = block->first_page_index + block->page_count;
++				index = block->next_block_index;
++			}
++		}
++
++		if (room >= wanted)
++		{
++			best = MAX(best, age);
++		}
++
++		if (from == NONE)
++		{
++			return best;
++		}
++
++		start = lruv_cache_block_get(cache, from)->first_page_index + lruv_cache_block_get(cache, from)->page_count;
++		from = lruv_cache_block_get(cache, from)->next_block_index;
++	}
++}
++
++/* port/memory/texture_pieces_code.h: more pages at the end, behind one that is in use from now on. Returns the block of that one */
++long port_lruv_append(
++	struct lruv_cache *cache,
++	long page_count)
++{
++	long block_index = datum_new(cache->blocks);
++
++	if (block_index!=NONE)
++	{
++		struct lruv_cache_block *block = lruv_cache_block_get(cache, block_index);
++
++		block->first_page_index = cache->page_count;
++		block->page_count = 1;
++		block->last_used_frame_index = cache->frame_index;
++		block->next_block_index = NONE;
++		block->previous_block_index = cache->last_block_index;
++		if (cache->last_block_index==NONE) cache->first_block_index = block_index;
++		else lruv_cache_block_get(cache, cache->last_block_index)->next_block_index = block_index;
++		cache->last_block_index = block_index;
++		cache->page_count += 1 + page_count;
++	}
++
++	return block_index;
++}
++
++/* for one search: only the first pages. Returns how many there were */
++long port_lruv_limit(
++	struct lruv_cache *cache,
++	long page_count)
++{
++	long before = cache->page_count;
++
++	cache->page_count = page_count;
++
++	return before;
++}
++
+ long lruv_block_new(
+@@ -242,11 +336,12 @@ long lruv_block_new(
+ 			{
+-				last_used_frame_index = block->last_used_frame_index;
+-				page_count = block->page_count;
+-				locked = cache->locked_block_proc && cache->locked_block_proc(next_block_index) ? TRUE : FALSE;
+-
+-				if (block->last_used_frame_index==cache->frame_index)
++				if (block->next_block_index!=NONE)
+ 				{
+-					locked = TRUE;
++					__builtin_prefetch(lruv_cache_block_get(cache, block->next_block_index));
+ 				}
+ 
++				last_used_frame_index = block->last_used_frame_index;
++				page_count = block->page_count;
++				/* used in this picture: locked whatever the owner says, so do not ask (each question reads the owner's own memory) */
++				locked = block->last_used_frame_index==cache->frame_index || cache->locked_block_proc && cache->locked_block_proc(next_block_index) ? TRUE : FALSE;
++
+ 				if (!locked && (oldest_unlocked_block_index==NONE || block->last_used_frame_index<oldest_block_last_used_frame_index))
+@@ -312,3 +407,42 @@ long lruv_block_new(
+ 
+-		data_iterator_new(&iterator, cache->blocks);
++		/* the list is in the order of the pages: the blocks in the hole are the ones behind it. Deleted in the order of their places, as the search through all blocks did */
++		{
++			enum { PORT_MOST = 32 };
++			long inside[PORT_MOST], next = best_hole.previous_block_index==NONE ? cache->first_block_index : lruv_cache_block_get(cache, best_hole.previous_block_index)->next_block_index;
++			short count = 0, i;
++
++			while (next!=NONE)
++			{
++				block = lruv_cache_block_get(cache, next);
++
++				if (block->first_page_index>=best_hole.first_page_index + desired_page_count)
++				{
++					next = NONE;
++					break;
++				}
++
++				if (count==PORT_MOST)
++				{
++					break;
++				}
++
++				for (i = count++; i>0 && DATUM_INDEX_TO_ABSOLUTE_INDEX(inside[i-1])>DATUM_INDEX_TO_ABSOLUTE_INDEX(next); i--)
++				{
++					inside[i] = inside[i-1];
++				}
++				inside[i] = next;
++				next = block->next_block_index;
++			}
++
++			data_iterator_new(&iterator, cache->blocks);
++
++			if (next==NONE)
++			{
++				for (i = 0; i<count; i++)
++				{
++					lruv_block_delete(cache, inside[i]);
++				}
++				iterator.absolute_index = cache->blocks->count;	/* nothing left to search for */
++			}
++		}
+ 
+@@ -463,2 +597,12 @@ void lruv_block_touch(
+ 
++/* as good as empty from now on: the next one that needs room takes this first (while the owner has it locked, nobody does) */
++void port_lruv_block_old(
++	struct lruv_cache *cache,
++	long block_index)
++{
++	lruv_cache_block_get(cache, block_index)->last_used_frame_index = 0;
++
++	return;
++}
++
+ unsigned long lruv_block_get_address(
+diff --git a/source/memory/lruv_cache.h b/source/memory/lruv_cache.h
+index da7164885086c28d9ca3b6e480d1ee871b5dc47b..a2cb883ca50159e4dcec40c58fdcee54cd99dc0a 100644
+--- a/source/memory/lruv_cache.h
++++ b/source/memory/lruv_cache.h
+@@ -42,2 +42,3 @@ void lruv_block_delete(struct lruv_cache *cache, long block_index);
+ void lruv_block_touch(struct lruv_cache *cache, long block_index);
++void port_lruv_block_old(struct lruv_cache *cache, long block_index);
+ boolean lruv_block_touched(struct lruv_cache *cache, long block_index);
+diff --git a/source/memory/zlib/infblock.c b/source/memory/zlib/infblock.c
+index f4920faa5ea06bee242cbb36c51e47ae0c82f434..1ccc76cea203f26fe0e71b3711f1b1d89bff06dc 100644
+--- a/source/memory/zlib/infblock.c
++++ b/source/memory/zlib/infblock.c
+@@ -104,2 +104,3 @@ uInt w;
+   }
++  w += w / 8 * 7;       /* inffast.c writes a few bytes too far, and the larger the window the seldomer it is emptied. The largest that MIN_ZLIB_BUFFER_SIZE has room for */
+   if ((s->window = (Bytef *)ZALLOC(z, 1, w)) == Z_NULL)
+diff --git a/source/memory/zlib/infcodes.c b/source/memory/zlib/infcodes.c
+index d4e5ee9a55439aa1c506572666ebbbbb07991d1c..fcfa69eb4bd945d68597bc031a7de03fc883a567 100644
+--- a/source/memory/zlib/infcodes.c
++++ b/source/memory/zlib/infcodes.c
+@@ -105,6 +105,6 @@ int r;
+ #ifndef SLOW
+-      if (m >= 258 && n >= 10)
++      if (m >= FAST_OUT && n >= FAST_IN)
+       {
+         UPDATE
+-        r = inflate_fast(c->lbits, c->dbits, c->ltree, c->dtree, s, z);
++        r = inflate_fast(c->lbits, c->dbits, c->ltree, c->dtree, s, z, &c->len, &c->sub.copy.dist);
+         LOAD
+@@ -112,3 +112,5 @@ int r;
+         {
+-          c->mode = r == Z_STREAM_END ? WASH : BADCODE;
++          c->mode = r == Z_STREAM_END ? WASH : r == FAST_MATCH ? COPY : BADCODE;
++          if (r == FAST_MATCH)
++            r = Z_OK;
+           break;
+diff --git a/source/memory/zlib/inffast.c b/source/memory/zlib/inffast.c
+index 61a78ee933fcd7963fdb2c60638de2a4bda1947a..e49ceab3d9380cc846f40ff5d94738545733999a 100644
+--- a/source/memory/zlib/inffast.c
++++ b/source/memory/zlib/inffast.c
+@@ -5,2 +5,8 @@
+ 
++/* Altered from zlib 1.1.3 for the copying of maps on the console's Pentium III. What comes out is the same to the byte:
++   - the bit buffer is filled by one unaligned read of four bytes instead of a loop over bytes, up to two literals per filling
++   - an entry of the tables is one word of four bytes (inftrees.h), so that they fit the first cache, and the low byte is the count the shift wants
++   - matches are copied four bytes at a time. Up to 7 bytes behind a match are overwritten: the window is larger than 32 KB (infblock.c), so nothing that a later match may ask for is lost
++   - it goes on until only a few bytes of the window are left; a match that does not fit is handed to inflate_codes */
++
+ #include "zutil.h"
+@@ -14,16 +20,19 @@ struct inflate_codes_state {int dummy;}; /* for buggy compilers */
+ 
+-/* simplify the use of the inflate_huft type with some defines */
+-#define exop word.what.Exop
+-#define bits word.what.Bits
++typedef uInt __attribute__((aligned(1), may_alias)) any_uInt;
++#define OFTEN(x) __builtin_expect(!!(x), 1)
++#define RARE(x) __builtin_expect(!!(x), 0)
+ 
+-/* macros for bit input with no checking and for returning unused bytes */
+-#define GRABBITS(j) {while(k<(j)){b|=((uLong)NEXTBYTE)<<k;k+=8;}}
+-#define UNGRAB {c=z->avail_in-n;c=(k>>3)<c?k>>3:c;n+=c;p-=c;k-=c<<3;}
++/* Only the low five bits of k count (0 to 31 bits are in b), so whole table entries can be taken off it. After FILL there are 24 to 31. The bits of b above k are already those that come next */
++#define FILL {b |= *(any_uInt *)p << (k & 31); p += (~k >> 3) & 3; k |= 24;}
++#define DUMP(e) {b >>= (e) & 31; k -= (e);}
++#define OP(e) ((e) >> 8 & 0xff)
++#define ENTRY(t) (*(any_uInt const *)(t))
+ 
+-/* Called with number of bytes left to write in window at least 258
+-   (the maximum string length) and number of input bytes available
+-   at least ten.  The ten bytes are six bytes for the longest length/
+-   distance pair plus four bytes for overloading the bit buffer. */
++/* k modulo 32 again, whole bytes that were not used given back, nothing above the k bits */
++#define LEAVE_FAST(result) { \
++  k &= 31; c = p - z->next_in; if (c > k >> 3) c = k >> 3; p -= c; k -= c << 3; b &= ((uLong)1 << k) - 1; \
++  n = z->avail_in - (p - z->next_in); UPDATE return result; }
+ 
+-int inflate_fast(bl, bd, tl, td, s, z)
++/* Called with at least FAST_OUT bytes left to write in the window and FAST_IN bytes of input. FAST_MATCH: *length and *distance are a match still to be copied */
++int inflate_fast(bl, bd, tl, td, s, z, length, distance)
+ uInt bl, bd;
+@@ -33,5 +42,5 @@ inflate_blocks_statef *s;
+ z_streamp z;
++uInt *length, *distance;
+ {
+-  inflate_huft *t;      /* temporary pointer */
+-  uInt e;               /* extra bits or operation */
++  uInt e;               /* table entry, then extra bits */
+   uLong b;              /* bit buffer */
+@@ -47,124 +56,139 @@ z_streamp z;
+   Bytef *r;             /* copy source pointer */
++  Bytef *last_in, *last_out, *end_out;
++  inflate_huft *t;
+ 
+-  /* load input, output, bit values */
+   LOAD
+-
+-  /* initialize masks */
+   ml = inflate_mask[bl];
+   md = inflate_mask[bd];
++  last_in = p + n - FAST_IN;
++  end_out = q + m;
++  last_out = end_out - FAST_OUT;
+ 
+-  /* do until not enough input or output space for fast loop */
+-  do {                          /* assume called with m >= 258 && n >= 10 */
+-    /* get literal/length code */
+-    GRABBITS(20)                /* max bits for literal/length code */
+-    if ((e = (t = tl + ((uInt)b & ml))->exop) == 0)
++  do {
++    FILL
++    e = ENTRY(tl + (b & ml));
++    if (!(e & 0xff00))
+     {
+-      DUMPBITS(t->bits)
+-      Tracevv((stderr, t->base >= 0x20 && t->base < 0x7f ?
+-                "inflate:         * literal '%c'\n" :
+-                "inflate:         * literal 0x%02x\n", t->base));
+-      *q++ = (Byte)t->base;
+-      m--;
+-      continue;
+-    }
+-    do {
+-      DUMPBITS(t->bits)
+-      if (e & 16)
++      DUMP(e)                   /* at most 9 */
++      *q++ = (Byte)(e >> 16);
++      e = ENTRY(tl + (b & ml));
++      if (!(e & 0xff00))
+       {
+-        /* get extra bits for length */
+-        e &= 15;
+-        c = t->base + ((uInt)b & inflate_mask[e]);
+-        DUMPBITS(e)
+-        Tracevv((stderr, "inflate:         * length %u\n", c));
+-
+-        /* decode distance base of block to copy */
+-        GRABBITS(15);           /* max bits for distance code */
+-        e = (t = td + ((uInt)b & md))->exop;
+-        do {
+-          DUMPBITS(t->bits)
+-          if (e & 16)
+-          {
+-            /* get extra bits to add to distance base */
+-            e &= 15;
+-            GRABBITS(e)         /* get extra bits (up to 13) */
+-            d = t->base + ((uInt)b & inflate_mask[e]);
+-            DUMPBITS(e)
+-            Tracevv((stderr, "inflate:         * distance %u\n", d));
+-
+-            /* do the copy */
+-            m -= c;
+-            if ((uInt)(q - s->window) >= d)     /* offset before dest */
+-            {                                   /*  just copy */
+-              r = q - d;
+-              *q++ = *r++;  c--;        /* minimum count is three, */
+-              *q++ = *r++;  c--;        /*  so unroll loop a little */
+-            }
+-            else                        /* else offset after destination */
+-            {
+-              e = d - (uInt)(q - s->window); /* bytes from offset to end */
+-              r = s->end - e;           /* pointer to offset */
+-              if (c > e)                /* if source crosses, */
+-              {
+-                c -= e;                 /* copy to end of window */
+-                do {
+-                  *q++ = *r++;
+-                } while (--e);
+-                r = s->window;          /* copy rest from start of window */
+-              }
+-            }
+-            do {                        /* copy all or what's left */
+-              *q++ = *r++;
+-            } while (--c);
+-            break;
+-          }
+-          else if ((e & 64) == 0)
+-          {
+-            t += t->base;
+-            e = (t += ((uInt)b & inflate_mask[e]))->exop;
+-          }
+-          else
+-          {
+-            z->msg = (char*)"invalid distance code";
+-            UNGRAB
+-            UPDATE
+-            return Z_DATA_ERROR;
+-          }
+-        } while (1);
+-        break;
++        DUMP(e)
++        *q++ = (Byte)(e >> 16);
++        continue;
+       }
+-      if ((e & 64) == 0)
++      FILL
++    }
++    if (!(e & 16 << 8))
++    {
++      if (!(e & 64 << 8))       /* next table; its entries hold what is left of a code of at most 15 bits */
+       {
+-        t += t->base;
+-        if ((e = (t += ((uInt)b & inflate_mask[e]))->exop) == 0)
++        t = tl + (b & ml);
++        do {
++          DUMP(e)
++          t += e >> 16;
++          t += b & inflate_mask[OP(e)];
++          e = ENTRY(t);
++        } while (!(e & (16 | 64) << 8) && e & 0xff00);
++        if (!(e & 0xff00))
+         {
+-          DUMPBITS(t->bits)
+-          Tracevv((stderr, t->base >= 0x20 && t->base < 0x7f ?
+-                    "inflate:         * literal '%c'\n" :
+-                    "inflate:         * literal 0x%02x\n", t->base));
+-          *q++ = (Byte)t->base;
+-          m--;
+-          break;
++          DUMP(e)
++          *q++ = (Byte)(e >> 16);
++          continue;
+         }
+       }
+-      else if (e & 32)
++      if (!(e & 16 << 8))
+       {
+-        Tracevv((stderr, "inflate:         * end of block\n"));
+-        UNGRAB
+-        UPDATE
+-        return Z_STREAM_END;
++        DUMP(e)
++        if (e & 32 << 8)        /* end of block */
++          LEAVE_FAST(Z_STREAM_END)
++        z->msg = (char*)"invalid literal/length code";
++        LEAVE_FAST(Z_DATA_ERROR)
+       }
+-      else
++    }
++
++    /* length: at most 15 + 5 bits */
++    DUMP(e)
++    c = e >> 16;
++    e = e >> 8 & 15;
++    c += b & inflate_mask[e];
++    DUMP(e)
++
++    FILL
++    t = td + (b & md);
++    e = ENTRY(t);
++    while (RARE(!(e & 16 << 8)))
++    {
++      DUMP(e)
++      if (e & 64 << 8)
+       {
+-        z->msg = (char*)"invalid literal/length code";
+-        UNGRAB
+-        UPDATE
+-        return Z_DATA_ERROR;
++        z->msg = (char*)"invalid distance code";
++        LEAVE_FAST(Z_DATA_ERROR)
+       }
+-    } while (1);
+-  } while (m >= 258 && n >= 10);
++      t += e >> 16;
++      t += b & inflate_mask[OP(e)];
++      e = ENTRY(t);
++    }
++    DUMP(e)
++    d = e >> 16;
++    e = e >> 8 & 15;
++    if (RARE((k & 31) < e))
++      FILL
++    d += b & inflate_mask[e];
++    DUMP(e)
++
++    if (RARE(c + 8 > (uInt)(end_out - q)))
++    {
++      *length = c;
++      *distance = d;
++      LEAVE_FAST(FAST_MATCH)
++    }
++    r = q - d;
++    if (RARE((uInt)(q - s->window) < d))
++    {
++      r += s->end - s->window;  /* from before the wrap: ahead of q by more than a match */
++      if (RARE((uInt)(s->end - r) < c))
++      {
++        *length = c;
++        *distance = d;
++        LEAVE_FAST(FAST_MATCH)
++      }
++    }
++    else if (d < c && d & 3)
++    { /* runs whose period is no multiple of four */
++      if (d <= 2)
++      {
++        e = d == 1 ? *r * 0x01010101u : *(unsigned short __attribute__((aligned(1), may_alias)) *)r * 0x00010001u;
++        r = q; q += c;
++        do {
++          *(any_uInt *)r = e;
++          r += 4;
++        } while (r < q);
++        continue;
++      }
++      do {
++        *q++ = *r++;
++      } while (--c);
++      continue;
++    }
++    /* a word read here was written as one word, or long ago */
++    c += (uInt)q;
++    *(any_uInt *)q = *(any_uInt *)r;
++    *(any_uInt *)(q + 4) = *(any_uInt *)(r + 4);
++    q += 8;
++    if ((uInt)q < c)
++    {
++      r += 8;
++      do {
++        *(any_uInt *)q = *(any_uInt *)r;
++        r += 4;
++        q += 4;
++      } while ((uInt)q < c);
++    }
++    q = (Bytef *)c;
++  } while (OFTEN(q <= last_out) && OFTEN(p <= last_in));
+ 
+   /* not enough input or output--restore pointers and return */
+-  UNGRAB
+-  UPDATE
+-  return Z_OK;
++  LEAVE_FAST(Z_OK)
+ }
+diff --git a/source/memory/zlib/inffast.h b/source/memory/zlib/inffast.h
+index 8facec553147642d165d2ba011ea5d13760b3aee..3b94d2572d1832702c915e69cfa33d4c8e733144 100644
+--- a/source/memory/zlib/inffast.h
++++ b/source/memory/zlib/inffast.h
+@@ -16,2 +16,8 @@ extern int inflate_fast OF((
+     inflate_blocks_statef *,
+-    z_streamp ));
++    z_streamp ,
++    uInt *,                     /* length and distance of a match left over */
++    uInt *));
++
++#define FAST_IN 16              /* what one round may read, with the read ahead */
++#define FAST_OUT 10             /* what one round may write without a match */
++#define FAST_MATCH 100          /* one more result of inflate_fast */
+diff --git a/source/memory/zlib/inffixed.h b/source/memory/zlib/inffixed.h
+index 77f7e76314521eefb9f74d40ced4e2c5b21e6992..08b03ece82a601997bb1999e477d66c1458be140 100644
+--- a/source/memory/zlib/inffixed.h
++++ b/source/memory/zlib/inffixed.h
+@@ -12,140 +12,140 @@ local uInt fixed_bd = 5;
+ local inflate_huft fixed_tl[] = {
+-    {{{96,7}},256}, {{{0,8}},80}, {{{0,8}},16}, {{{84,8}},115},
+-    {{{82,7}},31}, {{{0,8}},112}, {{{0,8}},48}, {{{0,9}},192},
+-    {{{80,7}},10}, {{{0,8}},96}, {{{0,8}},32}, {{{0,9}},160},
+-    {{{0,8}},0}, {{{0,8}},128}, {{{0,8}},64}, {{{0,9}},224},
+-    {{{80,7}},6}, {{{0,8}},88}, {{{0,8}},24}, {{{0,9}},144},
+-    {{{83,7}},59}, {{{0,8}},120}, {{{0,8}},56}, {{{0,9}},208},
+-    {{{81,7}},17}, {{{0,8}},104}, {{{0,8}},40}, {{{0,9}},176},
+-    {{{0,8}},8}, {{{0,8}},136}, {{{0,8}},72}, {{{0,9}},240},
+-    {{{80,7}},4}, {{{0,8}},84}, {{{0,8}},20}, {{{85,8}},227},
+-    {{{83,7}},43}, {{{0,8}},116}, {{{0,8}},52}, {{{0,9}},200},
+-    {{{81,7}},13}, {{{0,8}},100}, {{{0,8}},36}, {{{0,9}},168},
+-    {{{0,8}},4}, {{{0,8}},132}, {{{0,8}},68}, {{{0,9}},232},
+-    {{{80,7}},8}, {{{0,8}},92}, {{{0,8}},28}, {{{0,9}},152},
+-    {{{84,7}},83}, {{{0,8}},124}, {{{0,8}},60}, {{{0,9}},216},
+-    {{{82,7}},23}, {{{0,8}},108}, {{{0,8}},44}, {{{0,9}},184},
+-    {{{0,8}},12}, {{{0,8}},140}, {{{0,8}},76}, {{{0,9}},248},
+-    {{{80,7}},3}, {{{0,8}},82}, {{{0,8}},18}, {{{85,8}},163},
+-    {{{83,7}},35}, {{{0,8}},114}, {{{0,8}},50}, {{{0,9}},196},
+-    {{{81,7}},11}, {{{0,8}},98}, {{{0,8}},34}, {{{0,9}},164},
+-    {{{0,8}},2}, {{{0,8}},130}, {{{0,8}},66}, {{{0,9}},228},
+-    {{{80,7}},7}, {{{0,8}},90}, {{{0,8}},26}, {{{0,9}},148},
+-    {{{84,7}},67}, {{{0,8}},122}, {{{0,8}},58}, {{{0,9}},212},
+-    {{{82,7}},19}, {{{0,8}},106}, {{{0,8}},42}, {{{0,9}},180},
+-    {{{0,8}},10}, {{{0,8}},138}, {{{0,8}},74}, {{{0,9}},244},
+-    {{{80,7}},5}, {{{0,8}},86}, {{{0,8}},22}, {{{192,8}},0},
+-    {{{83,7}},51}, {{{0,8}},118}, {{{0,8}},54}, {{{0,9}},204},
+-    {{{81,7}},15}, {{{0,8}},102}, {{{0,8}},38}, {{{0,9}},172},
+-    {{{0,8}},6}, {{{0,8}},134}, {{{0,8}},70}, {{{0,9}},236},
+-    {{{80,7}},9}, {{{0,8}},94}, {{{0,8}},30}, {{{0,9}},156},
+-    {{{84,7}},99}, {{{0,8}},126}, {{{0,8}},62}, {{{0,9}},220},
+-    {{{82,7}},27}, {{{0,8}},110}, {{{0,8}},46}, {{{0,9}},188},
+-    {{{0,8}},14}, {{{0,8}},142}, {{{0,8}},78}, {{{0,9}},252},
+-    {{{96,7}},256}, {{{0,8}},81}, {{{0,8}},17}, {{{85,8}},131},
+-    {{{82,7}},31}, {{{0,8}},113}, {{{0,8}},49}, {{{0,9}},194},
+-    {{{80,7}},10}, {{{0,8}},97}, {{{0,8}},33}, {{{0,9}},162},
+-    {{{0,8}},1}, {{{0,8}},129}, {{{0,8}},65}, {{{0,9}},226},
+-    {{{80,7}},6}, {{{0,8}},89}, {{{0,8}},25}, {{{0,9}},146},
+-    {{{83,7}},59}, {{{0,8}},121}, {{{0,8}},57}, {{{0,9}},210},
+-    {{{81,7}},17}, {{{0,8}},105}, {{{0,8}},41}, {{{0,9}},178},
+-    {{{0,8}},9}, {{{0,8}},137}, {{{0,8}},73}, {{{0,9}},242},
+-    {{{80,7}},4}, {{{0,8}},85}, {{{0,8}},21}, {{{80,8}},258},
+-    {{{83,7}},43}, {{{0,8}},117}, {{{0,8}},53}, {{{0,9}},202},
+-    {{{81,7}},13}, {{{0,8}},101}, {{{0,8}},37}, {{{0,9}},170},
+-    {{{0,8}},5}, {{{0,8}},133}, {{{0,8}},69}, {{{0,9}},234},
+-    {{{80,7}},8}, {{{0,8}},93}, {{{0,8}},29}, {{{0,9}},154},
+-    {{{84,7}},83}, {{{0,8}},125}, {{{0,8}},61}, {{{0,9}},218},
+-    {{{82,7}},23}, {{{0,8}},109}, {{{0,8}},45}, {{{0,9}},186},
+-    {{{0,8}},13}, {{{0,8}},141}, {{{0,8}},77}, {{{0,9}},250},
+-    {{{80,7}},3}, {{{0,8}},83}, {{{0,8}},19}, {{{85,8}},195},
+-    {{{83,7}},35}, {{{0,8}},115}, {{{0,8}},51}, {{{0,9}},198},
+-    {{{81,7}},11}, {{{0,8}},99}, {{{0,8}},35}, {{{0,9}},166},
+-    {{{0,8}},3}, {{{0,8}},131}, {{{0,8}},67}, {{{0,9}},230},
+-    {{{80,7}},7}, {{{0,8}},91}, {{{0,8}},27}, {{{0,9}},150},
+-    {{{84,7}},67}, {{{0,8}},123}, {{{0,8}},59}, {{{0,9}},214},
+-    {{{82,7}},19}, {{{0,8}},107}, {{{0,8}},43}, {{{0,9}},182},
+-    {{{0,8}},11}, {{{0,8}},139}, {{{0,8}},75}, {{{0,9}},246},
+-    {{{80,7}},5}, {{{0,8}},87}, {{{0,8}},23}, {{{192,8}},0},
+-    {{{83,7}},51}, {{{0,8}},119}, {{{0,8}},55}, {{{0,9}},206},
+-    {{{81,7}},15}, {{{0,8}},103}, {{{0,8}},39}, {{{0,9}},174},
+-    {{{0,8}},7}, {{{0,8}},135}, {{{0,8}},71}, {{{0,9}},238},
+-    {{{80,7}},9}, {{{0,8}},95}, {{{0,8}},31}, {{{0,9}},158},
+-    {{{84,7}},99}, {{{0,8}},127}, {{{0,8}},63}, {{{0,9}},222},
+-    {{{82,7}},27}, {{{0,8}},111}, {{{0,8}},47}, {{{0,9}},190},
+-    {{{0,8}},15}, {{{0,8}},143}, {{{0,8}},79}, {{{0,9}},254},
+-    {{{96,7}},256}, {{{0,8}},80}, {{{0,8}},16}, {{{84,8}},115},
+-    {{{82,7}},31}, {{{0,8}},112}, {{{0,8}},48}, {{{0,9}},193},
+-    {{{80,7}},10}, {{{0,8}},96}, {{{0,8}},32}, {{{0,9}},161},
+-    {{{0,8}},0}, {{{0,8}},128}, {{{0,8}},64}, {{{0,9}},225},
+-    {{{80,7}},6}, {{{0,8}},88}, {{{0,8}},24}, {{{0,9}},145},
+-    {{{83,7}},59}, {{{0,8}},120}, {{{0,8}},56}, {{{0,9}},209},
+-    {{{81,7}},17}, {{{0,8}},104}, {{{0,8}},40}, {{{0,9}},177},
+-    {{{0,8}},8}, {{{0,8}},136}, {{{0,8}},72}, {{{0,9}},241},
+-    {{{80,7}},4}, {{{0,8}},84}, {{{0,8}},20}, {{{85,8}},227},
+-    {{{83,7}},43}, {{{0,8}},116}, {{{0,8}},52}, {{{0,9}},201},
+-    {{{81,7}},13}, {{{0,8}},100}, {{{0,8}},36}, {{{0,9}},169},
+-    {{{0,8}},4}, {{{0,8}},132}, {{{0,8}},68}, {{{0,9}},233},
+-    {{{80,7}},8}, {{{0,8}},92}, {{{0,8}},28}, {{{0,9}},153},
+-    {{{84,7}},83}, {{{0,8}},124}, {{{0,8}},60}, {{{0,9}},217},
+-    {{{82,7}},23}, {{{0,8}},108}, {{{0,8}},44}, {{{0,9}},185},
+-    {{{0,8}},12}, {{{0,8}},140}, {{{0,8}},76}, {{{0,9}},249},
+-    {{{80,7}},3}, {{{0,8}},82}, {{{0,8}},18}, {{{85,8}},163},
+-    {{{83,7}},35}, {{{0,8}},114}, {{{0,8}},50}, {{{0,9}},197},
+-    {{{81,7}},11}, {{{0,8}},98}, {{{0,8}},34}, {{{0,9}},165},
+-    {{{0,8}},2}, {{{0,8}},130}, {{{0,8}},66}, {{{0,9}},229},
+-    {{{80,7}},7}, {{{0,8}},90}, {{{0,8}},26}, {{{0,9}},149},
+-    {{{84,7}},67}, {{{0,8}},122}, {{{0,8}},58}, {{{0,9}},213},
+-    {{{82,7}},19}, {{{0,8}},106}, {{{0,8}},42}, {{{0,9}},181},
+-    {{{0,8}},10}, {{{0,8}},138}, {{{0,8}},74}, {{{0,9}},245},
+-    {{{80,7}},5}, {{{0,8}},86}, {{{0,8}},22}, {{{192,8}},0},
+-    {{{83,7}},51}, {{{0,8}},118}, {{{0,8}},54}, {{{0,9}},205},
+-    {{{81,7}},15}, {{{0,8}},102}, {{{0,8}},38}, {{{0,9}},173},
+-    {{{0,8}},6}, {{{0,8}},134}, {{{0,8}},70}, {{{0,9}},237},
+-    {{{80,7}},9}, {{{0,8}},94}, {{{0,8}},30}, {{{0,9}},157},
+-    {{{84,7}},99}, {{{0,8}},126}, {{{0,8}},62}, {{{0,9}},221},
+-    {{{82,7}},27}, {{{0,8}},110}, {{{0,8}},46}, {{{0,9}},189},
+-    {{{0,8}},14}, {{{0,8}},142}, {{{0,8}},78}, {{{0,9}},253},
+-    {{{96,7}},256}, {{{0,8}},81}, {{{0,8}},17}, {{{85,8}},131},
+-    {{{82,7}},31}, {{{0,8}},113}, {{{0,8}},49}, {{{0,9}},195},
+-    {{{80,7}},10}, {{{0,8}},97}, {{{0,8}},33}, {{{0,9}},163},
+-    {{{0,8}},1}, {{{0,8}},129}, {{{0,8}},65}, {{{0,9}},227},
+-    {{{80,7}},6}, {{{0,8}},89}, {{{0,8}},25}, {{{0,9}},147},
+-    {{{83,7}},59}, {{{0,8}},121}, {{{0,8}},57}, {{{0,9}},211},
+-    {{{81,7}},17}, {{{0,8}},105}, {{{0,8}},41}, {{{0,9}},179},
+-    {{{0,8}},9}, {{{0,8}},137}, {{{0,8}},73}, {{{0,9}},243},
+-    {{{80,7}},4}, {{{0,8}},85}, {{{0,8}},21}, {{{80,8}},258},
+-    {{{83,7}},43}, {{{0,8}},117}, {{{0,8}},53}, {{{0,9}},203},
+-    {{{81,7}},13}, {{{0,8}},101}, {{{0,8}},37}, {{{0,9}},171},
+-    {{{0,8}},5}, {{{0,8}},133}, {{{0,8}},69}, {{{0,9}},235},
+-    {{{80,7}},8}, {{{0,8}},93}, {{{0,8}},29}, {{{0,9}},155},
+-    {{{84,7}},83}, {{{0,8}},125}, {{{0,8}},61}, {{{0,9}},219},
+-    {{{82,7}},23}, {{{0,8}},109}, {{{0,8}},45}, {{{0,9}},187},
+-    {{{0,8}},13}, {{{0,8}},141}, {{{0,8}},77}, {{{0,9}},251},
+-    {{{80,7}},3}, {{{0,8}},83}, {{{0,8}},19}, {{{85,8}},195},
+-    {{{83,7}},35}, {{{0,8}},115}, {{{0,8}},51}, {{{0,9}},199},
+-    {{{81,7}},11}, {{{0,8}},99}, {{{0,8}},35}, {{{0,9}},167},
+-    {{{0,8}},3}, {{{0,8}},131}, {{{0,8}},67}, {{{0,9}},231},
+-    {{{80,7}},7}, {{{0,8}},91}, {{{0,8}},27}, {{{0,9}},151},
+-    {{{84,7}},67}, {{{0,8}},123}, {{{0,8}},59}, {{{0,9}},215},
+-    {{{82,7}},19}, {{{0,8}},107}, {{{0,8}},43}, {{{0,9}},183},
+-    {{{0,8}},11}, {{{0,8}},139}, {{{0,8}},75}, {{{0,9}},247},
+-    {{{80,7}},5}, {{{0,8}},87}, {{{0,8}},23}, {{{192,8}},0},
+-    {{{83,7}},51}, {{{0,8}},119}, {{{0,8}},55}, {{{0,9}},207},
+-    {{{81,7}},15}, {{{0,8}},103}, {{{0,8}},39}, {{{0,9}},175},
+-    {{{0,8}},7}, {{{0,8}},135}, {{{0,8}},71}, {{{0,9}},239},
+-    {{{80,7}},9}, {{{0,8}},95}, {{{0,8}},31}, {{{0,9}},159},
+-    {{{84,7}},99}, {{{0,8}},127}, {{{0,8}},63}, {{{0,9}},223},
+-    {{{82,7}},27}, {{{0,8}},111}, {{{0,8}},47}, {{{0,9}},191},
+-    {{{0,8}},15}, {{{0,8}},143}, {{{0,8}},79}, {{{0,9}},255}
++    {{{7,96}},256}, {{{8,0}},80}, {{{8,0}},16}, {{{8,84}},115},
++    {{{7,82}},31}, {{{8,0}},112}, {{{8,0}},48}, {{{9,0}},192},
++    {{{7,80}},10}, {{{8,0}},96}, {{{8,0}},32}, {{{9,0}},160},
++    {{{8,0}},0}, {{{8,0}},128}, {{{8,0}},64}, {{{9,0}},224},
++    {{{7,80}},6}, {{{8,0}},88}, {{{8,0}},24}, {{{9,0}},144},
++    {{{7,83}},59}, {{{8,0}},120}, {{{8,0}},56}, {{{9,0}},208},
++    {{{7,81}},17}, {{{8,0}},104}, {{{8,0}},40}, {{{9,0}},176},
++    {{{8,0}},8}, {{{8,0}},136}, {{{8,0}},72}, {{{9,0}},240},
++    {{{7,80}},4}, {{{8,0}},84}, {{{8,0}},20}, {{{8,85}},227},
++    {{{7,83}},43}, {{{8,0}},116}, {{{8,0}},52}, {{{9,0}},200},
++    {{{7,81}},13}, {{{8,0}},100}, {{{8,0}},36}, {{{9,0}},168},
++    {{{8,0}},4}, {{{8,0}},132}, {{{8,0}},68}, {{{9,0}},232},
++    {{{7,80}},8}, {{{8,0}},92}, {{{8,0}},28}, {{{9,0}},152},
++    {{{7,84}},83}, {{{8,0}},124}, {{{8,0}},60}, {{{9,0}},216},
++    {{{7,82}},23}, {{{8,0}},108}, {{{8,0}},44}, {{{9,0}},184},
++    {{{8,0}},12}, {{{8,0}},140}, {{{8,0}},76}, {{{9,0}},248},
++    {{{7,80}},3}, {{{8,0}},82}, {{{8,0}},18}, {{{8,85}},163},
++    {{{7,83}},35}, {{{8,0}},114}, {{{8,0}},50}, {{{9,0}},196},
++    {{{7,81}},11}, {{{8,0}},98}, {{{8,0}},34}, {{{9,0}},164},
++    {{{8,0}},2}, {{{8,0}},130}, {{{8,0}},66}, {{{9,0}},228},
++    {{{7,80}},7}, {{{8,0}},90}, {{{8,0}},26}, {{{9,0}},148},
++    {{{7,84}},67}, {{{8,0}},122}, {{{8,0}},58}, {{{9,0}},212},
++    {{{7,82}},19}, {{{8,0}},106}, {{{8,0}},42}, {{{9,0}},180},
++    {{{8,0}},10}, {{{8,0}},138}, {{{8,0}},74}, {{{9,0}},244},
++    {{{7,80}},5}, {{{8,0}},86}, {{{8,0}},22}, {{{8,192}},0},
++    {{{7,83}},51}, {{{8,0}},118}, {{{8,0}},54}, {{{9,0}},204},
++    {{{7,81}},15}, {{{8,0}},102}, {{{8,0}},38}, {{{9,0}},172},
++    {{{8,0}},6}, {{{8,0}},134}, {{{8,0}},70}, {{{9,0}},236},
++    {{{7,80}},9}, {{{8,0}},94}, {{{8,0}},30}, {{{9,0}},156},
++    {{{7,84}},99}, {{{8,0}},126}, {{{8,0}},62}, {{{9,0}},220},
++    {{{7,82}},27}, {{{8,0}},110}, {{{8,0}},46}, {{{9,0}},188},
++    {{{8,0}},14}, {{{8,0}},142}, {{{8,0}},78}, {{{9,0}},252},
++    {{{7,96}},256}, {{{8,0}},81}, {{{8,0}},17}, {{{8,85}},131},
++    {{{7,82}},31}, {{{8,0}},113}, {{{8,0}},49}, {{{9,0}},194},
++    {{{7,80}},10}, {{{8,0}},97}, {{{8,0}},33}, {{{9,0}},162},
++    {{{8,0}},1}, {{{8,0}},129}, {{{8,0}},65}, {{{9,0}},226},
++    {{{7,80}},6}, {{{8,0}},89}, {{{8,0}},25}, {{{9,0}},146},
++    {{{7,83}},59}, {{{8,0}},121}, {{{8,0}},57}, {{{9,0}},210},
++    {{{7,81}},17}, {{{8,0}},105}, {{{8,0}},41}, {{{9,0}},178},
++    {{{8,0}},9}, {{{8,0}},137}, {{{8,0}},73}, {{{9,0}},242},
++    {{{7,80}},4}, {{{8,0}},85}, {{{8,0}},21}, {{{8,80}},258},
++    {{{7,83}},43}, {{{8,0}},117}, {{{8,0}},53}, {{{9,0}},202},
++    {{{7,81}},13}, {{{8,0}},101}, {{{8,0}},37}, {{{9,0}},170},
++    {{{8,0}},5}, {{{8,0}},133}, {{{8,0}},69}, {{{9,0}},234},
++    {{{7,80}},8}, {{{8,0}},93}, {{{8,0}},29}, {{{9,0}},154},
++    {{{7,84}},83}, {{{8,0}},125}, {{{8,0}},61}, {{{9,0}},218},
++    {{{7,82}},23}, {{{8,0}},109}, {{{8,0}},45}, {{{9,0}},186},
++    {{{8,0}},13}, {{{8,0}},141}, {{{8,0}},77}, {{{9,0}},250},
++    {{{7,80}},3}, {{{8,0}},83}, {{{8,0}},19}, {{{8,85}},195},
++    {{{7,83}},35}, {{{8,0}},115}, {{{8,0}},51}, {{{9,0}},198},
++    {{{7,81}},11}, {{{8,0}},99}, {{{8,0}},35}, {{{9,0}},166},
++    {{{8,0}},3}, {{{8,0}},131}, {{{8,0}},67}, {{{9,0}},230},
++    {{{7,80}},7}, {{{8,0}},91}, {{{8,0}},27}, {{{9,0}},150},
++    {{{7,84}},67}, {{{8,0}},123}, {{{8,0}},59}, {{{9,0}},214},
++    {{{7,82}},19}, {{{8,0}},107}, {{{8,0}},43}, {{{9,0}},182},
++    {{{8,0}},11}, {{{8,0}},139}, {{{8,0}},75}, {{{9,0}},246},
++    {{{7,80}},5}, {{{8,0}},87}, {{{8,0}},23}, {{{8,192}},0},
++    {{{7,83}},51}, {{{8,0}},119}, {{{8,0}},55}, {{{9,0}},206},
++    {{{7,81}},15}, {{{8,0}},103}, {{{8,0}},39}, {{{9,0}},174},
++    {{{8,0}},7}, {{{8,0}},135}, {{{8,0}},71}, {{{9,0}},238},
++    {{{7,80}},9}, {{{8,0}},95}, {{{8,0}},31}, {{{9,0}},158},
++    {{{7,84}},99}, {{{8,0}},127}, {{{8,0}},63}, {{{9,0}},222},
++    {{{7,82}},27}, {{{8,0}},111}, {{{8,0}},47}, {{{9,0}},190},
++    {{{8,0}},15}, {{{8,0}},143}, {{{8,0}},79}, {{{9,0}},254},
++    {{{7,96}},256}, {{{8,0}},80}, {{{8,0}},16}, {{{8,84}},115},
++    {{{7,82}},31}, {{{8,0}},112}, {{{8,0}},48}, {{{9,0}},193},
++    {{{7,80}},10}, {{{8,0}},96}, {{{8,0}},32}, {{{9,0}},161},
++    {{{8,0}},0}, {{{8,0}},128}, {{{8,0}},64}, {{{9,0}},225},
++    {{{7,80}},6}, {{{8,0}},88}, {{{8,0}},24}, {{{9,0}},145},
++    {{{7,83}},59}, {{{8,0}},120}, {{{8,0}},56}, {{{9,0}},209},
++    {{{7,81}},17}, {{{8,0}},104}, {{{8,0}},40}, {{{9,0}},177},
++    {{{8,0}},8}, {{{8,0}},136}, {{{8,0}},72}, {{{9,0}},241},
++    {{{7,80}},4}, {{{8,0}},84}, {{{8,0}},20}, {{{8,85}},227},
++    {{{7,83}},43}, {{{8,0}},116}, {{{8,0}},52}, {{{9,0}},201},
++    {{{7,81}},13}, {{{8,0}},100}, {{{8,0}},36}, {{{9,0}},169},
++    {{{8,0}},4}, {{{8,0}},132}, {{{8,0}},68}, {{{9,0}},233},
++    {{{7,80}},8}, {{{8,0}},92}, {{{8,0}},28}, {{{9,0}},153},
++    {{{7,84}},83}, {{{8,0}},124}, {{{8,0}},60}, {{{9,0}},217},
++    {{{7,82}},23}, {{{8,0}},108}, {{{8,0}},44}, {{{9,0}},185},
++    {{{8,0}},12}, {{{8,0}},140}, {{{8,0}},76}, {{{9,0}},249},
++    {{{7,80}},3}, {{{8,0}},82}, {{{8,0}},18}, {{{8,85}},163},
++    {{{7,83}},35}, {{{8,0}},114}, {{{8,0}},50}, {{{9,0}},197},
++    {{{7,81}},11}, {{{8,0}},98}, {{{8,0}},34}, {{{9,0}},165},
++    {{{8,0}},2}, {{{8,0}},130}, {{{8,0}},66}, {{{9,0}},229},
++    {{{7,80}},7}, {{{8,0}},90}, {{{8,0}},26}, {{{9,0}},149},
++    {{{7,84}},67}, {{{8,0}},122}, {{{8,0}},58}, {{{9,0}},213},
++    {{{7,82}},19}, {{{8,0}},106}, {{{8,0}},42}, {{{9,0}},181},
++    {{{8,0}},10}, {{{8,0}},138}, {{{8,0}},74}, {{{9,0}},245},
++    {{{7,80}},5}, {{{8,0}},86}, {{{8,0}},22}, {{{8,192}},0},
++    {{{7,83}},51}, {{{8,0}},118}, {{{8,0}},54}, {{{9,0}},205},
++    {{{7,81}},15}, {{{8,0}},102}, {{{8,0}},38}, {{{9,0}},173},
++    {{{8,0}},6}, {{{8,0}},134}, {{{8,0}},70}, {{{9,0}},237},
++    {{{7,80}},9}, {{{8,0}},94}, {{{8,0}},30}, {{{9,0}},157},
++    {{{7,84}},99}, {{{8,0}},126}, {{{8,0}},62}, {{{9,0}},221},
++    {{{7,82}},27}, {{{8,0}},110}, {{{8,0}},46}, {{{9,0}},189},
++    {{{8,0}},14}, {{{8,0}},142}, {{{8,0}},78}, {{{9,0}},253},
++    {{{7,96}},256}, {{{8,0}},81}, {{{8,0}},17}, {{{8,85}},131},
++    {{{7,82}},31}, {{{8,0}},113}, {{{8,0}},49}, {{{9,0}},195},
++    {{{7,80}},10}, {{{8,0}},97}, {{{8,0}},33}, {{{9,0}},163},
++    {{{8,0}},1}, {{{8,0}},129}, {{{8,0}},65}, {{{9,0}},227},
++    {{{7,80}},6}, {{{8,0}},89}, {{{8,0}},25}, {{{9,0}},147},
++    {{{7,83}},59}, {{{8,0}},121}, {{{8,0}},57}, {{{9,0}},211},
++    {{{7,81}},17}, {{{8,0}},105}, {{{8,0}},41}, {{{9,0}},179},
++    {{{8,0}},9}, {{{8,0}},137}, {{{8,0}},73}, {{{9,0}},243},
++    {{{7,80}},4}, {{{8,0}},85}, {{{8,0}},21}, {{{8,80}},258},
++    {{{7,83}},43}, {{{8,0}},117}, {{{8,0}},53}, {{{9,0}},203},
++    {{{7,81}},13}, {{{8,0}},101}, {{{8,0}},37}, {{{9,0}},171},
++    {{{8,0}},5}, {{{8,0}},133}, {{{8,0}},69}, {{{9,0}},235},
++    {{{7,80}},8}, {{{8,0}},93}, {{{8,0}},29}, {{{9,0}},155},
++    {{{7,84}},83}, {{{8,0}},125}, {{{8,0}},61}, {{{9,0}},219},
++    {{{7,82}},23}, {{{8,0}},109}, {{{8,0}},45}, {{{9,0}},187},
++    {{{8,0}},13}, {{{8,0}},141}, {{{8,0}},77}, {{{9,0}},251},
++    {{{7,80}},3}, {{{8,0}},83}, {{{8,0}},19}, {{{8,85}},195},
++    {{{7,83}},35}, {{{8,0}},115}, {{{8,0}},51}, {{{9,0}},199},
++    {{{7,81}},11}, {{{8,0}},99}, {{{8,0}},35}, {{{9,0}},167},
++    {{{8,0}},3}, {{{8,0}},131}, {{{8,0}},67}, {{{9,0}},231},
++    {{{7,80}},7}, {{{8,0}},91}, {{{8,0}},27}, {{{9,0}},151},
++    {{{7,84}},67}, {{{8,0}},123}, {{{8,0}},59}, {{{9,0}},215},
++    {{{7,82}},19}, {{{8,0}},107}, {{{8,0}},43}, {{{9,0}},183},
++    {{{8,0}},11}, {{{8,0}},139}, {{{8,0}},75}, {{{9,0}},247},
++    {{{7,80}},5}, {{{8,0}},87}, {{{8,0}},23}, {{{8,192}},0},
++    {{{7,83}},51}, {{{8,0}},119}, {{{8,0}},55}, {{{9,0}},207},
++    {{{7,81}},15}, {{{8,0}},103}, {{{8,0}},39}, {{{9,0}},175},
++    {{{8,0}},7}, {{{8,0}},135}, {{{8,0}},71}, {{{9,0}},239},
++    {{{7,80}},9}, {{{8,0}},95}, {{{8,0}},31}, {{{9,0}},159},
++    {{{7,84}},99}, {{{8,0}},127}, {{{8,0}},63}, {{{9,0}},223},
++    {{{7,82}},27}, {{{8,0}},111}, {{{8,0}},47}, {{{9,0}},191},
++    {{{8,0}},15}, {{{8,0}},143}, {{{8,0}},79}, {{{9,0}},255}
+   };
+ local inflate_huft fixed_td[] = {
+-    {{{80,5}},1}, {{{87,5}},257}, {{{83,5}},17}, {{{91,5}},4097},
+-    {{{81,5}},5}, {{{89,5}},1025}, {{{85,5}},65}, {{{93,5}},16385},
+-    {{{80,5}},3}, {{{88,5}},513}, {{{84,5}},33}, {{{92,5}},8193},
+-    {{{82,5}},9}, {{{90,5}},2049}, {{{86,5}},129}, {{{192,5}},24577},
+-    {{{80,5}},2}, {{{87,5}},385}, {{{83,5}},25}, {{{91,5}},6145},
+-    {{{81,5}},7}, {{{89,5}},1537}, {{{85,5}},97}, {{{93,5}},24577},
+-    {{{80,5}},4}, {{{88,5}},769}, {{{84,5}},49}, {{{92,5}},12289},
+-    {{{82,5}},13}, {{{90,5}},3073}, {{{86,5}},193}, {{{192,5}},24577}
++    {{{5,80}},1}, {{{5,87}},257}, {{{5,83}},17}, {{{5,91}},4097},
++    {{{5,81}},5}, {{{5,89}},1025}, {{{5,85}},65}, {{{5,93}},16385},
++    {{{5,80}},3}, {{{5,88}},513}, {{{5,84}},33}, {{{5,92}},8193},
++    {{{5,82}},9}, {{{5,90}},2049}, {{{5,86}},129}, {{{5,192}},24577},
++    {{{5,80}},2}, {{{5,87}},385}, {{{5,83}},25}, {{{5,91}},6145},
++    {{{5,81}},7}, {{{5,89}},1537}, {{{5,85}},97}, {{{5,93}},24577},
++    {{{5,80}},4}, {{{5,88}},769}, {{{5,84}},49}, {{{5,92}},12289},
++    {{{5,82}},13}, {{{5,90}},3073}, {{{5,86}},193}, {{{5,192}},24577}
+   };
+diff --git a/source/memory/zlib/inftrees.h b/source/memory/zlib/inftrees.h
+index 85853e097b373d319cae33e4fb1c63ca04cf0ada..bef08b82dd6c2fb0da534cf3fa29af25046c62b5 100644
+--- a/source/memory/zlib/inftrees.h
++++ b/source/memory/zlib/inftrees.h
+@@ -18,8 +18,8 @@ struct inflate_huft_s {
+     struct {
++      Byte Bits;        /* number of bits in this code or subcode. First: inffast.c shifts by the whole word */
+       Byte Exop;        /* number of extra bits or operation */
+-      Byte Bits;        /* number of bits in this code or subcode */
+     } what;
+-    uInt pad;           /* pad structure to a power of 2 (4 bytes for */
+-  } word;               /*  16-bit, 8 bytes for 32-bit int's) */
+-  uInt base;            /* literal, length base, distance base,
++    unsigned short pad;
++  } word;
++  unsigned short base;  /* (at most 24577) literal, length base, distance base,
+                            or table offset */
+diff --git a/source/memory/zlib/infutil.c b/source/memory/zlib/infutil.c
+index 824dab57128486c77061637bcd6ffb62df47baa1..dfbe3f01ba33dc1a2a6b2223c6d3a5c35e6ab0ca 100644
+--- a/source/memory/zlib/infutil.c
++++ b/source/memory/zlib/infutil.c
+@@ -21,2 +21,92 @@ uInt inflate_mask[17] = {
+ 
++/* Copies n bytes and returns their adler32 going on from check. 8 bytes at a time with MMX, past the caches: the window is in them already, the output would only push it out.
++   In 1024 bytes the sums of the 8 columns stay below 32768, which pmaddwd needs, and the rest below 2^32 */
++static uLong copy_check(uLong check, Bytef *to, const Bytef *from, uInt n)
++{
++  static short const weights[8] __attribute__((aligned(8), used)) = { 8, 7, 6, 5, 4, 3, 2, 1 };
++  uInt head = -(uInt)to & 31;
++
++  if (n < 128 || ((uInt)to ^ (uInt)from) & 7)
++  {
++    zmemcpy(to, from, n);
++    return adler32(check, from, n);
++  }
++  if (head)
++  {
++    zmemcpy(to, from, head);
++    check = adler32(check, from, head);
++    to += head; from += head; n -= head;
++  }
++  {
++    uInt s1 = check & 0xffff, s2 = check >> 16;
++
++    while (n >= 32)
++    {
++      uInt part = n < 1024 ? n & ~31u : 1024, sum, columns;
++      const Bytef *stop = from + part;
++
++      n -= part;
++      __asm__ volatile(
++        "movd %[s1], %%mm0\n\t"
++        "pxor %%mm1, %%mm1\n\t"
++        "pxor %%mm2, %%mm2\n\t"
++        "pxor %%mm3, %%mm3\n\t"
++        "pxor %%mm7, %%mm7\n"
++        "1:\n\t"
++        "prefetcht0 128(%[from])\n\t"
++#define EIGHT(at) \
++        "movq " at "(%[from]), %%mm4\n\t" \
++        "paddd %%mm0, %%mm1\n\t" \
++        "movq %%mm4, %%mm5\n\t" \
++        "movq %%mm4, %%mm6\n\t" \
++        "movntq %%mm4, " at "(%[to])\n\t" \
++        "punpcklbw %%mm7, %%mm4\n\t" \
++        "punpckhbw %%mm7, %%mm5\n\t" \
++        "psadbw %%mm7, %%mm6\n\t" \
++        "paddw %%mm4, %%mm2\n\t" \
++        "paddw %%mm5, %%mm3\n\t" \
++        "paddd %%mm6, %%mm0\n\t"
++        EIGHT("0") EIGHT("8") EIGHT("16") EIGHT("24")
++#undef EIGHT
++        "addl $32, %[from]\n\t"
++        "addl $32, %[to]\n\t"
++        "cmpl %[stop], %[from]\n\t"
++        "jb 1b\n\t"
++        "pmaddwd %[w], %%mm2\n\t"
++        "pmaddwd 8+%[w], %%mm3\n\t"
++        "pslld $3, %%mm1\n\t"
++        "paddd %%mm3, %%mm2\n\t"
++        "movq %%mm2, %%mm4\n\t"
++        "punpckhdq %%mm4, %%mm4\n\t"
++        "paddd %%mm4, %%mm2\n\t"
++        "paddd %%mm1, %%mm2\n\t"
++        "movd %%mm0, %[sum]\n\t"
++        "movd %%mm2, %[columns]"
++        : [from] "+r"(from), [to] "+r"(to), [sum] "=&r"(sum), [columns] "=&r"(columns)
++        : [s1] "m"(s1), [stop] "m"(stop), [w] "m"(weights)
++        : "memory", "cc", "mm0", "mm1", "mm2", "mm3", "mm4", "mm5", "mm6", "mm7");
++      s1 = sum % 65521;
++      s2 = (s2 + columns) % 65521;
++    }
++    __asm__ volatile("sfence; emms" : : : "memory");
++    check = s2 << 16 | s1;
++  }
++  if (n)
++  {
++    zmemcpy(to, from, n);
++    check = adler32(check, from, n);
++  }
++  return check;
++}
++
++#define COPY_CHECK(to, from, n) { \
++  if (s->checkfn == adler32) \
++    z->adler = s->check = copy_check(s->check, to, from, n); \
++  else \
++  { \
++    if (s->checkfn != Z_NULL) \
++      z->adler = s->check = (*s->checkfn)(s->check, from, n); \
++    zmemcpy(to, from, n); \
++  }}
++
+ /* copy as much as possible from the sliding window to the output area */
+@@ -44,8 +134,4 @@ int r;
+ 
+-  /* update check information */
+-  if (s->checkfn != Z_NULL)
+-    z->adler = s->check = (*s->checkfn)(s->check, q, n);
+-
+-  /* copy as far as end of window */
+-  zmemcpy(p, q, n);
++  /* update check information, copy as far as end of window */
++  COPY_CHECK(p, q, n)
+   p += n;
+@@ -70,8 +156,4 @@ int r;
+ 
+-    /* update check information */
+-    if (s->checkfn != Z_NULL)
+-      z->adler = s->check = (*s->checkfn)(s->check, q, n);
+-
+-    /* copy */
+-    zmemcpy(p, q, n);
++    /* update check information, copy */
++    COPY_CHECK(p, q, n)
+     p += n;

@@ -1,0 +1,1492 @@
+diff --git a/source/cache/cache_files.c b/source/cache/cache_files.c
+index be8a64bfce8d79ed343f695951a7ed49b6e40977..d67fae9ed7e8ced7abce9f8bdc72f21884ccbbe1 100644
+--- a/source/cache/cache_files.c
++++ b/source/cache/cache_files.c
+@@ -22,2 +22,6 @@ CACHE_FILES.C
+ #include "build_number.h"
++#include "port/system/port.h"
++extern void port_probe_section(unsigned long place);		/* port/test/level_data_probe.h */
++
++#include "port/memory/texture_pieces.h"
+ 
+@@ -51,2 +55,74 @@ static struct
+ 
++#include "scenario_definitions.h"
++#include "model_animation_definitions.h"
++#include "port/memory/cold_pages.h"
++void port_large_pause(void); void port_large_off(void);
++#include "port/memory/cold_pages_code.h"
++
++#include "scenario_definitions.h"
++#include "collision_model_definitions.h"
++#include "port/collision/packed_bsp_load.h"
++#ifndef PACKED_BSP_START
++#define PACKED_BSP_START 0
++#endif
++#include "port/memory/lent_sound_cache.h"
++int packed_bsp_n = PACKED_BSP_START;		/* the form of all collision data in memory: port/collision/packed_bsp_nodes.h */
++
++static void packed_bsp_read(packed_bsp_w offset, packed_bsp_w size, void *to)
++{
++	boolean completion_flag;
++	unsigned wait_log = STALL_NOW();
++
++	cache_file_read(NONE, offset, size, to, &completion_flag, TRUE);
++	while (!completion_flag)
++	{
++		SwitchToThread();
++		if (system_milliseconds() - sound_render_time() > STRUCTURE_BSP_LOAD_SOUND_IDLE_MILLISECONDS)
++		{
++			sound_idle();
++		}
++	}
++	port_wait_note(WAIT_LOG_SECTION, wait_log, size, offset);
++}
++
++/* the tags of a level are in memory, no section yet: can all its collision data take the narrow form? */
++static void packed_bsp_level(void)
++{
++	struct scenario const *scenario = global_tag_instances[cache_file_globals.tags_header->scenario_tag_index & 0xffff].base_address; packed_bsp_w end = TAG_CACHE_BASE_ADDRESS + TAG_CACHE_SIZE; long i, j, k; int pass;
++
++	packed_bsp_n = 0; packed_bsp_section_count = 0; packed_bsp_room_start = packed_bsp_room_end = 0;
++	if (!port_opt[O_packed_bsp] || port_opt[O_cold_pages]) return;	/* cold_pages does not know the moved sections */
++	packed_bsp_room_start = TAG_CACHE_BASE_ADDRESS + cache_file_globals.header.tags_size + 4095 & ~4095u; packed_bsp_room_end = end;
++	if (packed_bsp_room_start > end - 0x10000 || scenario->structure_bsp_references.count <= 0) goto wide;
++	for (i = 0; i < scenario->structure_bsp_references.count; i++)
++	{
++		struct scenario_structure_bsp_reference const *r = TAG_BLOCK_GET_ELEMENT(&scenario->structure_bsp_references, i, struct scenario_structure_bsp_reference);
++
++		if (!packed_bsp_section_plan(r->offset, r->size, (packed_bsp_w)r->address, (packed_bsp_b *)(end - 0x4000), packed_bsp_read)) goto wide;
++	}
++	for (pass = 0; pass < 2; pass++)		/* first look, then do */
++	for (i = 0; i < cache_file_globals.tags_header->tag_count; i++) if (global_tag_instances[i].group_tag == 'coll')
++	{
++		struct collision_model const *model = global_tag_instances[i].base_address;
++
++		for (j = 0; j < model->nodes.count; j++)
++		{
++			struct collision_node const *node = TAG_BLOCK_GET_ELEMENT(&model->nodes, j, struct collision_node);
++
++			for (k = 0; k < node->bsps.count; k++)
++			{
++				struct packed_bsp_block *b = (struct packed_bsp_block *)TAG_BLOCK_GET_ELEMENT(&node->bsps, k, struct collision_bsp);
++
++				if (pass) packed_bsp_pack(b, 0); else if (!packed_bsp_fits(b)) goto wide;
++			}
++		}
++	}
++	packed_bsp_room_end &= ~4095u; packed_bsp_n = 1;
++	port_log("bsp8: collision in half the room, %d sections, %d KB in one piece at %x", packed_bsp_section_count, (int)(packed_bsp_room_end - packed_bsp_room_start) >> 10, packed_bsp_room_start);
++	return;
++wide:
++	packed_bsp_room_start = packed_bsp_room_end = 0;
++	port_log("bsp8: this level keeps the old form");
++}
++
+ /* ---------- public code */
+@@ -108,2 +184,17 @@ char *cache_files_map_directory(
+ 
++extern int port_first_start_holds; int port_first_start_level(int menu, unsigned long map, unsigned long from, unsigned long to);	/* port/menu/first_start.c */
++static int port_first_start_free(char const *name, struct scenario *scenario)
++{
++	unsigned long low = TAG_CACHE_BASE_ADDRESS + TAG_CACHE_SIZE, a; long i;
++
++	for (i = 0; i < scenario->structure_bsp_references.count; i++)
++	{
++		a = (unsigned long)TAG_BLOCK_GET_ELEMENT(&scenario->structure_bsp_references, i, struct scenario_structure_bsp_reference)->address;
++		if (a < low) low = a;
++	}
++	if (packed_bsp_room_end && packed_bsp_room_end < low) low = packed_bsp_room_end;
++
++	return port_first_start_level(!strcmp(name, "levels\\ui\\ui"), cache_file_globals.header.checksum, TAG_CACHE_BASE_ADDRESS + cache_file_globals.header.tags_size, low);
++}
++
+ long scenario_tags_load(
+@@ -124,3 +215,6 @@ long scenario_tags_load(
+ 		{
+-			memset(tag_cache_base_address, TAG_CACHE_GARBAGE_FILL_BYTE, TAG_CACHE_SIZE);
++			if (!cold_load_tags(cache_file_globals.header.tags_offset, cache_file_globals.header.tags_size))
++			{
++			unsigned long port_read = (cache_file_globals.header.tags_size + 511) & ~511ul;		/* what cache_file_read writes: whole sectors */
++
+ 			cache_file_read(
+@@ -132,2 +226,4 @@ long scenario_tags_load(
+ 				TRUE);
++			/* only what the read does not fill, and while the disk works; it was all 22 MB, before the read */
++			if (port_read < TAG_CACHE_SIZE) memset((byte *)tag_cache_base_address + port_read, TAG_CACHE_GARBAGE_FILL_BYTE, TAG_CACHE_SIZE - port_read);
+ 
+@@ -137,2 +233,3 @@ long scenario_tags_load(
+ 			}
++			}
+ 
+@@ -156,2 +253,3 @@ long scenario_tags_load(
+ 			global_tag_instances = cache_file_globals.tags_header->tag_instances;
++			{ extern unsigned long port_slim_tags; port_slim_tags = cache_file_globals.header.tags_size; }	/* port/models/slim_corners.h */
+ 			tags_header_register_vertex_and_index_buffers(cache_file_globals.tags_header);
+@@ -159,2 +257,10 @@ long scenario_tags_load(
+ 			scenario_index = cache_file_globals.tags_header->scenario_tag_index;
++			packed_bsp_level();
++			if (!port_first_start_free(name, cache_file_tag_instance_get(scenario_index)->base_address))		/* first_start: the menu's free memory is needed for the setup */
++			{
++			port_lent_sound_level(cache_file_tag_instance_get(scenario_index)->base_address);
++			port_texmem_level();
++			}
++			port_log("textures: %d KB more from the level", (int)port_texmem_pages * 4);
++			cold_tags_loaded(cache_file_globals.tags_header, cache_file_tag_instance_get(scenario_index)->base_address);
+ 		}
+@@ -171,2 +277,4 @@ void scenario_tags_unload(
+ 	cache_file_close();
++	port_lent_sound_unload();
++	port_cold_on = 0;	/* no more reads for it; what is out stays out until the next level */
+ 	tags_header_deregister_vertex_and_index_buffers(cache_file_globals.tags_header);
+@@ -176,2 +284,4 @@ void scenario_tags_unload(
+ 
++unsigned long port_tags_size(void) { return cache_file_globals.header.tags_size; }
++
+ boolean scenario_structure_bsp_load(
+@@ -189,5 +299,16 @@ boolean scenario_structure_bsp_load(
+ 
++	if (p8) cold_section((unsigned)reference->address - COLD_PAGES_BASE >> 12);
++	port_texmem_section(NULL);
++	cache_file_globals.structure_bsp_header = reference->address;
++	if (packed_bsp_n)
++	{
++		cache_file_globals.structure_bsp_header = packed_bsp_section_load(reference->offset, reference->size, (packed_bsp_w)reference->address, packed_bsp_read);
++		__asm { wbinvd }		/* the last corners in front of the collision were moved by the processor, and the chip reads them from memory */
++	}
++	else
+ 	{
+ 		boolean completion_flag;
++		unsigned wait_log = STALL_NOW();
+ 
++		port_probe_section(reference->offset);
+ 		cache_file_read(
+@@ -209,5 +330,5 @@ boolean scenario_structure_bsp_load(
+ 		}
++		port_wait_note(WAIT_LOG_SECTION, wait_log, reference->size, reference->offset);
+ 	}
+ 
+-	cache_file_globals.structure_bsp_header = reference->address;
+ 	match_assert("c:\\halo\\SOURCE\\cache\\cache_files.c", MATCH_LINE_NTSC(173, 224), cache_file_globals.structure_bsp_header->signature==CACHE_FILE_STRUCTURE_BSP_HEADER_SIGNATURE);
+@@ -219,2 +340,3 @@ boolean scenario_structure_bsp_load(
+ 	tag_instance->base_address = cache_file_globals.structure_bsp_header->structure_bsp;
++	if (!port_first_start_holds) port_texmem_section(reference->address);
+ 
+@@ -223,2 +345,13 @@ boolean scenario_structure_bsp_load(
+ 
++/* test_probe: the unused memory between the tags and the section that is loaded now */
++unsigned long port_probe_hole(
++	unsigned long *start)
++{
++	unsigned long end = (unsigned long)cache_file_globals.structure_bsp_header;
++
++	*start = ((unsigned long)physical_memory_get_tag_cache_base_address() + cache_file_globals.header.tags_size + 4095) & ~4095ul;
++
++	return cache_file_globals.tags_loaded && !port_opt[O_lent_sound_cache] && end > *start ? end - *start : 0;
++}
++
+ void scenario_structure_bsp_unload(
+@@ -312,3 +445,6 @@ long tag_loaded(
+ 	{
+-		short absolute_index;
++		/* where the same question was answered last time; asked again there, so nothing can go stale */
++		static short port_found[16];
++		short *found = &port_found[((unsigned long)name >> 2 ^ (unsigned long)name >> 7 ^ (unsigned long)group_tag) & 15];
++		short absolute_index = *found;
+ 
+@@ -316,2 +452,7 @@ long tag_loaded(
+ 
++		if (absolute_index < cache_file_globals.tags_header->tag_count && group_tag == global_tag_instances[absolute_index].group_tag && !_stricmp(name, global_tag_instances[absolute_index].name))
++		{
++			return global_tag_instances[absolute_index].tag_index;
++		}
++
+ 		for (absolute_index = 0; absolute_index < cache_file_globals.tags_header->tag_count; absolute_index++)
+@@ -321,2 +462,3 @@ long tag_loaded(
+ 				tag_index = global_tag_instances[absolute_index].tag_index;
++				*found = absolute_index;
+ 				break;
+diff --git a/source/cache/cache_files_decompress_windows.c b/source/cache/cache_files_decompress_windows.c
+index 79e42ea672fbdbda374fe0454d8b3c52bb18ff4e..4af134003782dc705d6458d6348265ddb16cf0de 100644
+--- a/source/cache/cache_files_decompress_windows.c
++++ b/source/cache/cache_files_decompress_windows.c
+@@ -43,3 +43,3 @@ enum
+ 	NUMBER_OF_READ_BUFFERS = 8,
+-	NUMBER_OF_WRITE_BUFFERS = 1,
++	NUMBER_OF_WRITE_BUFFERS = 4,	/* was one of 4 MB: nothing could be unpacked while it was written. The same memory in four parts */
+ };
+@@ -49,3 +49,4 @@ enum
+ 	FILE_BLOCK_SIZE = 0x20000,
+-	WRITE_FILE_BLOCK_SIZE = 0x400000,
++	WRITE_FILE_BLOCK_SIZE = 0x100000,
++	INFLATE_INPUT_SIZE = 0x8000,	/* unpacked at a time, about 3 ms: then the game's own thread gets its turn, and the disk new work */
+ 	TOTAL_READ_WRITE_BUFFER_SIZE = NUMBER_OF_READ_BUFFERS*FILE_BLOCK_SIZE + NUMBER_OF_WRITE_BUFFERS*WRITE_FILE_BLOCK_SIZE,
+@@ -70,8 +71,2 @@ enum
+ 
+-enum
+-{
+-	_start_dynamic_data_offset = 0x990,
+-	_end_dynamic_data_offset = 0xB50,
+-};
+-
+ enum
+@@ -162,2 +157,10 @@ struct simple_decompressor_definition
+ 	long overlapped_elapsed_times[NUMBER_OF_OVERLAPPED_STRUCTURES]; /* fake name */
++	long port_fill_bytes_left;		/* of the unpacked file, not yet given a write buffer */
++	boolean port_disk_writes;		/* the last work of the disk was writing */
++};
++
++enum
++{
++	_start_dynamic_data_offset = offsetof(struct simple_decompressor_definition, read_file_handle),
++	_end_dynamic_data_offset = offsetof(struct simple_decompressor_definition, overlapped_issue_times),
+ };
+@@ -194,2 +197,3 @@ static long get_write_buffer_size(struct simple_decompressor_definition *self, s
+ static void cache_copy_issue_write(struct simple_decompressor_definition *self, short write_buffer_index);
++static void port_copy_schedule(struct simple_decompressor_definition *self);
+ static boolean any_bit_vector_flag_set(unsigned long *bit_vector, int size);
+@@ -198,2 +202,3 @@ static void set_copy_error(short flag);
+ static unsigned long get_copy_error_flags(void);
++static boolean port_copy_refused(boolean refused, long *tries, char const *what, unsigned long error_code);
+ static void initialize_timing(void);
+@@ -204,2 +209,6 @@ static void give_up_time_if_necessary(void);
+ 
++extern void port_log(char const *format, ...);
++__declspec(dllimport) long __stdcall NtFlushBuffersFile(void *, void *);
++static int port_free_kb(void) { MEMORYSTATUS m; GlobalMemoryStatus(&m); return m.dwAvailPhys >> 10; }
++
+ /* ---------- globals */
+@@ -215,2 +224,42 @@ static long timing_frequency = 1;				/* fake name */
+ 
++#ifndef PORT_PLAYER
++/* The last copy, or the one that is running. Times in units of 1024 processor cycles: 716 are 1 ms.
++   The disk's times go from the first request of a kind to the last answer, seeks included. "unpacking" counts what the game's thread took meanwhile too */
++struct port_copy_times
++{
++	unsigned long copies, total_ms;
++	unsigned long unpacking;		/* 2 inflate, its checksum and the copy to the write buffer */
++	unsigned long waiting_read;		/* 3 the thread stood still: nothing to unpack */
++	unsigned long waiting_write;	/* 4 the thread stood still: no empty buffer, or the end */
++	unsigned long issuing;			/* 5 inside ReadFileEx and WriteFileEx */
++	unsigned long disk_reading, disk_writing;	/* 6, 7 */
++	unsigned long read_kb, written_kb, reads, writes;	/* 8 to 11 */
++	unsigned long turns;			/* 12 how often the disk went from reading to writing */
++	unsigned long refused;			/* 13 the kernel had no memory, tries */
++	unsigned long started_ms, read_since, write_since;
++};
++__attribute__((used)) volatile struct port_copy_times port_copy_times = { 0 };
++#define COPY_NOW() ((unsigned long)__builtin_ia32_rdtsc())
++#define COPY_FROM(t) unsigned long t = COPY_NOW()
++#define COPY_SPENT(t, what) (port_copy_times.what += (COPY_NOW() - (t)) >> 10)
++#define COPY_COUNT(what, n) (port_copy_times.what += (n))
++#else
++#define COPY_FROM(t) ((void)0)
++#define COPY_SPENT(t, what) ((void)0)
++#define COPY_COUNT(what, n) ((void)0)
++#endif
++
++/* Of the copy's thread while a loading screen waits for it. It was THREAD_PRIORITY_ABOVE_NORMAL; now that it hardly ever waits for a write the loading screen would seldom get the processor.
++   At the same priority it gets it after each INFLATE_INPUT_SIZE. The disk, not the processor, sets the pace of the copy */
++__attribute__((used)) volatile long port_copy_priority = THREAD_PRIORITY_NORMAL;
++
++static short port_copy_running(struct simple_decompressor_definition *self, short first, short last)
++{
++	short index, count = 0;
++
++	for (index = first; index <= last; index++) if (BIT_VECTOR_TEST_FLAG(self->overlapped_in_use_flags, index)) count++;
++
++	return count;
++}
++
+ /* ---------- public code */
+@@ -232,3 +281,3 @@ long cache_copy_buffer_size(
+ 	{
+-		SetThreadPriority(global_self->copy_thread, THREAD_PRIORITY_ABOVE_NORMAL);
++		SetThreadPriority(global_self->copy_thread, port_copy_priority);
+ 	}
+@@ -249,3 +298,3 @@ void cache_copy_set_priority(
+ 	{
+-		SetThreadPriority(global_self->copy_thread, THREAD_PRIORITY_ABOVE_NORMAL);
++		SetThreadPriority(global_self->copy_thread, port_copy_priority);
+ 	}
+@@ -343,6 +392,10 @@ short cache_copy_get_status(
+ 
+-	if (global_self->blocking)
+-	{
++	{	/* the loading screen has waited for the screen since the last look, and left the processor to the copy meanwhile. With this sleep as well it missed most second refreshes */
++		extern int port_loading_waited;
++
++		if (port_loading_waited) port_loading_waited = 0;
++		else if (global_self->blocking)
+ 		Sleep(BLOCKING_PROGRESS_CHECK_SLEEP_INTERVAL);
+ 	}
++	error_flags = get_copy_error_flags();		/* again: a copy that failed and ended during the sleep counted as finished */
+ 
+@@ -361,4 +414,13 @@ short cache_copy_get_status(
+ 		{
++			/* the copy's thread can stop before it has a header (file not opened, nothing read, a bad header) without setting an error: that was "in progress" for ever.
++			   cache_copy_begin takes the event back before it starts the thread. The header is looked at after the event: a copy that is complete has it */
++			boolean ended = cache_copy_compressed_file_complete();
++
+ 			*progress = 0.f;
+ 			status = _cache_copy_in_progress;
++			if (ended && *(long volatile *)&global_self->header.size <= 0)
++			{
++				port_log("map copy: ended without a header, '%s', %d KB free", global_self->src_name, port_free_kb());
++				status = _cache_copy_read_failure;
++			}
+ 		}
+@@ -451,3 +513,3 @@ static void *cache_copy_compressed_alloc(
+ 
+-	global_self->next_allocation += items*size;
++	global_self->next_allocation += (items*size + 31) & ~31;	/* the window must lie like the write buffers for MMX (infutil.c) */
+ 	match_assert("c:\\halo\\SOURCE\\cache\\cache_files_decompress_windows.c", 701, global_self->next_allocation-global_self->zlib_buffer<global_self->zlib_buffer_size);
+@@ -478,2 +540,11 @@ static unsigned long __stdcall simple_cache_copy_thread(
+ 		begin_timing(_timing_copying);
++#ifndef PORT_PLAYER
++		{
++			unsigned long copies = port_copy_times.copies;
++
++			memset((void *)&port_copy_times, 0, sizeof(port_copy_times));
++			port_copy_times.copies = copies + 1;
++			port_copy_times.started_ms = GetTickCount();
++		}
++#endif
+ 
+@@ -495,2 +566,4 @@ static unsigned long __stdcall simple_cache_copy_thread(
+ 				self->async_write_bytes_left = self->write_bytes_left;
++				self->port_fill_bytes_left = self->write_bytes_left;
++				self->port_disk_writes = FALSE;
+ 				cache_copy_initialize_read_buffers(self);
+@@ -504,3 +577,3 @@ static unsigned long __stdcall simple_cache_copy_thread(
+ 						boolean blocked_on_read = !acquire_read_request(self, self->current_sequence_index);
+-						boolean blocked_on_write = self->write_requests_pending == NUMBER_OF_WRITE_BUFFERS && self->current_write_buffer_index == NONE;
++						boolean blocked_on_write = (self->write_requests_pending == NUMBER_OF_WRITE_BUFFERS || self->port_fill_bytes_left <= 0) && self->current_write_buffer_index == NONE;
+ 
+@@ -508,2 +581,4 @@ static unsigned long __stdcall simple_cache_copy_thread(
+ 						{
++							COPY_FROM(since);
++
+ 							if (blocked_on_read)
+@@ -522,2 +597,3 @@ static unsigned long __stdcall simple_cache_copy_thread(
+ 							end_timing(_timing_thread_blocked);
++							if (blocked_on_write) COPY_SPENT(since, waiting_write); else COPY_SPENT(since, waiting_read);
+ 
+@@ -557,2 +633,3 @@ static unsigned long __stdcall simple_cache_copy_thread(
+ 						match_vhalt("c:\\halo\\SOURCE\\cache\\cache_files_decompress_windows.c", 866, "timeout for asynchronous i/o");
++						port_log("map copy: no answer from the drive for 10 s, code %d, %d bytes left to read, %d to write, %d KB free", 0, global_self->read_bytes_left, global_self->write_bytes_left, port_free_kb());
+ 						set_copy_error(_copy_read_failed_bit);
+@@ -566,4 +643,11 @@ static unsigned long __stdcall simple_cache_copy_thread(
+ 				{
++					static unsigned long io_status[2];
++
++					/* the header says that all the rest is there: not after an error of the last writes, and only when the rest has left the drive's memory */
+ 					wait_for_io_to_complete(self);
+-					cache_copy_issue_write_raw(self, &self->header, sizeof(self->header), 0);
++					if (!get_copy_error_flags())
++					{
++						NtFlushBuffersFile(self->write_file_handle, io_status);		/* a drive that cannot is no error on Z:; port/disk/level_cache.h looks for itself */
++						cache_copy_issue_write_raw(self, &self->header, sizeof(self->header), 0);
++					}
+ 				}
+@@ -578,2 +662,8 @@ static unsigned long __stdcall simple_cache_copy_thread(
+ 		end_timing(_timing_copying);
++#ifndef PORT_PLAYER
++		port_copy_times.total_ms = GetTickCount() - port_copy_times.started_ms;
++		port_log("map copy: %d ms, unpacking %d, waiting for reads %d, for writes %d, asking %d; disk reading %d (%d KB), writing %d (%d KB), %d turns, %d refused",
++			port_copy_times.total_ms, port_copy_times.unpacking / 716, port_copy_times.waiting_read / 716, port_copy_times.waiting_write / 716, port_copy_times.issuing / 716,
++			port_copy_times.disk_reading / 716, port_copy_times.read_kb, port_copy_times.disk_writing / 716, port_copy_times.written_kb, port_copy_times.turns, port_copy_times.refused);
++#endif
+ 		self->write_file_handle = NULL;
+@@ -694,3 +784,3 @@ static void cache_copy_initialize_read_buffers(
+ 
+-	for (read_buffer_index = 0; read_buffer_index < NUMBER_OF_READ_BUFFERS; read_buffer_index++)
++	for (read_buffer_index = 0; read_buffer_index < NUMBER_OF_READ_BUFFERS && self->read_bytes_left > 0; read_buffer_index++)
+ 	{
+@@ -700,3 +790,2 @@ static void cache_copy_initialize_read_buffers(
+ 		cache_copy_issue_read(self, read_buffer_index);
+-		BIT_VECTOR_SET_FLAG(self->overlapped_in_use_flags, overlapped_index, TRUE);
+ 	}
+@@ -713,3 +802,3 @@ static void cache_copy_update_write_buffers(
+ 	{
+-		if (self->write_requests_pending > 0 && self->current_write_request && BIT_VECTOR_TEST_FLAG(self->overlapped_completed_flags, _write_buffer_base + write_buffer_index))
++		if (BIT_VECTOR_TEST_FLAG(self->overlapped_completed_flags, _write_buffer_base + write_buffer_index))
+ 		{
+@@ -718,3 +807,2 @@ static void cache_copy_update_write_buffers(
+ 			self->write_requests_pending--;
+-			self->current_write_request = NULL;
+ 			match_assert("c:\\halo\\SOURCE\\cache\\cache_files_decompress_windows.c", 1075, self->write_requests_pending>=0);
+@@ -723,20 +811,3 @@ static void cache_copy_update_write_buffers(
+ 
+-	if (self->write_bytes_left && !self->current_write_request && self->write_requests_pending > 0)
+-	{
+-		if (self->current_write_buffer_index == NONE || self->write_requests[self->current_write_buffer_index].write_sequence_index > self->current_write_sequence_index)
+-		{
+-			for (write_buffer_index = 0; write_buffer_index < NUMBER_OF_WRITE_BUFFERS; write_buffer_index++)
+-			{
+-				if (self->current_write_buffer_index != write_buffer_index && self->write_requests[write_buffer_index].write_sequence_index == self->current_write_sequence_index)
+-				{
+-					self->current_write_request = &self->write_requests[write_buffer_index];
+-					cache_copy_issue_write(self, write_buffer_index);
+-					self->current_write_sequence_index++;
+-					break;
+-				}
+-			}
+-		}
+-	}
+-
+-	if (self->current_write_buffer_index == NONE && self->write_requests_pending < NUMBER_OF_WRITE_BUFFERS)
++	if (self->current_write_buffer_index == NONE && self->write_requests_pending < NUMBER_OF_WRITE_BUFFERS && self->port_fill_bytes_left > 0)
+ 	{
+@@ -749,2 +820,3 @@ static void cache_copy_update_write_buffers(
+ 				self->current_write_buffer_index = write_buffer_index;
++				self->port_fill_bytes_left -= get_write_buffer_size(self, write_buffer_index);
+ 				XPhysicalProtect(self->write_buffers[write_buffer_index], WRITE_FILE_BLOCK_SIZE, PAGE_READWRITE);
+@@ -759,2 +831,59 @@ static void cache_copy_update_write_buffers(
+ 
++	port_copy_schedule(self);
++
++	return;
++}
++
++/* Decides what the disk does next. The file that is read and the one that is written lie far apart, and the kernel sorts what waits by its place: with both sorts waiting a hard disk
++   would go to and fro for every piece. So only one sort is given to it at a time, and it stays with it as long as there is something to do:
++   it reads until all write buffers are full, then writes until none is */
++static void port_copy_schedule(
++	struct simple_decompressor_definition *self)
++{
++	short index;
++	boolean filling = self->current_write_buffer_index != NONE;
++	short full = self->next_write_sequence_index - self->current_write_sequence_index - (filling ? 1 : 0);
++	boolean writing = port_copy_running(self, _first_write_index, _last_write_index) > 0;
++	boolean reading = port_copy_running(self, _first_read_index, _last_read_index) > 0;
++	boolean can_read = FALSE;
++
++	if (get_copy_error_flags()) return;
++
++	if (self->read_bytes_left > 0)
++	{
++		for (index = 0; index < NUMBER_OF_READ_BUFFERS; index++) if (self->read_requests[index].read_sequence_index == NONE) can_read = TRUE;
++	}
++
++	if (writing || (!reading && full > 0 && (self->port_disk_writes || !filling || !can_read)))
++	{
++		if (full > 0 && !self->port_disk_writes)
++		{
++			self->port_disk_writes = TRUE;
++			COPY_COUNT(turns, 1);
++		}
++		for (; full > 0 && self->write_bytes_left > 0 && !get_copy_error_flags(); full--)
++		{
++			for (index = 0; index < NUMBER_OF_WRITE_BUFFERS; index++)
++			{
++				if (self->write_requests[index].write_sequence_index == self->current_write_sequence_index)
++				{
++					cache_copy_issue_write(self, index);
++					break;
++				}
++			}
++			self->current_write_sequence_index++;
++		}
++	}
++	else if (can_read && (filling || full == 0))
++	{
++		self->port_disk_writes = FALSE;
++		for (index = 0; index < NUMBER_OF_READ_BUFFERS && self->read_bytes_left > 0 && !get_copy_error_flags(); index++)
++		{
++			if (self->read_requests[index].read_sequence_index == NONE)
++			{
++				cache_copy_issue_read_request(self, &self->read_requests[index]);
++			}
++		}
++	}
++
+ 	return;
+@@ -780,2 +909,7 @@ static void cache_copy_run_decompression(
+ 			{
++				if (self->read_bytes_left <= 0 && self->current_sequence_index >= self->current_read_sequence_index && self->current_write_buffer_index != NONE && !get_copy_error_flags())
++				{	/* everything is read and unpacked, and the level is not complete */
++					port_log("map copy: the file ends too early, %d bytes left to write", self->write_bytes_left);
++					set_copy_error(_copy_decompression_failed_bit);
++				}
+ 				break;
+@@ -805,3 +939,8 @@ static void cache_copy_run_decompression(
+ 			int result;
++			unsigned int later = zlib_stream->avail_in > INFLATE_INPUT_SIZE ? zlib_stream->avail_in - INFLATE_INPUT_SIZE : 0;
+ 
++			if (copy_should_stop())
++			{
++				break;
++			}
+ 			give_up_time_if_necessary();
+@@ -814,3 +953,10 @@ static void cache_copy_run_decompression(
+ 
+-			result = inflate(zlib_stream, Z_NO_FLUSH);
++			zlib_stream->avail_in -= later;
++			{
++				COPY_FROM(since);
++
++				result = inflate(zlib_stream, Z_NO_FLUSH);
++				COPY_SPENT(since, unpacking);
++			}
++			zlib_stream->avail_in += later;
+ 			end_timing(_timing_zlib);
+@@ -849,2 +995,3 @@ static void cache_copy_run_decompression(
+ 							zlib_stream->msg ? zlib_stream->msg : ""));
++					port_log("map copy: unpacking failed, code %d, %d bytes left to read, %d to write, %d KB free", result, global_self->read_bytes_left, global_self->write_bytes_left, port_free_kb());
+ 					set_copy_error(_copy_decompression_failed_bit);
+@@ -878,2 +1025,14 @@ void __stdcall cache_copy_FileIOCompletionRoutine(
+ 			BIT_VECTOR_SET_FLAG(overlapped_completed_flags, overlapped_index, TRUE);
++#ifndef PORT_PLAYER
++			if (overlapped_index <= _last_read_index)
++			{
++				port_copy_times.disk_reading += (COPY_NOW() - port_copy_times.read_since) >> 10;
++				port_copy_times.read_since = COPY_NOW();
++			}
++			else if (overlapped_index >= _first_write_index && overlapped_index <= _last_write_index)
++			{
++				port_copy_times.disk_writing += (COPY_NOW() - port_copy_times.write_since) >> 10;
++				port_copy_times.write_since = COPY_NOW();
++			}
++#endif
+ 		}
+@@ -896,2 +1055,4 @@ void __stdcall cache_copy_FileIOCompletionRoutine(
+ 	{
++		/* it has ended, badly: the end of the copy must not wait 10 s for each of them */
++		if (overlapped_index >= 0 && overlapped_index < NUMBER_OF_OVERLAPPED_STRUCTURES) BIT_VECTOR_SET_FLAG(overlapped_in_use_flags, overlapped_index, FALSE);
+ 		match_vhalt(
+@@ -906,2 +1067,3 @@ void __stdcall cache_copy_FileIOCompletionRoutine(
+ 		{
++			port_log("map copy: a write came back bad, code %d, %d bytes left to read, %d to write, %d KB free", dwErrorCode, global_self->read_bytes_left, global_self->write_bytes_left, port_free_kb());
+ 			set_copy_error(_copy_write_failed_bit);
+@@ -910,2 +1072,3 @@ void __stdcall cache_copy_FileIOCompletionRoutine(
+ 		{
++			port_log("map copy: a read came back bad, code %d, %d bytes left to read, %d to write, %d KB free", dwErrorCode, global_self->read_bytes_left, global_self->write_bytes_left, port_free_kb());
+ 			set_copy_error(_copy_read_failed_bit);
+@@ -929,2 +1092,5 @@ static void cache_copy_issue_read_internal(
+ 	unsigned long last_error;
++	long tries = 0;
++
++	COPY_FROM(since);
+ 
+@@ -933,2 +1099,5 @@ static void cache_copy_issue_read_internal(
+ 	overlapped_index = _read_buffer_base + read_buffer_index;
++#ifndef PORT_PLAYER
++	if (!port_copy_running(self, _first_read_index, _last_read_index)) port_copy_times.read_since = since;
++#endif
+ 	file_handle = self->read_file_handle;
+@@ -950,3 +1119,3 @@ static void cache_copy_issue_read_internal(
+ 	}
+-	while (!success && (last_error == ERROR_INVALID_USER_BUFFER || last_error == ERROR_NOT_ENOUGH_MEMORY || last_error == ERROR_NO_SYSTEM_RESOURCES));
++	while (port_copy_refused(!success && (last_error == ERROR_INVALID_USER_BUFFER || last_error == ERROR_NOT_ENOUGH_MEMORY || last_error == ERROR_NO_SYSTEM_RESOURCES), &tries, "read", last_error));
+ 
+@@ -955,2 +1124,4 @@ static void cache_copy_issue_read_internal(
+ 		match_vhalt("c:\\halo\\SOURCE\\cache\\cache_files_decompress_windows.c", 1369, "couldn't issue an asynchronous read");
++		port_log("map copy: a read was refused, code %d, %d bytes left to read, %d to write, %d KB free", last_error, global_self->read_bytes_left, global_self->write_bytes_left, port_free_kb());
++		BIT_VECTOR_SET_FLAG(self->overlapped_in_use_flags, overlapped_index, FALSE);	/* no answer will come */
+ 		set_copy_error(_copy_read_failed_bit);
+@@ -959,2 +1130,6 @@ static void cache_copy_issue_read_internal(
+ 	end_timing(_timing_read_file);
++	COPY_SPENT(since, issuing);
++	COPY_COUNT(reads, 1);
++	COPY_COUNT(read_kb, size >> 10);
++	COPY_COUNT(refused, tries);
+ 
+@@ -975,2 +1150,5 @@ static void cache_copy_issue_write_internal(
+ 	unsigned long last_error;
++	long tries = 0;
++
++	COPY_FROM(since);
+ 
+@@ -979,2 +1157,5 @@ static void cache_copy_issue_write_internal(
+ 	overlapped_index = _write_buffer_base + write_buffer_index;
++#ifndef PORT_PLAYER
++	if (!port_copy_running(self, _first_write_index, _last_write_index)) port_copy_times.write_since = since;
++#endif
+ 	file_handle = self->write_file_handle;
+@@ -996,3 +1177,3 @@ static void cache_copy_issue_write_internal(
+ 	}
+-	while (!success && (last_error == ERROR_INVALID_USER_BUFFER || last_error == ERROR_NOT_ENOUGH_MEMORY || last_error == ERROR_NO_SYSTEM_RESOURCES));
++	while (port_copy_refused(!success && (last_error == ERROR_INVALID_USER_BUFFER || last_error == ERROR_NOT_ENOUGH_MEMORY || last_error == ERROR_NO_SYSTEM_RESOURCES), &tries, "write", last_error));
+ 
+@@ -1001,2 +1182,4 @@ static void cache_copy_issue_write_internal(
+ 		match_vhalt("c:\\halo\\SOURCE\\cache\\cache_files_decompress_windows.c", 1441, "couldn't issue an asynchronous write");
++		port_log("map copy: a write was refused, code %d, %d bytes left to read, %d to write, %d KB free", last_error, global_self->read_bytes_left, global_self->write_bytes_left, port_free_kb());
++		BIT_VECTOR_SET_FLAG(self->overlapped_in_use_flags, overlapped_index, FALSE);	/* no answer will come */
+ 		set_copy_error(_copy_write_failed_bit);
+@@ -1005,2 +1188,6 @@ static void cache_copy_issue_write_internal(
+ 	end_timing(_timing_write_file);
++	COPY_SPENT(since, issuing);
++	COPY_COUNT(writes, 1);
++	COPY_COUNT(written_kb, size >> 10);
++	COPY_COUNT(refused, tries);
+ 
+@@ -1009,2 +1196,22 @@ static void cache_copy_issue_write_internal(
+ 
++/* The kernel had no memory for a read or a write: again, but not for ever. This thread is above the game's own while a level loads, and SleepEx(0) only lets
++   threads of the same priority run: the game stood still, without a word. 1 ms of sleep lets it run, and after about 10 s it is an error like any other */
++static boolean port_copy_refused(
++	boolean refused,
++	long *tries,
++	char const *what,
++	unsigned long error_code)
++{
++	if (!refused)
++	{
++		if (*tries) port_log("map copy: the %s was taken at last, after %d tries", what, *tries);
++		return FALSE;
++	}
++	if (!*tries) port_log("map copy: no memory for a %s, code %d, %d KB free; trying again", what, error_code, port_free_kb());
++	if (++*tries >= EVENT_TIMEOUT) return FALSE;
++	SleepEx(1, TRUE);
++
++	return TRUE;
++}
++
+ static void cache_copy_issue_read_raw(
+@@ -1150,4 +1357,3 @@ static void release_read_request(
+ 	BIT_VECTOR_SET_FLAG(self->overlapped_completed_flags, _read_buffer_base + read_buffer_index, FALSE);
+-	request->read_sequence_index = NONE;
+-	cache_copy_issue_read_request(self, request);
++	request->read_sequence_index = NONE;	/* port_copy_schedule reads the next piece into it */
+ 
+@@ -1171,3 +1377,4 @@ static long get_write_buffer_size(
+ 
+-	return WRITE_FILE_BLOCK_SIZE;
++	/* the first one is shorter by the header: all others then begin at a multiple of 1 MB in the file, not 2 KB behind one, which costs disks with sectors of 4 KB extra work */
++	return self->write_requests[write_buffer_index].write_sequence_index == 0 ? WRITE_FILE_BLOCK_SIZE - (long)sizeof(self->header) : WRITE_FILE_BLOCK_SIZE;
+ }
+diff --git a/source/cache/cache_files_windows.c b/source/cache/cache_files_windows.c
+index 329aabde7b748ccfb80937b8b608922574703841..60625c0353090cfce5168032e0428b22128f87a9 100644
+--- a/source/cache/cache_files_windows.c
++++ b/source/cache/cache_files_windows.c
+@@ -26,2 +26,12 @@ CACHE_FILES_WINDOWS.C
+ #include <io.h>
++#include "object_definitions.h"
++#include "shaders.h"
++#include "shader_definitions.h"
++#include "model_definitions.h"
++#include "port/system/port.h"
++#include "port/models/slim_corners_pack.h"
++extern void port_log(char const *, ...); extern boolean bink_playback_active(void); extern void bink_playback_stop(void);
++extern void port_probe_asked(int request, long tag_index);		/* port/test/level_data_probe.h */
++extern void port_probe_issued(int request);		/* port/test/level_data_probe.h */
++extern void port_probe_done(int request, unsigned long asked, unsigned long place, unsigned long bytes, void volatile *flag, int others);		/* port/test/level_data_probe.h */
+ 
+@@ -130,2 +140,12 @@ static struct
+ 
++/* stall_from: every request goes to the disk at once and in the order of its place in the list, so the one texture the picture waits for comes after all the sounds and
++   textures asked for just before. With O_ordered_reads at most two are at the disk; next is one that is waited for, else the oldest. */
++enum { STALL_AT_DISK = 2 };
++static unsigned long stall_order[MAXIMUM_SIMULTANEOUS_CACHE_REQUESTS], stall_asked[MAXIMUM_SIMULTANEOUS_CACHE_REQUESTS], stalls_noted;
++static volatile long stall_running;
++long port_disk_reads(void) { return *(long volatile *)&stall_running; }	/* reads of the game that are at the disk now */
++static volatile boolean stall_held;	/* some wait for a place */
++
++#include "port/disk/level_cache.h"
++
+ /* ---------- public code */
+@@ -136,2 +156,5 @@ void cache_files_initialize(
+ 	cache_file_globals.open_map_file_index = NONE;
++	cache_file_globals.copying_to_map_file_index = NONE;
++	places_end(0);
++	places_end(1);
+ 	cache_file_globals.requests = (struct cache_request *)match_malloc("c:\\halo\\SOURCE\\cache\\cache_files_windows.c", MATCH_LINE_NTSC(183, 187), MAXIMUM_SIMULTANEOUS_CACHE_REQUESTS * sizeof(struct cache_request));
+@@ -169,2 +192,3 @@ boolean cache_file_open(
+ 	memcpy(header, &cached_map_file_get(map_file_index)->header, sizeof(*header));
++	if (map_file_index < PLACES_FIRST) cached_map_file_set_modification_date(map_file_index);	/* the place that gives way to another level is the one not played for the longest time, not the one copied first */
+ 
+@@ -173,2 +197,26 @@ boolean cache_file_open(
+ 
++/* test_probe: the level whose file is open; 0: none, or a level is being copied */
++int port_probe_map(
++	char *name,
++	unsigned long *size,
++	unsigned long *tags,
++	unsigned long *tags_size)
++{
++	struct cache_file_header const *header;
++
++	if (cache_file_globals.open_map_file_index == NONE || cache_file_globals.copy_in_progress)
++	{
++		return 0;
++	}
++
++	header = &cached_map_file_get(cache_file_globals.open_map_file_index)->header;
++	memcpy(name, header->name, 15);
++	name[15] = 0;
++	*size = header->size;
++	*tags = header->tags_offset;
++	*tags_size = header->tags_size;
++
++	return 1;
++}
++
+ void cache_file_close(
+@@ -213,2 +261,4 @@ short cache_file_read(
+ 	request->buffer = buffer;
++	stall_order[request_index] = stalls_noted++;
++	stall_asked[request_index] = STALL_NOW();
+ 	request->pending = TRUE;
+@@ -216,2 +266,3 @@ short cache_file_read(
+ 	request->running = FALSE;
++	port_probe_asked(request_index, tag_index);
+ 	cache_file_windows_thread_wake();
+@@ -303,3 +354,3 @@ static void cached_map_issue_async_write(
+ static void cached_map_issue_async_request(
+-	BOOL (__stdcall *async_request_function)(HANDLE, LPCVOID, DWORD, LPOVERLAPPED, LPOVERLAPPED_COMPLETION_ROUTINE),
++	BOOL (__stdcall *async_request_function)(HANDLE, LPVOID, DWORD, LPOVERLAPPED, LPOVERLAPPED_COMPLETION_ROUTINE),
+ 	HANDLE file,
+@@ -390,2 +441,5 @@ void tags_header_register_vertex_and_index_buffers(
+ 
++	port_lists_clear();
++	port_slim_at = port_slim_size = 0;
++	if (port_opt[O_slim_corners]) slim_pack(tags_header, port_opt[O_slim_corners] == 2 && !slim_cheats() ? 2 : 1);
+ 	for (vertex_buffer_index = 0; vertex_buffer_index < tags_header->vertex_buffer_count; vertex_buffer_index++)
+@@ -408,2 +462,19 @@ void tags_header_register_vertex_and_index_buffers(
+ 
++#ifdef SLIM_TEST	/* offline check only: the frozen game's map is loaded already */
++void port_slim_test(void)
++{
++	static int once; static unsigned long common[4096], common2[4096]; struct cache_file_tags_header *h = physical_memory_get_tag_cache_base_address(); long i;
++
++	if (once) return;
++	once = 1;
++	port_lists_clear();
++	if (!SLIM_TEST) return;		/* to compare with: the kept lists are thrown away here too */
++	if (!port_slim_tags) for (i = 0; i < NUMBEROF(slim_level); i++) if (slim_level[i].checksum == h->tags_checksum) port_slim_tags = slim_level[i].size;
++	for (i = 0; i < h->vertex_buffer_count; i++) common[i] = h->vertex_buffers[i].Common, common2[i] = h->index_buffers[i].Common;
++	slim_pack(h, SLIM_TEST);
++	for (i = 0; i < h->vertex_buffer_count; i++) h->vertex_buffers[i].Common = common[i], h->index_buffers[i].Common = common2[i];
++	if (port_slim_stats[5]) *(int *)0 = 0;
++}
++#endif
++
+ void tags_header_deregister_vertex_and_index_buffers(
+@@ -414,2 +485,4 @@ void tags_header_deregister_vertex_and_index_buffers(
+ 
++	port_slim_at = port_slim_size = 0;
++	port_lists_clear();
+ 	for (vertex_buffer_index = 0; vertex_buffer_index < tags_header->vertex_buffer_count; vertex_buffer_index++)
+@@ -492,2 +565,3 @@ static short cache_request_next_free_index(
+ 	boolean warned = FALSE;
++	unsigned wait_log;
+ 
+@@ -499,2 +573,3 @@ static short cache_request_next_free_index(
+ 			{
++				if (warned) port_wait_note(WAIT_LOG_FULL, wait_log, 0, 0);
+ 				return request_index;
+@@ -505,2 +580,3 @@ static short cache_request_next_free_index(
+ 		{
++			wait_log = STALL_NOW();
+ 			warned = TRUE;
+@@ -523,3 +599,9 @@ static void cache_requests_flush(
+ 
+-		while (request->pending);
++		while (request->pending)
++		{
++			if (port_opt[O_ordered_reads])
++			{
++				SwitchToThread();	/* the reading thread has to run between two of them */
++			}
++		}
+ 	}
+@@ -695,2 +777,3 @@ void cache_files_precache_set_priority(
+ {
++	places_blocking = blocking;
+ 	cache_copy_set_priority(blocking);
+@@ -746,5 +829,18 @@ boolean cache_files_precache_map_begin(
+ 		long buffer_size = cache_copy_buffer_size(blocking);
+-		void *buffer = texture_cache_steal_memory(buffer_size);
+-		short map_file_index = cached_map_files_find_free_map(header.size, header.scenario_type);
+-		struct cached_map_file *map_file = cached_map_file_get(map_file_index);
++		void *buffer;
++		short map_file_index;
++		struct cached_map_file *map_file;
++
++		if (bink_playback_active()) bink_playback_stop();	/* a film has the memory */
++		buffer = texture_cache_steal_memory(buffer_size);
++		if (!buffer)
++		{
++			port_log("map copy: no memory for '%s'", stripped_name);
++			if (blocking) display_error_damaged_media();
++			return FALSE;
++		}
++		map_file_index = places_prepare(stripped_name, &header);
++		if (map_file_index == NONE) map_file_index = cached_map_files_find_free_map(header.size, header.scenario_type);
++		map_file = cached_map_file_get(map_file_index);
++		port_log("map copy: '%s' to place %d, %d KB", stripped_name, map_file_index, header.size >> 10);
+ 
+@@ -760,2 +856,6 @@ boolean cache_files_precache_map_begin(
+ 		error(_error_silent, "starting precaching of map '%s'", stripped_name);
++		places_blocking = blocking;
++		places_stopped = places_checked = FALSE;
++		places_reached = 0.f;
++		places_start = GetTickCount();
+ 		cache_copy_begin(
+@@ -764,3 +864,3 @@ boolean cache_files_precache_map_begin(
+ 			cached_map_file_get_handle(map_file_index),
+-			cached_map_file_get_size(map_file_index),
++			map_file_index >= PLACES_FIRST ? header.size : cached_map_file_get_size(map_file_index),
+ 			path);
+@@ -790,2 +890,3 @@ short cache_files_precache_map_status(
+ 	short status;
++	short copy_status;
+ 
+@@ -793,3 +894,20 @@ short cache_files_precache_map_status(
+ 
+-	switch (cache_copy_get_status(progress))
++	if (!cache_file_globals.copy_in_progress)
++	{	/* places: cache_files_precache_map_begin found the level on D: after another copy had been stopped for it */
++		*progress = 1.f;
++		return _cached_map_file_success;
++	}
++
++	copy_status = cache_copy_get_status(progress);
++
++	if (cache_file_globals.copying_to_map_file_index >= PLACES_FIRST && (!places_stopped || places_blocking) && copy_status != _cache_copy_in_progress &&
++		(copy_status != _cache_copy_finised || !places_check(cache_file_globals.copying_to_map_file_index - PLACES_FIRST)))
++	{
++		return places_again(progress);
++	}
++
++	*progress = MAX(*progress, places_reached);
++	if (copy_status == _cache_copy_in_progress && cache_file_globals.copying_to_map_file_index >= PLACES_FIRST) places_reached = *progress;
++
++	switch (copy_status)
+ 	{
+@@ -820,2 +938,3 @@ void cache_files_precache_map_queue_end(
+ 	match_assert("c:\\halo\\SOURCE\\cache\\cache_files_windows.c", MATCH_LINE_NTSC(971, 1022), cache_file_globals.copy_in_progress);
++	places_stopped = TRUE;
+ 	cache_copy_queue_end();
+@@ -829,6 +948,22 @@ void cache_files_precache_map_end(
+ 	match_assert("c:\\halo\\SOURCE\\cache\\cache_files_windows.c", MATCH_LINE_NTSC(980, 1031), cache_file_globals.copy_in_progress);
++	if (!cache_file_globals.copy_in_progress) return;		/* see cache_files_precache_map_status */
+ 	cache_copy_end();
++	port_log("map copy: thread ended");
+ 	texture_cache_return_memory();
+-	cached_map_file_set_modification_date(cache_file_globals.copying_to_map_file_index);
+-	cached_map_file_read_header(cache_file_globals.copying_to_map_file_index);
++	if (cache_file_globals.copying_to_map_file_index >= PLACES_FIRST)
++	{
++		places_finish(cache_file_globals.copying_to_map_file_index - PLACES_FIRST);
++	}
++	else
++	{
++		cached_map_file_set_modification_date(cache_file_globals.copying_to_map_file_index);
++		cached_map_file_read_header(cache_file_globals.copying_to_map_file_index);
++	}
++	{
++		unsigned long time = GetTickCount() - places_start;
++		struct cached_map_file *map_file = cached_map_file_get(cache_file_globals.copying_to_map_file_index);
++
++		port_log("map copy: '%s' to place %d %s, %ld KB, %lu.%lu s", cache_file_globals.copying_to_map_file_name, cache_file_globals.copying_to_map_file_index,
++			map_file->header.name[0] ? "finished" : "NOT finished", map_file->header.size >> 10, time / 1000, time / 100 % 10);
++	}
+ 	cache_file_globals.copy_in_progress = FALSE;
+@@ -906,3 +1041,3 @@ static short cached_map_files_find_map(
+ 
+-	return NONE;
++	return places_find(name);
+ }
+@@ -964,3 +1099,5 @@ static struct cached_map_file *cached_map_file_get(
+ {
+-	match_assert("c:\\halo\\SOURCE\\cache\\cache_files_windows.c", MATCH_LINE_NTSC(1157, 1208), map_file_index>=0 && map_file_index<NUMBER_OF_CACHED_MAP_FILES);
++	match_assert("c:\\halo\\SOURCE\\cache\\cache_files_windows.c", MATCH_LINE_NTSC(1157, 1208), map_file_index>=0 && map_file_index<NUMBER_OF_CACHED_MAP_FILES+PLACES);
++
++	if (map_file_index >= PLACES_FIRST) return &places_map[map_file_index - PLACES_FIRST];
+ 
+@@ -1045,3 +1182,5 @@ static unsigned long __stdcall cache_file_windows_thread_proc(
+ 
+-		while (WaitForSingleObjectEx(cache_file_globals.sleep_event, INFINITE, TRUE) == WAIT_IO_COMPLETION);
++		while (WaitForSingleObjectEx(cache_file_globals.sleep_event, INFINITE, TRUE) == WAIT_IO_COMPLETION && !stall_held);
++
++		stall_held = FALSE;
+ 
+@@ -1053,3 +1192,26 @@ static unsigned long __stdcall cache_file_windows_thread_proc(
+ 
+-			for (request_index = 0; request_index < MAXIMUM_SIMULTANEOUS_CACHE_REQUESTS; request_index++)
++			if (port_opt[O_ordered_reads])
++			{
++				short best_index = NONE;
++
++				for (request_index = 0; request_index < MAXIMUM_SIMULTANEOUS_CACHE_REQUESTS; request_index++)
++				{
++					struct cache_request *request = cache_request_get(request_index);
++
++					if (request->pending && !request->running &&
++						(!best_request || request->blocking > best_request->blocking ||
++						(request->blocking == best_request->blocking && (long)(stall_order[request_index] - stall_order[best_index]) < 0)))
++					{
++						best_request = request;
++						best_index = request_index;
++					}
++				}
++
++				if (best_request && stall_running >= STALL_AT_DISK)
++				{
++					best_request = NULL;
++					stall_held = TRUE;
++				}
++			}
++			else for (request_index = 0; request_index < MAXIMUM_SIMULTANEOUS_CACHE_REQUESTS; request_index++)
+ 			{
+@@ -1070,2 +1232,4 @@ static unsigned long __stdcall cache_file_windows_thread_proc(
+ 				best_request->running = TRUE;
++				stall_running++;
++				port_probe_issued((int)(best_request - cache_file_globals.requests));
+ 				cached_map_issue_async_read(
+@@ -1096,2 +1260,11 @@ static void __stdcall cache_file_read_io_completion_routine(
+ 	match_assert("c:\\halo\\SOURCE\\cache\\cache_files_windows.c", MATCH_LINE_NTSC(1338, 1389), finished_request->overlapped.hEvent);
++	stall_running--;
++	port_probe_done((int)(finished_request - cache_file_globals.requests), stall_asked[finished_request - cache_file_globals.requests], finished_request->overlapped.Offset, bytes_transferred, finished_request->overlapped.hEvent, stall_running);
++
++	if (finished_request->blocking)
++	{
++		port_wait_note(STALL_READ, stall_asked[finished_request - cache_file_globals.requests], bytes_transferred, finished_request->overlapped.Offset);
++	}
++	else port_wait_log_note(WAIT_LOG_SLOW, stall_asked[finished_request - cache_file_globals.requests], bytes_transferred, finished_request->overlapped.Offset);
++
+ 	*(boolean *)finished_request->overlapped.hEvent = TRUE;
+diff --git a/source/cache/physical_memory_map.c b/source/cache/physical_memory_map.c
+index 8226f5c92ca1bd460ae161ece264152682464f41..f7566f9fd82e1785bc0f66ce6b8ea700a084b4d7 100644
+--- a/source/cache/physical_memory_map.c
++++ b/source/cache/physical_memory_map.c
+@@ -9,2 +9,3 @@ PHYSICAL_MEMORY_MAP.C
+ #include "sound_cache.h"
++#include "port/sound/scattered_sound_cache.h"
+ 
+@@ -17,3 +18,3 @@ enum
+ 	TEXTURE_CACHE_SIZE = 0x1600000,				/* fake name */
+-	SOUND_CACHE_SIZE = 0x400000,				/* fake name */
++	SOUND_CACHE_SIZE = PORT_SOUND_CACHE,				/* fake name */
+ 	PHYSICAL_MEMORY_PAGE_SIZE = 0x1000,			/* fake name */
+@@ -39,4 +40,28 @@ static struct physical_memory_map_globals physical_memory_map_globals;
+ 
++/* Size of the texture cache in 16 KB, fixed here once: the mode is chosen a second time later, which sets port_texture_pages back (texture_cache_new puts it right).
++   Now that the cache is handed out in 4 KB (xbox_texture_cache.c) 864 hold as much as 912 did: 768 KB free at 720 lines. At 480 lines there is memory to spare: 2 MB more textures stay. */
++#ifndef PORT_TEXTURE_LESS_720
++#define PORT_TEXTURE_LESS_720 48
++#endif
++#ifndef PORT_TEXTURE_MORE_480
++#define PORT_TEXTURE_MORE_480 100		/* 448 KB given back: loading screens need 300 KB free */
++#endif
++long port_texture_pages_kept;
++long port_sound_cache_bytes = PORT_SOUND_CACHE;
++
+ /* ---------- public code */
+ 
++/* The two blocks that must lie at one place in memory come first, before Direct3D is started: with 1920x1080 buffers something small sometimes stayed in their way (half of all starts), and the tags went to address 0 */
++void port_fixed_memory(
++	void)
++{
++	if (!physical_memory_map_globals.game_state_base_address) physical_memory_map_globals.game_state_base_address = XPhysicalAlloc(GAME_STATE_SIZE, GAME_STATE_BASE_ADDRESS - PHYSICAL_MEMORY_BASE_ADDRESS, 0, PAGE_READWRITE);
++	if (!physical_memory_map_globals.tag_cache_base_address) { extern void *port_cold_start(void); physical_memory_map_globals.tag_cache_base_address = port_cold_start(); }	/* cold_pages: three pieces, one of them for the chip */
++	if (!physical_memory_map_globals.tag_cache_base_address) physical_memory_map_globals.tag_cache_base_address = XPhysicalAlloc(TAG_CACHE_SIZE, TAG_CACHE_BASE_ADDRESS - PHYSICAL_MEMORY_BASE_ADDRESS, 0, PAGE_READWRITE);
++	if (!physical_memory_map_globals.game_state_base_address || !physical_memory_map_globals.tag_cache_base_address)
++		port_log("NO MEMORY at the fixed places: %p %p", physical_memory_map_globals.game_state_base_address, physical_memory_map_globals.tag_cache_base_address);
++
++	return;
++}
++
+ void physical_memory_allocate(
+@@ -44,3 +69,14 @@ void physical_memory_allocate(
+ {
+-	physical_memory_map_globals.game_state_base_address = XPhysicalAlloc(GAME_STATE_SIZE, GAME_STATE_BASE_ADDRESS - PHYSICAL_MEMORY_BASE_ADDRESS, 0, PAGE_READWRITE);
++	port_mem("before the caches");
++#if !defined COUNTING
++	if (port_native && !PORT_1080)
++	{
++		port_texture_pages += PORT_OUT_H > 540 ? -PORT_TEXTURE_LESS_720 : PORT_OUT_H > 480 ? -32 /* 960x540: the pictures are 2.4 MB larger than at 854x480 */ : PORT_TEXTURE_MORE_480;
++	}
++#endif
++	port_fixed_memory();
++	{ extern int port_third_buffer_reserve(void); port_texture_pages -= port_third_buffer_reserve(); }
++	if (port_narrow) port_texture_pages -= ((long)PORT_COLOR_PITCH * PORT_BUFFER_H - (long)(8192 - PORT_DEPTH_PITCH) * PORT_BUFFER_H + 0x3fff) >> 14;
++	if (PORT_1080 && port_native) port_texture_pages += -32 /* half a megabyte more sound */ + (port_opt[O_two_corner_buffers] ? 12 : 0) + ((port_opt[O_idle_memory] & 3) == 3 ? 26 : 0);	/* what they save goes to the textures */
++	port_texture_pages_kept = port_texture_pages;
+ 	match_assert("c:\\halo\\SOURCE\\cache\\physical_memory_map.c", 46, (unsigned long)physical_memory_map_globals.game_state_base_address==GAME_STATE_BASE_ADDRESS);
+@@ -48,3 +84,2 @@ void physical_memory_allocate(
+ 
+-	physical_memory_map_globals.tag_cache_base_address = XPhysicalAlloc(TAG_CACHE_SIZE, TAG_CACHE_BASE_ADDRESS - PHYSICAL_MEMORY_BASE_ADDRESS, 0, PAGE_READWRITE);
+ 	match_assert("c:\\halo\\SOURCE\\cache\\physical_memory_map.c", 50, (unsigned long)physical_memory_map_globals.tag_cache_base_address==TAG_CACHE_BASE_ADDRESS);
+@@ -53,6 +88,10 @@ void physical_memory_allocate(
+ 
+-	physical_memory_map_globals.texture_cache_base_address = XPhysicalAlloc(TEXTURE_CACHE_SIZE, MAXULONG_PTR, 0, PAGE_READWRITE | PAGE_WRITECOMBINE);
++	physical_memory_map_globals.texture_cache_base_address = XPhysicalAlloc(port_texture_pages * 0x4000, MAXULONG_PTR, 0, PAGE_READWRITE | PAGE_WRITECOMBINE);
+ 	match_assert("c:\\halo\\SOURCE\\cache\\physical_memory_map.c", 55, physical_memory_map_globals.texture_cache_base_address);
+ 
+-	physical_memory_map_globals.sound_cache_base_address = XPhysicalAlloc(SOUND_CACHE_SIZE, MAXULONG_PTR, 0, PAGE_READWRITE);
++	port_sound_cache_bytes = PORT_1080 ? 0x280000 : PORT_SOUND_CACHE;
++	if (port_opt[O_sound_cache_size] >= 1024 && port_opt[O_sound_cache_size] <= PORT_SOUND_CACHE / 1024) port_sound_cache_bytes = port_opt[O_sound_cache_size] * 1024 & ~0xffff;
++	{ extern void *port_lent_sound_start(void); physical_memory_map_globals.sound_cache_base_address = PORT_1080 ? NULL : port_lent_sound_start(); }	/* port/memory/lent_sound_cache.h */
++	if (!physical_memory_map_globals.sound_cache_base_address && port_opt[O_scattered_sound_cache]) physical_memory_map_globals.sound_cache_base_address = port_sound_pages_allocate();
++	if (!physical_memory_map_globals.sound_cache_base_address) physical_memory_map_globals.sound_cache_base_address = XPhysicalAlloc(PORT_SOUND_CACHE_NOW, MAXULONG_PTR, 0, PAGE_READWRITE);
+ 	match_assert("c:\\halo\\SOURCE\\cache\\physical_memory_map.c", 58, physical_memory_map_globals.sound_cache_base_address);
+@@ -109,3 +148,7 @@ void physical_memory_free(
+ 
+-	if (physical_memory_map_globals.sound_cache_base_address)
++	if (physical_memory_map_globals.sound_cache_base_address && port_sound_scattered)
++	{
++		port_sound_pages_free();
++	}
++	else if (physical_memory_map_globals.sound_cache_base_address)
+ 	{
+@@ -135,2 +178,10 @@ void *physical_memory_get_texture_cache_base_address(
+ 
++void port_physical_memory_set_sound_cache(
++	void *base_address)
++{
++	physical_memory_map_globals.sound_cache_base_address = base_address;
++
++	return;
++}
++
+ void *physical_memory_get_sound_cache_base_address(
+diff --git a/source/cache/xbox_sound_cache.c b/source/cache/xbox_sound_cache.c
+index a23d257cc0a46bc5eafcac5e90fad6e8d629f776..6e20d92334d59fededfa72383cec1895187a57be 100644
+--- a/source/cache/xbox_sound_cache.c
++++ b/source/cache/xbox_sound_cache.c
+@@ -26,2 +26,4 @@ XBOX_SOUND_CACHE.C
+ 
++#include "port/sound/scattered_sound_cache.h"
++
+ /* ---------- constants */
+@@ -31,3 +33,3 @@ enum
+ 	MAXIMUM_CACHE_SOUNDS = 512, /* fake name */
+-	SOUND_CACHE_PAGE_COUNT = 1024, /* fake name */
++	SOUND_CACHE_PAGE_COUNT = PORT_SOUND_CACHE / 4096, /* fake name */
+ 	SOUND_CACHE_PAGE_SIZE_BITS = 12, /* fake name */
+@@ -89,3 +91,3 @@ void sound_cache_new(
+ 		"xbox sound cache",
+-		SOUND_CACHE_PAGE_COUNT,
++		PORT_SOUND_CACHE_NOW / 4096,
+ 		SOUND_CACHE_PAGE_SIZE_BITS,
+@@ -120,2 +122,27 @@ void sound_cache_open(
+ 
++/* The cache moves to other memory (scattered pages are fine: scattered_sound_cache.h), for example to pages that cold_pages took from a level. Only while no sound is in it: after sound_cache_close or right
++   after sound_cache_open, with every channel stopped. The last part of the memory (18 bytes in 1000) is for the seams. FALSE: not empty, nothing changed */
++boolean port_sound_cache_move(
++	void *base_address,
++	long size)
++{
++	struct data_iterator iterator;
++
++	if (xbox_sound_cache_globals.cache_sounds->valid)
++	{
++		data_iterator_new(&iterator, xbox_sound_cache_globals.cache_sounds);
++		if (data_iterator_next(&iterator))
++		{
++			return FALSE;
++		}
++	}
++
++	port_sound_pages_use(base_address, size);
++	port_physical_memory_set_sound_cache(base_address);
++	xbox_sound_cache_globals.base_address = (byte *)base_address;
++	lruv_resize(xbox_sound_cache_globals.cache, PORT_SOUND_CACHE_NOW / 4096);
++
++	return TRUE;
++}
++
+ void sound_cache_flush(
+@@ -219,2 +246,3 @@ boolean _sound_cache_sound_request(
+ 	boolean result = FALSE;
++	unsigned stall_from = STALL_NOW();
+ 
+@@ -243,2 +271,6 @@ boolean _sound_cache_sound_request(
+ 				{
++					if (port_sound_scattered)
++					{
++						port_sound_seams_fill((byte *)sound->cache_base_address, sound->samples.size);
++					}
+ 					cache_sound->postprocessed = TRUE;
+@@ -271,2 +303,4 @@ boolean _sound_cache_sound_request(
+ 		while (!result && block);
++
++		port_wait_note(STALL_SOUND, stall_from, sound->samples.size, sound->cache_tag_index);
+ 	}
+@@ -292,2 +326,8 @@ void sound_cache_sound_finished(
+ 	cache_sound->software_reference_count--;
++
++	/* sound_split_size: long pieces (music, wind, surf, speech) come one after the other and are not wanted again for a long time, but each stayed until 4 MB of others had come */
++	if (SOUND_PAGES_BIG && sound->next_permutation_index != NONE && !cache_sound->software_reference_count && sound->samples.size >= SOUND_PAGES_BIG * 1024)
++	{
++		port_lruv_block_old(xbox_sound_cache_globals.cache, sound->cache_block_index);
++	}
+ }
+@@ -402,2 +442,4 @@ static void sound_cache_start_loading_sound(
+ 	{
++		unsigned wait_log = STALL_NOW();
++
+ 		terminal_printf(global_real_argb_purple, "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
+@@ -405,3 +447,3 @@ static void sound_cache_start_loading_sound(
+ 		terminal_printf(global_real_argb_purple, "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
+-		lruv_debug_to_file(
++		if (!(port_opt[O_quiet_disk] & 1)) lruv_debug_to_file(
+ 			"d:\\stabbed.txt",
+@@ -412,2 +454,3 @@ static void sound_cache_start_loading_sound(
+ 			cache_block_get_sound_permutation_name);
++		port_wait_note(WAIT_LOG_STABBED, wait_log, sound->samples.size, sound->cache_tag_index);
+ 		sound_cache_last_blown_time = system_milliseconds();
+diff --git a/source/cache/xbox_texture_cache.c b/source/cache/xbox_texture_cache.c
+index 3b184bb450ea8dd6ba04ccd8489b09304a1f6f9a..47faf82956ea2df3c318a16cb3ceb5ec2da37b26 100644
+--- a/source/cache/xbox_texture_cache.c
++++ b/source/cache/xbox_texture_cache.c
+@@ -34,3 +34,6 @@ enum
+ 	MAXIMUM_CACHE_TEXTURES = 1408, /* fake name */
+-	TEXTURE_CACHE_PAGE_COUNT = 1408, /* fake name */
++	/* The game hands out 16 KB at a time and wastes 1.5 to 1.75 MB of the cache on the ends of small textures. Pages of 4 KB: the same textures in 12% less.
++	   port_texture_pages and the arithmetic of the memory lent to films and copies stay in pages of 16 KB, so what is lent lies where it always did. */
++	PORT_SMALL_PAGES = 4,
++	TEXTURE_CACHE_PAGE_COUNT = 1408 * PORT_SMALL_PAGES, /* fake name */
+ 	TEXTURE_CACHE_PAGE_SIZE_BITS = 14, /* fake name */
+@@ -43,2 +46,7 @@ enum
+ 
++#ifndef PORT_LARGE_TEXTURE
++#define PORT_LARGE_TEXTURE 512
++#endif
++#define PORT_BITMAP_SEEN 14
++
+ /* ---------- macros */
+@@ -77,2 +85,4 @@ static void render_inverse_transform_screen_point(real_point2d const *screen_pos
+ 
++static void softer_idle(void); static boolean softer_load(struct bitmap_data *bitmap);		/* port/memory/softer_textures.h */
++
+ /* ---------- globals */
+@@ -86,2 +96,11 @@ boolean debug_texture_cache = FALSE;
+ static unsigned long last_stabbed_time = 0; /* fake name */
++#ifndef WAIT_LOG_AHEAD	/* agents/wait_log.on.sh gives it */
++#define WAIT_LOG_AHEAD port_opt[O_early_textures]
++#endif
++
++unsigned long port_lruv_hole_age(struct lruv_cache *cache, long size);
++#include "port/memory/texture_pieces.h"
++#include "port/memory/texture_pieces_code.h"
++extern long port_texture_pages_kept;
++void port_texmem_test(void);
+ 
+@@ -95,3 +114,9 @@ void texture_cache_new(
+ 
+-	xbox_texture_cache_globals.cache = lruv_new("xbox texture cache", TEXTURE_CACHE_PAGE_COUNT, TEXTURE_CACHE_PAGE_SIZE_BITS,
++	{
++		extern long port_texture_pages_kept;	/* what physical_memory_allocate really got */
++
++		port_texture_pages = port_texture_pages_kept;
++	}
++
++	xbox_texture_cache_globals.cache = lruv_new("xbox texture cache", port_texture_pages * PORT_SMALL_PAGES, TEXTURE_CACHE_PAGE_SIZE_BITS - 2,
+ 		MAXIMUM_CACHE_TEXTURES, texture_cache_delete_block_proc, texture_cache_locked_block_proc);
+@@ -127,2 +152,3 @@ void texture_cache_close(
+ 
++	if (texmem_count) texmem_close();
+ 	texture_cache_flush();
+@@ -137,2 +163,7 @@ void texture_cache_idle(
+ 	lruv_idle(xbox_texture_cache_globals.cache);
++	softer_idle();
++	{ static int pictures; void early_look(void); if (WAIT_LOG_AHEAD & 2 && ++pictures >= 120) { pictures = 0; early_look(); } }
++#ifdef TEXMEM_TEST
++	port_texmem_test();
++#endif
+ 
+@@ -180,3 +211,5 @@ void texture_cache_bitmap_delete(
+ 
+-void *_texture_cache_bitmap_get_hardware_format(
++#include "port/disk/early_textures.h"
++
++static __attribute__((noinline)) void *port_texture_get_slowly(
+ 	struct bitmap_data const *bitmap,
+@@ -186,2 +219,3 @@ void *_texture_cache_bitmap_get_hardware_format(
+ 	void *hardware_format = NULL;
++	unsigned stall_from = STALL_NOW();
+ 
+@@ -193,3 +227,4 @@ void *_texture_cache_bitmap_get_hardware_format(
+ 		{
+-			texture_cache_start_loading_bitmap((struct bitmap_data *)bitmap, block);
++			if (!texture_cache_start_loading_bitmap((struct bitmap_data *)bitmap, block) && block) softer_load((struct bitmap_data *)bitmap);
++			early_group(bitmap);
+ 		}
+@@ -241,10 +276,22 @@ void *_texture_cache_bitmap_get_hardware_format(
+ 
++	port_wait_note(STALL_TEXTURE, stall_from, bitmap->pixels_size, bitmap->tag_index);
++
+ 	if (block && !hardware_format)
+ 	{
++#ifndef PORT_PLAYER
++		{ static void const *port_said[16]; static int port_said_n; int k; for (k = 0; k<16 && port_said[k]!=bitmap; k++); if (k==16) { port_said[port_said_n++&15] = bitmap; port_log("texture memory full: %s, %d KB", tag_get_name(bitmap->tag_index), bitmap->pixels_size>>10); } }
++#endif
+ 		if (system_milliseconds() - last_stabbed_time > TEXTURE_CACHE_STABBED_REPORT_INTERVAL_MILLISECONDS)
+ 		{
++			unsigned wait_log = STALL_NOW();
++
++#ifndef PORT_PLAYER
+ 			terminal_printf(global_real_argb_purple, "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
++#endif
++			{ extern int port_pictures, hud_sharp_rest; hud_sharp_rest = port_pictures + 1200; }		/* the level needs the place of the redrawn HUD pictures */
+ 			error(_error_silent, "YOU GOT STABBED!!!! double-click \"GETSTABBED.BAT\" on your PC now!!!");
++#ifndef PORT_PLAYER
+ 			terminal_printf(global_real_argb_purple, "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
+-			lruv_debug_to_file(
++#endif
++			if (!(port_opt[O_quiet_disk] & 1)) lruv_debug_to_file(	/* the original reads its game from a disc and never can write this file; here it is on the disk */
+ 				"d:\\stabbed.txt",
+@@ -255,2 +302,3 @@ void *_texture_cache_bitmap_get_hardware_format(
+ 				texture_cache_name_block_proc);
++			port_wait_note(WAIT_LOG_STABBED, wait_log, bitmap->pixels_size, bitmap->tag_index);
+ 			last_stabbed_time = system_milliseconds();
+@@ -265,2 +313,157 @@ void *_texture_cache_bitmap_get_hardware_format(
+ 
++/* 2,900 times in a step and its two pictures, and all but never anything else: the texture is there and ready */
++void *_texture_cache_bitmap_get_hardware_format(
++	struct bitmap_data const *bitmap,
++	boolean block,
++	boolean load)
++{
++	if (TEST_FLAG(bitmap->flags, _bitmap_cached_bit) && bitmap->cache_block_index != NONE)
++	{
++		struct texture_datum *texture = texture_get(bitmap->cache_block_index);
++
++		if (texture->available && texture->postprocessed)
++		{
++			lruv_block_touch(xbox_texture_cache_globals.cache, bitmap->cache_block_index);
++			return &texture->texture;
++		}
++	}
++
++	return port_texture_get_slowly(bitmap, block, load);
++}
++
++/* stall_from: memory for the copies of a checkpoint that is written while the game goes on (port/disk/checkpoint.h), as textures nobody can push out */
++enum { PORT_LOANS = 8, PORT_LOAN_AGE = 60 };
++static struct bitmap_data port_loan[PORT_LOANS];
++static long port_loan_count;
++#include "port/memory/softer_textures.h"
++
++void port_texture_loan_end(
++	void)
++{
++	while (port_loan_count > 0)
++	{
++		long block_index = port_loan[--port_loan_count].cache_block_index;
++
++		texture_get(block_index)->available = TRUE;
++		lruv_block_delete(xbox_texture_cache_globals.cache, block_index);
++	}
++
++	return;
++}
++
++/* sharp_pictures: a texture made by this program. It has no place of its own: whatever is needed more pushes it out, and then own->cache_block_index is NONE */
++IDirect3DBaseTexture8 *port_texture_own(
++	struct bitmap_data *own,
++	long size,
++	long tag_index)
++{
++	struct texture_datum *texture;
++	long block_index;
++
++	if (xbox_texture_cache_globals.stolen_memory || port_loan_count || port_lruv_hole_age(xbox_texture_cache_globals.cache, size) < 60) return NULL;	/* only where nothing was drawn for a second */
++	block_index = lruv_block_new(xbox_texture_cache_globals.cache, size);
++	if (block_index == NONE) return NULL;
++	datum_new_at_index(xbox_texture_cache_globals.textures, block_index);
++	texture = texture_get(block_index);
++	SET_FLAG(own->flags, _bitmap_cached_bit, TRUE);
++	own->cache_block_index = block_index;
++	own->tag_index = tag_index;
++	own->pixels_size = size;
++	own->base_address = texmem_address(lruv_block_get_address(xbox_texture_cache_globals.cache, block_index));
++	texture->bitmap = own;
++	texture->texture.Common = D3DCOMMON_TYPE_TEXTURE | 1;
++	texture->texture.Data = 0;
++	texture->texture.Lock = 0;
++	texture->texture.Format = 0;
++	texture->texture.Size = 0;
++	texture->available = texture->postprocessed = TRUE;
++	IDirect3DBaseTexture8_Register(&texture->texture, own->base_address);
++
++	return &texture->texture;
++}
++
++void port_texture_own_end(
++	struct bitmap_data *own)
++{
++	lruv_block_delete(xbox_texture_cache_globals.cache, own->cache_block_index);
++
++	return;
++}
++
++static int port_loan_anywhere;	/* wait_log: also from the pieces of texmem */
++static long port_loan_age; long port_loan_ages[4];	/* how often each age was enough; last: none */
++
++boolean port_texture_loan_try(
++	byte **pieces,
++	long count,
++	long size)
++{
++	while (port_loan_count < count)
++	{
++		struct bitmap_data *bitmap = &port_loan[port_loan_count];
++		struct texture_datum *texture;
++		long block_index;
++
++		long all = texmem_listed && !port_loan_anywhere ? port_lruv_limit(xbox_texture_cache_globals.cache, texmem_runs[0].first - 1) : 0;	/* only from the cache's own memory */
++		boolean none = port_lruv_hole_age(xbox_texture_cache_globals.cache, size) < port_loan_age ||
++			(block_index = lruv_block_new(xbox_texture_cache_globals.cache, size)) == NONE;
++
++		if (all) port_lruv_limit(xbox_texture_cache_globals.cache, all);
++		if (none)
++		{
++			port_texture_loan_end();
++			return FALSE;
++		}
++
++		datum_new_at_index(xbox_texture_cache_globals.textures, block_index);
++		texture = texture_get(block_index);
++		bitmap->cache_block_index = block_index;
++		bitmap->tag_index = global_scenario_index;
++		texture->bitmap = bitmap;
++		texture->texture.Common = D3DCOMMON_TYPE_TEXTURE | 1;
++		texture->texture.Data = 0;
++		texture->texture.Lock = 0;
++		texture->available = FALSE;	/* locked */
++		pieces[port_loan_count++] = (byte *)texmem_address(lruv_block_get_address(xbox_texture_cache_globals.cache, block_index));	/* in the main cache: base_address + the same, as before */
++	}
++
++	return TRUE;
++}
++
++int port_texture_loan(
++	byte **pieces,
++	int count,
++	unsigned long size)
++{
++	static short const ages[3] = { PORT_LOAN_AGE, 30, 10 };
++	int i;
++
++	if (xbox_texture_cache_globals.stolen_memory || port_loan_count != 0) return FALSE;
++	for (i = 0; i < 3; i++)
++	{
++		port_loan_age = ages[i];
++		if (port_texture_loan_try(pieces, count, size)) { port_loan_ages[i]++; return TRUE; }
++	}
++	port_loan_ages[3]++;
++
++	return FALSE;
++}
++
++/* wait_log: a checkpoint that finds no room for its copies is written while the game stands still, 120 to 170 ms (benchmarks of true 1080p; the b30 battle at 720p on the PC: half of all).
++   The old way wants four holes of 288 KB, all in the cache's main piece. Here: eight of 144 KB, and the pieces of texmem count too (they are write-combined like the main one) */
++int port_loan_softly(
++	byte **pieces,
++	int count,
++	unsigned long size)
++{
++	int i, granted;
++
++	if (count > PORT_LOANS / 2) return FALSE;
++	port_loan_anywhere = TRUE;
++	granted = port_texture_loan(pieces, 2 * count, size / 2);
++	port_loan_anywhere = FALSE;
++
++	return granted;
++}
++
+ void *texture_cache_steal_memory(
+@@ -269,3 +472,3 @@ void *texture_cache_steal_memory(
+ 	long stolen_page_count = size / TEXTURE_CACHE_PAGE_SIZE + 1;
+-	long remaining_page_count = TEXTURE_CACHE_PAGE_COUNT - 2 * TEXTURE_CACHE_STOLEN_MEMORY_GUARD_SIZE / TEXTURE_CACHE_PAGE_SIZE - stolen_page_count;
++	long remaining_page_count = port_texture_pages - 2 * TEXTURE_CACHE_STOLEN_MEMORY_GUARD_SIZE / TEXTURE_CACHE_PAGE_SIZE - stolen_page_count;
+ 	char *lower_guard_address = (char *)physical_memory_get_texture_cache_base_address() + (remaining_page_count << TEXTURE_CACHE_PAGE_SIZE_BITS);
+@@ -278,3 +481,25 @@ void *texture_cache_steal_memory(
+ 
+-	lruv_resize(xbox_texture_cache_globals.cache, remaining_page_count);
++	/* lent twice, both would write to the same memory (a film is playing and the copy of a map starts) */
++	if (xbox_texture_cache_globals.stolen_memory)
++	{
++		port_log("texture memory is lent already, no %d KB", size >> 10);
++		return NULL;
++	}
++	port_stall_finish();
++	{
++		void *lent = port_depth_lend(size);
++
++		if (lent)
++		{
++			xbox_texture_cache_globals.stolen_memory = TRUE;
++			return lent;
++		}
++	}
++	if (remaining_page_count <= 0)
++	{	/* going on would take pages below the cache */
++		port_log("NOT ENOUGH TEXTURE MEMORY to lend %d KB: %d pages", size >> 10, port_texture_pages);
++		return NULL;
++	}
++	texmem_leave(0);
++	lruv_resize(xbox_texture_cache_globals.cache, remaining_page_count * PORT_SMALL_PAGES);
+ 	XPhysicalProtect(stolen_address, stolen_size, PAGE_READWRITE);
+@@ -292,8 +517,16 @@ void texture_cache_return_memory(
+ 
+-	lruv_resize(xbox_texture_cache_globals.cache, TEXTURE_CACHE_PAGE_COUNT);
++	if (port_depth_lent)
++	{
++		port_depth_back();
++		xbox_texture_cache_globals.stolen_memory = FALSE;
++		texmem_enter();
++		return;
++	}
++	lruv_resize(xbox_texture_cache_globals.cache, port_texture_pages * PORT_SMALL_PAGES);
+ 	XPhysicalProtect(
+ 		physical_memory_get_texture_cache_base_address(),
+-		TEXTURE_CACHE_PAGE_COUNT << TEXTURE_CACHE_PAGE_SIZE_BITS,
++		port_texture_pages << TEXTURE_CACHE_PAGE_SIZE_BITS,
+ 		PAGE_READWRITE | PAGE_WRITECOMBINE);
+ 	xbox_texture_cache_globals.stolen_memory = FALSE;
++	texmem_enter();
+ 
+@@ -305,5 +538,8 @@ void texture_cache_flush(
+ {
++	port_stall_finish();	/* its copies lie here */
+ 	IDirect3DDevice8_KickPushBuffer(global_d3d_device);
+ 	IDirect3DDevice8_IsBusy(global_d3d_device);
++	texmem_leave(0);
+ 	lruv_flush(xbox_texture_cache_globals.cache);
++	texmem_enter();
+ 
+@@ -325,3 +561,3 @@ static void texture_cache_delete_block_proc(
+ 
+-	while (texture_cache_locked_block_proc(block_index));
++	{ unsigned stall_from = STALL_NOW(); while (texture_cache_locked_block_proc(block_index)) if (port_opt[O_ordered_reads]) SwitchToThread(); port_wait_note(STALL_TEXTURE_FREE, stall_from, texture->bitmap->pixels_size, texture->bitmap->tag_index); }
+ 
+@@ -349,3 +585,22 @@ static boolean texture_cache_start_loading_bitmap(
+ 	long cache_block_index;
+-	long size = rasterizer_xbox_bitmap_get_pixel_data_size(bitmap);
++	long size;
++
++	/* 1920x1080 leaves so little memory for textures that some, the ammunition count too, found no place at all. There the large ones go without their finest level, which lies first.
++	   Done at the first loading, once: the mark is a bit of the flags which the game does not use, and comes fresh from the disk with each level */
++	if (PORT_1080 && !PORT_TRUE1080 && port_native && port_texture_pages_kept + port_texmem_pages / 4 < 740 && !TEST_FLAG(bitmap->flags, PORT_BITMAP_SEEN))
++	{
++		SET_FLAG(bitmap->flags, PORT_BITMAP_SEEN, TRUE);
++		if (bitmap->type == _bitmap_type_2d && bitmap->mipmap_count > 1 && !TEST_FLAG(bitmap->flags, _bitmap_linear_bit) &&
++			MAX(bitmap->width, bitmap->height) >= PORT_LARGE_TEXTURE && MIN(bitmap->width, bitmap->height) >= 32)
++		{
++			long finest = bitmap_mipmap_get_pixel_data_size(bitmap, 0);
++
++			bitmap->width /= 2;
++			bitmap->height /= 2;
++			bitmap->mipmap_count--;
++			bitmap->pixels_size -= finest;
++			bitmap->pixels_offset += finest;
++		}
++	}
++	size = rasterizer_xbox_bitmap_get_pixel_data_size(bitmap);
+ 
+@@ -356,3 +611,3 @@ static boolean texture_cache_start_loading_bitmap(
+ 	{
+-		char *base_address = (char *)xbox_texture_cache_globals.base_address + lruv_block_get_address(xbox_texture_cache_globals.cache, cache_block_index);
++		char *base_address = texmem_address(lruv_block_get_address(xbox_texture_cache_globals.cache, cache_block_index));
+ 		long new_texture_index = datum_new_at_index(xbox_texture_cache_globals.textures, cache_block_index);
+@@ -667 +922,3 @@ static void render_inverse_transform_screen_point(
+ }
++
++#include "port/test/texture_pieces_test.h"

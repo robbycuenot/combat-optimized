@@ -14,7 +14,7 @@ get() {  # folder, url, commit
 	git -C $1 cat-file -e $3 2>/dev/null || git -C $1 fetch -q origin $3
 	git -C $1 -c core.autocrlf=false checkout -q -f $3
 }
-get halo "${HALO_GIT:-https://github.com/punpckhdq/halo.git}" $HALO; git -C halo apply --whitespace=nowarn "$R/patches/halo.patch"
+get halo "${HALO_GIT:-https://github.com/punpckhdq/halo.git}" $HALO; for p in "$R"/patches/halo/*.patch; do git -C halo apply --whitespace=nowarn "$p"; done
 get opence "${OPENCE_GIT:-https://github.com/OpenCommunityEdition/OpenCE.git}" $OPENCE; rm -rf xdk; cp -r opence/port/include/xdk xdk; (cd xdk; patch -s -p1 < "$R/patches/opence-xdk.patch")
 [ -n "$NXDK" ] || { get nxdk "${NXDK_GIT:-https://github.com/XboxDev/nxdk.git}" $NX; git -C nxdk submodule -q update --init lib/pdclib; export NXDK=$WORK/nxdk
 	sed -i '/lib\/net/d' $NXDK/Makefile	# not needed here, and its sources are not fetched

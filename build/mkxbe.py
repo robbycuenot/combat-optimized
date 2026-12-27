@@ -43,7 +43,7 @@ for i,(n_,f_,va_,vs_,raw_) in enumerate(out):
         b_=bytearray(raw_); o_=0x19704a-va_; assert b_[o_:o_+7]==bytes.fromhex('833d100082fe04') and b_[o_+0x4d:o_+0x56]==bytes.fromhex('833d100082fe0472f7'),b_[o_:o_+0x56].hex()
         b_[o_+6]=0x60; b_[o_+0x4d:o_+0x56]=b'\x90'*9; out[i]=(n_,f_,va_,vs_,bytes(b_)); print('sound filter patched'); break
 else: raise SystemExit('sound library not found')
-# Direct3D asks where the chip reads. When that is outside its own stream it is in a kept list (port/lists.c): four places
+# Direct3D asks where the chip reads. When that is outside its own stream it is in a kept list (port/chip/corner_lists.c): four places
 where=int(_re.search(r'_port_where\s+([0-9a-f]{8,16})',open('out/halo.map').read())[1],16); done_=0
 for i,(n_,f_,va_,vs_,raw_) in enumerate(out):
     b_=bytearray(raw_)
@@ -52,7 +52,7 @@ for i,(n_,f_,va_,vs_,raw_) in enumerate(out):
             o_=a_-va_; assert b_[o_:o_+20]==bytes.fromhex(old_+'83e0fe0d00000080'),(hex(a_),b_[o_:o_+20].hex()); b_[o_:o_+20]=b'\xe8'+struct.pack('<i',where-a_-5)+b'\x90'*15; done_+=1
     out[i]=(n_,f_,va_,vs_,bytes(b_))
 assert done_==4; print('read position patched',hex(where))
-# faster versions of Direct3D functions: a jump over the start of the old one (table in port/xdk_fast.c)
+# faster versions of Direct3D functions: a jump over the start of the old one (table in port/chip/d3d_fast.c)
 hooks=int(_re.search(r'_port_xdk_hooks\s+([0-9a-f]{8,16})',open('out/halo.map').read())[1],16); at_=lambda a:next(raw[a-va:] for nm,va,vs,raw,fl in new if va<=a<va+len(raw)); T_=at_(hooks); k_=0
 while struct.unpack_from('<I',T_,k_*12)[0]:
     old_,to_,by_=struct.unpack_from('<3I',T_,k_*12); k_+=1
@@ -67,7 +67,7 @@ for i,(n_,f_,va_,vs_,raw_) in enumerate(out):
         b_=bytearray(raw_); o_=0x1885a1-va_; assert b_[o_]==0xe8 and struct.unpack_from('<i',b_,o_+1)[0]+0x1885a6==0x188180; b_[o_:o_+5]=b'\x90'*5; out[i]=(n_,f_,va_,vs_,bytes(b_)); print('second start removed'); break
 else: raise SystemExit('MakeSpace not found')
 for nm,va,vs,raw,fl in new: out.append((nm,fl,va,vs,raw))
-table=open('port/film.tab','rb').read(); va=max(va+vs for _,va,vs,_,_ in new)+0xfff&~0xfff; out.append(('FILMTAB',4,va,len(table),table))      # the intro film's motion, read from the file by port/setup13.c, never loaded
+table=open('port/film/film_motion.tab','rb').read(); va=max(va+vs for _,va,vs,_,_ in new)+0xfff&~0xfff; out.append(('FILMTAB',4,va,len(table),table))      # the intro film's motion, read from the file by port/menu/first_start.c, never loaded
 out.sort(key=lambda s:s[2])
 for a,b in zip(out,out[1:]): assert a[2]+a[3]<=b[2],(a[0],b[0])
 kept=lambda v:any(s[2]<=v<s[2]+s[3] for s in out)

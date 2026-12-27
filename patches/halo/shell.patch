@@ -1,0 +1,8 @@
+diff --git a/source/shell/shell_xbox.c b/source/shell/shell_xbox.c
+index ab757e00564fcc26e3ff8052bd050169d1768ed6..6632bb3b67326df8ace6e0a6612c19906f15e103 100644
+--- a/source/shell/shell_xbox.c
++++ b/source/shell/shell_xbox.c
+@@ -86,2 +86,3 @@ int main(
+ 	fuck_code_in_the_eye();
++	{ extern void port_fixed_memory(void); port_fixed_memory(); }
+ 	rasterizer_preinitialize__fill_you_up_with_the_devils_cock();

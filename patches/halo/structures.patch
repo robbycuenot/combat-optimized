@@ -1,0 +1,4103 @@
+diff --git a/source/structures/cluster_partitions.c b/source/structures/cluster_partitions.c
+index f9ff6ec9048c2e73afb69dbac5255723eb0eb1fd..8f690b4b5dff56e3b2a85388520a13c945d87edd 100644
+--- a/source/structures/cluster_partitions.c
++++ b/source/structures/cluster_partitions.c
+@@ -14,2 +14,5 @@ CLUSTER_PARTITIONS.C
+ #include "reference_lists.h"
++#include "port/system/port.h"
++#define NEARBY_PACKS_CODE
++#include "port/collision/packed_spheres.h"
+ 
+@@ -34,2 +37,10 @@ static long *cluster_partition_get_first_reference(struct cluster_partition cons
+ 
++extern struct cluster_partition collideable_object_cluster_partition;
++unsigned long search_lists; /* port/simulation/scenery_tail.h */
++unsigned long sight_partition; /* grows with every change: port/simulation/line_of_sight.h */
++
++extern long port_state_loaded; static void cluster_partition_add(struct cluster_partition *partition, long datum_index, long *first_cluster_reference, short const *spanning_cluster_indices, short spanning_cluster_count);
++#define MOVING_PARTITIONS
++#include "port/simulation/moving_relink.h"
++
+ /* ---------- public code */
+@@ -65,2 +76,3 @@ void cluster_partition_make_valid(
+ {
++	nearby_pack_void(partition); search_lists++;
+ 	memset(
+@@ -78,2 +90,3 @@ void cluster_partition_make_invalid(
+ {
++	nearby_pack_void(partition); search_lists++;
+ 	if (partition->cluster_reference_data->valid)
+@@ -94,2 +107,3 @@ void cluster_partition_delete(
+ {
++	nearby_pack_void(partition); search_lists++;
+ 	if (partition->cluster_first_data_references)
+@@ -122,3 +136,4 @@ void cluster_partition_reconnect(
+ 	short spanning_cluster_count;
+-	short spanning_cluster_index;
++
++	if (partition == &collideable_object_cluster_partition) sight_partition++;
+ 
+@@ -143,2 +158,16 @@ void cluster_partition_reconnect(
+ 
++	cluster_partition_add(partition, datum_index, first_cluster_reference, spanning_cluster_indices, spanning_cluster_count);
++
++	return;
++}
++
++static void cluster_partition_add(
++	struct cluster_partition *partition,
++	long datum_index,
++	long *first_cluster_reference,
++	short const *spanning_cluster_indices,
++	short spanning_cluster_count)
++{
++	short spanning_cluster_index;
++
+ 	for (spanning_cluster_index = 0; spanning_cluster_index < spanning_cluster_count; spanning_cluster_index++)
+@@ -146,2 +175,3 @@ void cluster_partition_reconnect(
+ 		short cluster_index = spanning_cluster_indices[spanning_cluster_index];
++		long before = *cluster_partition_get_first_reference(partition, cluster_index);
+ 
+@@ -152,2 +182,3 @@ void cluster_partition_reconnect(
+ 			datum_index);
++		if (nearby_state == 1 && partition == &collideable_object_cluster_partition && *cluster_partition_get_first_reference(partition, cluster_index) != before) nearby_pack_put(datum_index, cluster_index);
+ 	}
+@@ -166,2 +197,4 @@ void cluster_partition_disconnect(
+ 
++	if (partition == &collideable_object_cluster_partition) sight_partition++;
++	if ((partition == &collideable_object_cluster_partition || partition == &noncollideable_object_cluster_partition) && object_get(datum_index)->object.type >= _object_type_scenery) search_lists++;
+ 	reference_index = *first_cluster_reference;
+@@ -176,2 +209,3 @@ void cluster_partition_disconnect(
+ 			datum_index);
++		if (nearby_state == 1 && partition == &collideable_object_cluster_partition) nearby_pack_take(datum_index, cluster_index);
+ 		reference_index = reference->next_reference_index;
+@@ -222,2 +256,3 @@ void cluster_partition_copy(
+ {
++	nearby_pack_void(destination); search_lists++;
+ 	memcpy(
+diff --git a/source/structures/leaf_map.c b/source/structures/leaf_map.c
+index 815bd9401eaf9851fd9d1dc89883436b9b65ccd8..8b7d2bdbbc29529d11fd2cfa48fdae142fca5d84 100644
+--- a/source/structures/leaf_map.c
++++ b/source/structures/leaf_map.c
+@@ -221,3 +221,3 @@ static void leaf_map_build_leaf_faces(
+ 	short child_index;
+-	struct bsp3d_node *node = TAG_BLOCK_GET_ELEMENT(&leaf_map->bsp->nodes, node_index, struct bsp3d_node);
++	struct bsp3d_node *node = COL_NODE(&leaf_map->bsp->nodes, node_index);
+ 
+@@ -227,7 +227,7 @@ static void leaf_map_build_leaf_faces(
+ 
+-		if (node->child_indices[child_index] & LONG_MIN)
++		if (COL_NODE_CHILD(node, child_index) & LONG_MIN)
+ 		{
+-			if (node->child_indices[child_index] != NONE)
++			if (COL_NODE_CHILD(node, child_index) != NONE)
+ 			{
+-				leaf_map_build_leaf_faces_for_leaf(leaf_map, node->child_indices[child_index]);
++				leaf_map_build_leaf_faces_for_leaf(leaf_map, COL_NODE_CHILD(node, child_index));
+ 			}
+@@ -236,3 +236,3 @@ static void leaf_map_build_leaf_faces(
+ 		{
+-			leaf_map_build_leaf_faces(leaf_map, node->child_indices[child_index]);
++			leaf_map_build_leaf_faces(leaf_map, COL_NODE_CHILD(node, child_index));
+ 		}
+@@ -266,3 +266,3 @@ static void leaf_map_build_leaf_face_for_leaf_on_node(
+ 	short levels_up;
+-	real_plane3d *reference_plane = TAG_BLOCK_GET_ELEMENT(&leaf_map->bsp->planes, TAG_BLOCK_GET_ELEMENT(&leaf_map->bsp->nodes, index_from_node(node), struct bsp3d_node)->plane, real_plane3d);
++	real_plane3d *reference_plane = TAG_BLOCK_GET_ELEMENT(&leaf_map->bsp->planes, COL_NODE_PLANE(COL_NODE(&leaf_map->bsp->nodes, index_from_node(node))), real_plane3d);
+ 
+@@ -278,3 +278,3 @@ static void leaf_map_build_leaf_face_for_leaf_on_node(
+ 			short intersection;
+-			real_plane3d other_plane = *TAG_BLOCK_GET_ELEMENT(&leaf_map->bsp->planes, TAG_BLOCK_GET_ELEMENT(&leaf_map->bsp->nodes, index_from_node(traversal_node), struct bsp3d_node)->plane, real_plane3d);
++			real_plane3d other_plane = *TAG_BLOCK_GET_ELEMENT(&leaf_map->bsp->planes, COL_NODE_PLANE(COL_NODE(&leaf_map->bsp->nodes, index_from_node(traversal_node))), real_plane3d);
+ 
+@@ -412,3 +412,3 @@ static void leaf_map_build_portals(
+ 	short child_index;
+-	struct bsp3d_node *node = TAG_BLOCK_GET_ELEMENT(&leaf_map->bsp->nodes, node_index, struct bsp3d_node);
++	struct bsp3d_node *node = COL_NODE(&leaf_map->bsp->nodes, node_index);
+ 
+@@ -418,5 +418,5 @@ static void leaf_map_build_portals(
+ 
+-		if (node->child_indices[child_index] & LONG_MIN)
++		if (COL_NODE_CHILD(node, child_index) & LONG_MIN)
+ 		{
+-			if (node->child_indices[child_index] != NONE)
++			if (COL_NODE_CHILD(node, child_index) != NONE)
+ 			{
+@@ -425,3 +425,3 @@ static void leaf_map_build_portals(
+ 					NONE,
+-					index_from_node(node->child_indices[child_index]),
++					index_from_node(COL_NODE_CHILD(node, child_index)),
+ 					0,
+@@ -432,3 +432,3 @@ static void leaf_map_build_portals(
+ 		{
+-			leaf_map_build_portals(leaf_map, node->child_indices[child_index]);
++			leaf_map_build_portals(leaf_map, COL_NODE_CHILD(node, child_index));
+ 		}
+@@ -452,5 +452,5 @@ static boolean find_like_crossing(
+ 		long traversal_node = node_stack_read(levels_up);
+-		struct bsp3d_node *node = TAG_BLOCK_GET_ELEMENT(&leaf_map->bsp->nodes, index_from_node(traversal_node), struct bsp3d_node);
++		struct bsp3d_node *node = COL_NODE(&leaf_map->bsp->nodes, index_from_node(traversal_node));
+ 
+-		if (node->plane == plane_index)
++		if (COL_NODE_PLANE(node) == plane_index)
+ 		{
+@@ -474,5 +474,5 @@ static void leaf_map_build_portals_from_leaf(
+ 	boolean side;
+-	struct bsp3d_node *node = TAG_BLOCK_GET_ELEMENT(&leaf_map->bsp->nodes, node_index, struct bsp3d_node);
++	struct bsp3d_node *node = COL_NODE(&leaf_map->bsp->nodes, node_index);
+ 	long first_traversal_node = ancestor_node_index == NONE ? node_stack_read(levels_up) : NONE;
+-	boolean plane_on_stack = find_like_crossing(leaf_map, node->plane, &side);
++	boolean plane_on_stack = find_like_crossing(leaf_map, COL_NODE_PLANE(node), &side);
+ 
+@@ -490,5 +490,5 @@ static void leaf_map_build_portals_from_leaf(
+ 				{
+-					if (node->child_indices[child_index] & LONG_MIN)
++					if (COL_NODE_CHILD(node, child_index) & LONG_MIN)
+ 					{
+-						if (node->child_indices[child_index] != NONE && index_from_node(node->child_indices[child_index]) != leaf_index)
++						if (COL_NODE_CHILD(node, child_index) != NONE && index_from_node(COL_NODE_CHILD(node, child_index)) != leaf_index)
+ 						{
+@@ -498,3 +498,3 @@ static void leaf_map_build_portals_from_leaf(
+ 								leaf_index,
+-								node->child_indices[child_index]);
++								COL_NODE_CHILD(node, child_index));
+ 						}
+@@ -507,3 +507,3 @@ static void leaf_map_build_portals_from_leaf(
+ 							leaf_index,
+-							node->child_indices[child_index],
++							COL_NODE_CHILD(node, child_index),
+ 							(short)(levels_up - 1));
+@@ -562,5 +562,5 @@ static void leaf_map_build_portal_from_leaves(
+ 				struct leaf_portal *portal = TAG_BLOCK_GET_ELEMENT(&leaf_map->portals, portal_index, struct leaf_portal);
+-				real_plane3d *plane = TAG_BLOCK_GET_ELEMENT(&leaf_map->bsp->planes, TAG_BLOCK_GET_ELEMENT(&leaf_map->bsp->nodes, node_index, struct bsp3d_node)->plane, real_plane3d);
++				real_plane3d *plane = TAG_BLOCK_GET_ELEMENT(&leaf_map->bsp->planes, COL_NODE_PLANE(COL_NODE(&leaf_map->bsp->nodes, node_index)), real_plane3d);
+ 
+-				portal->plane_index = TAG_BLOCK_GET_ELEMENT(&leaf_map->bsp->nodes, node_index, struct bsp3d_node)->plane;
++				portal->plane_index = COL_NODE_PLANE(COL_NODE(&leaf_map->bsp->nodes, node_index));
+ 				projection = projection_from_vector3d(&plane->n);
+@@ -696,3 +696,3 @@ void leaf_map_get_leaf_bounds(
+ 			struct map_leaf_face *face = TAG_BLOCK_GET_ELEMENT(&leaf->faces, face_index, struct map_leaf_face);
+-			real_plane3d *plane = TAG_BLOCK_GET_ELEMENT(&leaf_map->bsp->planes, TAG_BLOCK_GET_ELEMENT(&leaf_map->bsp->nodes, face->node_index, struct bsp3d_node)->plane, real_plane3d);
++			real_plane3d *plane = TAG_BLOCK_GET_ELEMENT(&leaf_map->bsp->planes, COL_NODE_PLANE(COL_NODE(&leaf_map->bsp->nodes, face->node_index)), real_plane3d);
+ 			short projection = projection_from_vector3d(&plane->n);
+@@ -864,3 +864,3 @@ boolean leaf_map_leaf_spans_polygon(
+ 		struct map_leaf_face *face = TAG_BLOCK_GET_ELEMENT(&leaf->faces, face_index, struct map_leaf_face);
+-		real_plane3d *face_plane = TAG_BLOCK_GET_ELEMENT(&leaf_map->bsp->planes, TAG_BLOCK_GET_ELEMENT(&leaf_map->bsp->nodes, face->node_index, struct bsp3d_node)->plane, real_plane3d);
++		real_plane3d *face_plane = TAG_BLOCK_GET_ELEMENT(&leaf_map->bsp->planes, COL_NODE_PLANE(COL_NODE(&leaf_map->bsp->nodes, face->node_index)), real_plane3d);
+ 		short face_projection = projection_from_vector3d(&face_plane->n);
+@@ -978,3 +978,3 @@ static void leaf_face_get_vertex3d(
+ {
+-	real_plane3d *plane = TAG_BLOCK_GET_ELEMENT(&map->bsp->planes, TAG_BLOCK_GET_ELEMENT(&map->bsp->nodes, face->node_index, struct bsp3d_node)->plane, real_plane3d);
++	real_plane3d *plane = TAG_BLOCK_GET_ELEMENT(&map->bsp->planes, COL_NODE_PLANE(COL_NODE(&map->bsp->nodes, face->node_index)), real_plane3d);
+ 	short projection = projection_from_vector3d(&plane->n);
+diff --git a/source/structures/structure_detail_objects.c b/source/structures/structure_detail_objects.c
+index f88c54a8f1174fabad267bfcd6b0e386b74de1cc..899a08bf31527bfe3b7b280ac9a9590e734727eb 100644
+--- a/source/structures/structure_detail_objects.c
++++ b/source/structures/structure_detail_objects.c
+@@ -97,2 +97,4 @@ void structure_detail_objects_dispose(
+ 
++long port_state_loads;		/* how often a saved game was loaded: this is called after each (game_state.c) */
++
+ void structure_detail_objects_flush(
+@@ -100,2 +102,3 @@ void structure_detail_objects_flush(
+ {
++	port_state_loads++;
+ 	get_local_player_datum(0)->last_cell_coord.initialized = FALSE;
+diff --git a/source/structures/structure_render.c b/source/structures/structure_render.c
+index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..aa2d5f8a47c118f5658688079df05be9d1a2a3d8 100644
+--- a/source/structures/structure_render.c
++++ b/source/structures/structure_render.c
+@@ -6,2 +6,5 @@ STRUCTURE_RENDER.C
+ 
++#ifndef PORT_OFFCHECK
++#define PORT_OFFCHECK 0      /* 1 only in the offline check */
++#endif
+ #include "cseries.h"
+@@ -19,2 +22,4 @@ STRUCTURE_RENDER.C
+ #include "breakable_surfaces.h"
++#include <xmmintrin.h>
++#include "port/world/marked_surfaces.h"
+ 
+@@ -47,2 +52,26 @@ struct structure_render_globals
+ 
++/* The visible surfaces that belong to one material, found once for each picture; every pass and every light and shadow goes through this list instead
++   of the surfaces and materials. It lives where the numbers of the visible surfaces were, which nothing else reads. */
++struct surface_run
++{
++	struct structure_material *material;
++	struct shader *shader;
++	struct bitmap_data *lightmap;
++	long end_surface_index;		/* of the material */
++	long first_triangle_index;
++	short triangle_count;
++	short material_number;		/* counted through all lightmaps, only with port/world/kept_triangles.h */
++	boolean first_of_lightmap;
++	boolean last_of_lightmap;
++	boolean transparent;
++	boolean pad;
++};
++
++enum
++{
++	MAXIMUM_SURFACE_RUNS = MAXIMUM_RENDERED_ENVIRONMENT_SURFACES * sizeof(long) / sizeof(struct surface_run),
++};
++
++#define surface_runs ((struct surface_run *)render.environment_surface_indices)
++
+ /* ---------- prototypes */
+@@ -50,5 +79,8 @@ struct structure_render_globals
+ static boolean compare_surface_indices(long index1, long index2);
+-static void structure_render_dynamic_triangles_from_bitvector(short surface_count, long *result_surface_indices, unsigned long *surface_flags, struct rasterizer_triangle *triangles);
++static boolean structure_render_build_runs(void);
++static void structure_render_runs(long dynamic_triangles_index, void (*begin_lightmap)(struct bitmap_data const *lightmap), void (*draw_triangles)(struct shader const *shader, short shader_permutation_index, long dynamic_triangles_index, long first_triangle_index, long triangle_count, struct vertex_buffer const *vertex_buffer), void (*end_lightmap)(void), void (*draw_transparent_triangles)(struct shader const *shader, short shader_permutation_index, struct bitmap_data const *lightmap, long dynamic_triangles_index, long first_triangle_index, long triangle_count, struct vertex_buffer const *vertex_buffers, real_point3d const *centroid, real_plane3d const *plane, real_vector3d const *vector, struct render_lighting const *lighting, unsigned long geometry_flags));
+ static void structure_render_dynamic_triangles_from_indices(short surface_count, long *surface_indices, struct rasterizer_triangle *triangles);
+-static long structure_render_build_dynamic_triangles(long *surface_indices, short surface_count, unsigned long *surface_flags);
++static long structure_render_build_dynamic_triangles(long *surface_indices, short surface_count);
++static long structure_render_build_environment(void);
++static void structure_render_some_surfaces(long const *surface_indices, short surface_count, long dynamic_triangles_index, void (*draw_triangles)(struct shader const *shader, short shader_permutation_index, long dynamic_triangles_index, long first_triangle_index, long triangle_count, struct vertex_buffer const *vertex_buffer));
+ static void structure_render_pass(long *surface_indices, short surface_count, long dynamic_triangles_index, void (*begin_lightmap)(struct bitmap_data const *lightmap), void (*draw_triangles)(struct shader const *shader, short shader_permutation_index, long dynamic_triangles_index, long first_triangle_index, long triangle_count, struct vertex_buffer const *vertex_buffer), void (*end_lightmap)(void), void (*draw_transparent_triangles)(struct shader const *shader, short shader_permutation_index, struct bitmap_data const *lightmap, long dynamic_triangles_index, long first_triangle_index, long triangle_count, struct vertex_buffer const *vertex_buffers, real_point3d const *centroid, real_plane3d const *plane, real_vector3d const *vector, struct render_lighting const *lighting, unsigned long geometry_flags));
+@@ -74,2 +106,4 @@ static struct profile_section render_structure_shadows_draw_section = {"render_s
+ static struct structure_render_globals structure_render_globals;
++static long surface_run_count;		/* NONE: too many, the surfaces are listed instead */
++#include "port/world/kept_triangles.h"
+ 
+@@ -83,6 +117,3 @@ void structure_render_preprocess(
+ 	profile_enter(render_structure_build_triangle_arrays_section);
+-	structure_render_globals.environment_triangles_index = structure_render_build_dynamic_triangles(
+-		render.environment_surface_indices,
+-		render.environment_surface_count,
+-		render.environment_surface_flags);
++	structure_render_globals.environment_triangles_index = structure_render_build_environment();
+ 	profile_exit(render_structure_build_triangle_arrays_section);
+@@ -129,2 +160,77 @@ void structure_render_set_fog_offset(
+ 
++/* ---- lightmap and textures in one pass (rasterizer_xbox_environment.c): only where nothing is drawn between the two that adds light */
++extern int port_opt[], port_light_marking;
++extern boolean port_texture_mergeable(struct shader const *shader);
++extern void lights_render_diffuse(void);
++extern long decal_get_first_decal_index(short cluster_index, short layer);
++enum { PORT_MERGED = 32 };
++struct vertex_buffer const *port_merged_runs[PORT_MERGED]; long port_merged_count;
++
++static void port_merged_remove(struct vertex_buffer const *vertices)
++{
++	long i, n = 0;
++	for (i = 0; i < port_merged_count; i++) if (port_merged_runs[i] != vertices) port_merged_runs[n++] = port_merged_runs[i];
++	port_merged_count = n;
++}
++
++static void port_merged_light(long const *surfaces, long count)		/* NULL: everything is lit */
++{
++	struct surface_run const *run = surface_runs, *last = run + surface_run_count; long i = 0;
++	if (!surfaces) { port_merged_count = 0; return; }
++	for (; run < last && i < count; run++) if (surfaces[i] < run->end_surface_index)
++	{
++		port_merged_remove(&run->material->vertices);
++		while (i < count && surfaces[i] < run->end_surface_index) i++;
++	}
++}
++
++static void port_merged_find(void)
++{
++	long i;
++	port_merged_count = 0;
++	if (!port_opt[O_merged_wall_passes] || surface_run_count == NONE || rasterizer_globals.lightmap_mode != _rasterizer_lightmap_mode_normal) return;
++	for (i = 0; i < render.rendered_cluster_count; i++)
++	{
++		short cluster = rendered_cluster_get((short)i)->cluster_index;
++		if (decal_get_first_decal_index(cluster, 2) != NONE || decal_get_first_decal_index(cluster, 3) != NONE) return;		/* _decal_layer_light, _decal_layer_alpha_tested */
++	}
++	for (i = 0; i < surface_run_count && port_merged_count < PORT_MERGED; i++)
++		if (!surface_runs[i].transparent && surface_runs[i].lightmap && port_texture_mergeable(surface_runs[i].shader)) port_merged_runs[port_merged_count++] = &surface_runs[i].material->vertices;
++	if (port_merged_count) { port_light_marking = 1; lights_render_diffuse(); port_light_marking = 0; }
++}
++
++/* the walls that highlights of lights reach: the reflection mask of the others can go into the lightmap pass */
++extern void lights_render_specular(void);
++extern int port_specular_lights(void);
++static struct vertex_buffer const *port_highlit_runs[PORT_MERGED]; static long port_highlit_count;		/* NONE: all */
++
++boolean port_highlit_run(struct vertex_buffer const *vertices)
++{
++	long i;
++	for (i = 0; i < port_highlit_count; i++) if (port_highlit_runs[i] == vertices) return TRUE;
++	return port_highlit_count == NONE;
++}
++
++static void port_highlit_light(long const *surfaces, long count)
++{
++	struct surface_run const *run = surface_runs, *last = run + surface_run_count; long i = 0;
++	if (!surfaces) port_highlit_count = NONE;
++	for (; port_highlit_count != NONE && run < last && i < count; run++) if (surfaces[i] < run->end_surface_index)
++	{
++		if (!port_highlit_run(&run->material->vertices))
++		{
++			if (port_highlit_count == PORT_MERGED) port_highlit_count = NONE; else port_highlit_runs[port_highlit_count++] = &run->material->vertices;
++		}
++		while (i < count && surfaces[i] < run->end_surface_index) i++;
++	}
++}
++
++static void port_highlit_find(void)
++{
++	port_highlit_count = NONE;
++	if (!port_opt[O_merged_unlit_masks] || surface_run_count == NONE) return;
++	port_highlit_count = 0;
++	if (port_specular_lights()) { port_light_marking = 1; lights_render_specular(); port_light_marking = 0; }
++}
++
+ void structure_render_lightmaps(
+@@ -143,6 +249,5 @@ void structure_render_lightmaps(
+ 
++		port_merged_find(); port_highlit_find();
+ 		rasterizer_environment_lightmaps_begin();
+-		structure_render_pass(
+-			render.environment_surface_indices,
+-			render.environment_surface_count,
++		structure_render_runs(
+ 			structure_render_globals.environment_triangles_index,
+@@ -169,5 +274,3 @@ void structure_render_diffuse_texture(
+ 		rasterizer_environment_diffuse_textures_begin();
+-		structure_render_pass(
+-			render.environment_surface_indices,
+-			render.environment_surface_count,
++		structure_render_runs(
+ 			structure_render_globals.environment_triangles_index,
+@@ -198,5 +301,3 @@ void structure_render_specular_lightmaps(
+ 		rasterizer_environment_specular_lightmaps_begin();
+-		structure_render_pass(
+-			render.environment_surface_indices,
+-			render.environment_surface_count,
++		structure_render_runs(
+ 			structure_render_globals.environment_triangles_index,
+@@ -219,5 +320,3 @@ void structure_render_reflection_lightmap_masks(
+ 		rasterizer_environment_reflection_lightmap_masks_begin();
+-		structure_render_pass(
+-			render.environment_surface_indices,
+-			render.environment_surface_count,
++		structure_render_runs(
+ 			structure_render_globals.environment_triangles_index,
+@@ -239,5 +338,3 @@ void structure_render_reflection_mirrors(
+ 		rasterizer_environment_reflection_mirrors_begin();
+-		structure_render_pass(
+-			render.environment_surface_indices,
+-			render.environment_surface_count,
++		structure_render_runs(
+ 			structure_render_globals.environment_triangles_index,
+@@ -261,5 +358,3 @@ void structure_render_reflections(
+ 		rasterizer_environment_reflections_begin();
+-		structure_render_pass(
+-			render.environment_surface_indices,
+-			render.environment_surface_count,
++		structure_render_runs(
+ 			structure_render_globals.environment_triangles_index,
+@@ -285,5 +380,3 @@ void structure_render_transparent_geometry(
+ 		rasterizer_environment_transparent_geometry_begin();
+-		structure_render_pass(
+-			render.environment_surface_indices,
+-			render.environment_surface_count,
++		structure_render_runs(
+ 			structure_render_globals.environment_triangles_index,
+@@ -301,2 +394,103 @@ void structure_render_transparent_geometry(
+ 
++/* ---- the fog pass without triangles that have no fog anywhere
++   The few triangles around the camera cover up to half of the screen, and as fog starts some way off, every pixel of them is worked out only to be
++   dropped. A small table keeps the corners of surfaces near the camera; those in front of the fog become empty triangles for this pass. The table
++   only suggests: what is dropped is worked out from the corners in each picture. */
++extern int port_opt[], port_fog_free(real_plane3d *u, real *u_limit, real_plane3d *v, boolean *v_matters);
++static __forceinline long count_bits(unsigned long v);
++enum { PORT_NEAR = 64, PORT_FOGLESS = 32 };
++static struct { long surface; real_point3d corner[3]; } port_near[PORT_NEAR];
++static long port_near_next, port_near_point, port_near_key[4];
++static struct { struct rasterizer_triangle *triangle, was; } port_fogless[PORT_FOGLESS];
++static long port_fogless_count;
++
++static struct surface_run const *port_surface_run(long surface)
++{
++	struct surface_run const *run = surface_runs, *last = run + surface_run_count;
++	while (run < last && surface >= run->end_surface_index) run++;
++	return run < last && surface >= run->material->first_surface_index && !run->transparent ? run : NULL;
++}
++
++static boolean port_no_fog_at(real_point3d const *corner, real_plane3d const *u, real limit, real_plane3d const *v)
++{
++	long i;
++	for (i = 0; i < 3; i++)
++	{
++		real_vector3d const *c = (real_vector3d const *)&corner[i];
++		if (!(dot_product3d(c, &u->n) - u->d < limit) || (v && !(dot_product3d(c, &v->n) - v->d >= 0.f))) return FALSE;
++	}
++	return TRUE;
++}
++
++static void port_near_add(struct structure_bsp *bsp, long surface, real_plane3d const *u, real limit, real_plane3d const *v)
++{
++	struct surface_run const *run; struct structure_surface const *s; unsigned long const *h; long i, size; real_point3d corner[3]; real_vector3d a, b; real x, y, z;
++	for (i = 0; i < PORT_NEAR; i++) if (port_near[i].surface == surface) return;
++	if (!(run = port_surface_run(surface)) || !(h = run->material->vertices.hardware_format)) return;
++	if (run->material->vertices.type == _rasterizer_vertex_type_environment_compressed) size = sizeof(struct environment_vertex_compressed);
++	else if (run->material->vertices.type == _rasterizer_vertex_type_environment_uncompressed) size = sizeof(struct environment_vertex_uncompressed);
++	else return;
++	s = (struct structure_surface const *)bsp->surfaces.address + surface;
++	for (i = 0; i < 3; i++) corner[i] = *(real_point3d const *)((0x80000000 | h[1]) + s->vertex_indices[i] * size);
++	if (!port_no_fog_at(corner, u, limit, v)) return;
++	vector_from_points3d(&corner[0], &corner[1], &a); vector_from_points3d(&corner[0], &corner[2], &b);
++	x = a.j * b.k - a.k * b.j; y = a.k * b.i - a.i * b.k; z = a.i * b.j - a.j * b.i;
++	if (x * x + y * y + z * z < 0.25f) return;		/* small ones are not worth it */
++	memcpy(port_near[port_near_next].corner, corner, sizeof corner);
++	port_near[port_near_next].surface = surface;
++	port_near_next = (port_near_next + 1) % PORT_NEAR;
++}
++
++static void port_fogless_begin(void)
++{
++	struct structure_bsp *bsp = global_structure_bsp_get();
++	real_plane3d u, v; real limit; boolean v_matters; long i, j, k, key[4], found[PORT_FOGLESS], count = 0, first = NONE, word = 0, position = 0; struct rasterizer_triangle *triangles;
++
++	key[0] = (long)bsp ^ bsp->surfaces.count << 4; key[1] = (long)bsp->surfaces.address ^ bsp->leaves.count; key[2] = *(long *)&bsp->world_bounds; key[3] = (long)bsp->lightmaps.address ^ bsp->surface_references.count;
++	if (memcmp(key, port_near_key, sizeof key)) { memcpy(port_near_key, key, sizeof key); for (i = 0; i < PORT_NEAR; i++) port_near[i].surface = NONE; }
++	if (port_fog_free(&u, &limit, &v, &v_matters) != 1) return;
++	for (k = 0; k < 2; k++)		/* look for surfaces around two of eight points in front of the camera, the next two in the next picture: ahead, to the left, up */
++	{
++		static real const at[8][3] = { {1.f,0.f,-1.f}, {5.5f,0.f,-1.f}, {3.f,1.6f,-1.f}, {5.5f,-3.5f,-1.f}, {3.f,-1.6f,-1.f}, {5.5f,3.5f,-1.f}, {3.f,0.f,-2.5f}, {3.f,0.f,.7f} };
++		real_vector3d const *f = &global_window_parameters.camera.forward; real_point3d p = global_window_parameters.camera.position; real const *o = at[port_near_point]; long list[64], n;
++		port_near_point = (port_near_point + 1) & 7;
++		p.x += f->i * o[0] - f->j * o[1]; p.y += f->j * o[0] + f->i * o[1]; p.z += f->k * o[0] + o[2];
++		n = structure_visibility_build_surfaces(list, 64, &p, 1.9f, NULL, 0, NULL, 0, NULL);		/* only surfaces that are visible */
++		for (i = 0; i < n; i++) port_near_add(bsp, list[i], &u, limit, v_matters ? &v : NULL);
++	}
++	for (i = 0; i < PORT_NEAR && count < PORT_FOGLESS; i++)
++	{
++		long surface = port_near[i].surface;
++		if (surface == NONE || !BIT_VECTOR_TEST_FLAG(render.environment_surface_flags, surface) || !port_no_fog_at(port_near[i].corner, &u, limit, v_matters ? &v : NULL)) continue;
++		for (j = count++; j > 0 && found[j - 1] > surface; j--) found[j] = found[j - 1];		/* in order */
++		found[j] = surface;
++	}
++	if (!count) return;
++	triangles = rasterizer_dynamic_triangles_lock(structure_render_globals.environment_triangles_index);
++	if (triangles) for (i = 0; i < count; i++)
++	{
++		long surface = found[i], here; struct surface_run const *run = port_surface_run(surface); struct rasterizer_triangle *t; unsigned long bits;
++		if (!run) continue;
++		if (first != run->material->first_surface_index)
++		{
++			first = run->material->first_surface_index; position = run->first_triangle_index; word = first >> LONG_BITS_BITS;
++			if (first & (LONG_BITS - 1)) position -= count_bits(render.environment_surface_flags[word] & ((1ul << (first & (LONG_BITS - 1))) - 1));
++		}
++		for (; word < surface >> LONG_BITS_BITS; word++) if ((bits = render.environment_surface_flags[word]) != 0) position += count_bits(bits);		/* the visible ones before it */
++		here = position + count_bits(render.environment_surface_flags[word] & ((1ul << (surface & (LONG_BITS - 1))) - 1));
++		t = &triangles[here];
++		if (here < run->first_triangle_index || here >= run->first_triangle_index + run->triangle_count || memcmp(t, (struct structure_surface const *)bsp->surfaces.address + surface, sizeof *t)) continue;
++		port_fogless[port_fogless_count].triangle = t; port_fogless[port_fogless_count++].was = *t;
++		t->vertex_indices[2] = t->vertex_indices[1] = t->vertex_indices[0];
++	}
++	rasterizer_dynamic_triangles_unlock(structure_render_globals.environment_triangles_index);
++}
++
++static void port_fogless_end(void)
++{
++	while (port_fogless_count) { port_fogless_count--; *port_fogless[port_fogless_count].triangle = port_fogless[port_fogless_count].was; }
++}
++
++static boolean port_fog_pass_fog(void);		/* port/world/fog_pass.h, at the end */
++
+ void structure_render_fog(
+@@ -308,11 +502,16 @@ void structure_render_fog(
+ 	{
++		real_plane3d u, v; real limit; boolean v_matters;
+ 		rasterizer_environment_fog_begin();
+-		structure_render_pass(
+-			render.environment_surface_indices,
+-			render.environment_surface_count,
+-			structure_render_globals.environment_triangles_index,
+-			NULL,
+-			rasterizer_environment_fog_draw,
+-			NULL,
+-			NULL);
++		if (!port_opt[O_fogless_walls] || port_fog_free(&u, &limit, &v, &v_matters) != 2)		/* 2: no fog in this place */
++		{
++			boolean done = (port_opt[O_fog_by_depth] & 1) && port_fog_pass_fog();
++			if (!done && port_opt[O_fogless_walls] && (PORT_OUT_H > 540 || PORT_OFFCHECK || port_opt[O_fog_by_depth] == 2) && surface_run_count > 0) port_fogless_begin();		/* the numbers of the corners are copied when something is drawn */
++			if (!done) structure_render_runs(
++				structure_render_globals.environment_triangles_index,
++				NULL,
++				rasterizer_environment_fog_draw,
++				NULL,
++				NULL);
++			port_fogless_end();
++		}
+ 		rasterizer_environment_fog_end();
+@@ -331,5 +530,3 @@ void structure_render_fog_screen(
+ 		rasterizer_environment_fog_screen_begin(0);
+-		structure_render_pass(
+-			render.environment_surface_indices,
+-			render.environment_surface_count,
++		structure_render_runs(
+ 			structure_render_globals.environment_triangles_index,
+@@ -341,5 +538,3 @@ void structure_render_fog_screen(
+ 		rasterizer_environment_fog_screen_begin(1);
+-		structure_render_pass(
+-			render.environment_surface_indices,
+-			render.environment_surface_count,
++		structure_render_runs(
+ 			structure_render_globals.environment_triangles_index,
+@@ -355,2 +550,35 @@ void structure_render_fog_screen(
+ 
++/* the corners of listed surfaces, for the rectangle around the part of a light or shadow that touches them (port/world/light_rectangle.h) */
++extern int (*port_clip_corners)(long index, real_point3d *corner);
++extern long port_clip_count;
++static long const *port_listed;
++static struct surface_run const *port_listed_run;
++
++static boolean port_surface_corners(struct surface_run const *run, long surface, real_point3d *corner)
++{
++	unsigned long const *h = run->material->vertices.hardware_format; struct structure_surface const *s = (struct structure_surface const *)global_structure_bsp_get()->surfaces.address + surface; long i, size;
++	if (!h) return FALSE;
++	if (run->material->vertices.type == _rasterizer_vertex_type_environment_compressed) size = sizeof(struct environment_vertex_compressed);
++	else if (run->material->vertices.type == _rasterizer_vertex_type_environment_uncompressed) size = sizeof(struct environment_vertex_uncompressed);
++	else return FALSE;
++	for (i = 0; i < 3; i++) corner[i] = *(real_point3d const *)((0x80000000 | h[1]) + s->vertex_indices[i] * size);
++	return TRUE;
++}
++
++static int port_listed_corners(long index, real_point3d *corner)
++{
++	struct surface_run const *last = surface_runs + surface_run_count; long surface = port_listed[index];
++	if (!index) port_listed_run = surface_runs;
++	while (port_listed_run < last && surface >= port_listed_run->end_surface_index) port_listed_run++;		/* both are in order */
++	return port_listed_run < last && surface >= port_listed_run->material->first_surface_index && port_surface_corners(port_listed_run, surface, corner);
++}
++
++/* only what a light or shadow can change */
++#include "port/world/light_triangles.h"
++
++static void port_list_set(long const *surfaces, long count)
++{
++	port_listed = surfaces; port_clip_count = count; port_clip_corners = surfaces && surface_run_count != NONE ? port_listed_corners : NULL;
++}
++
+ void structure_render_specular_light(
+@@ -365,4 +593,4 @@ void structure_render_specular_light(
+ 	long dynamic_triangle_buffer_index;
+-	long *surface_indices = surface_indices_storage;
+ 
++	if (port_light_marking && !cluster_indices) { port_highlit_light(NULL, 0); return; }
+ 	profile_enter(render_structure_specular_lights_section);
+@@ -381,3 +609,5 @@ void structure_render_specular_light(
+ 			cluster_indices);
+-		dynamic_triangle_buffer_index = structure_render_build_dynamic_triangles(surface_indices_storage, surface_count, NULL);
++		if (port_light_marking) { port_highlit_light(surface_indices_storage, surface_count); profile_exit(render_structure_specular_lights_section); return; }
++		if (port_opt[O_light_triangles]) surface_count = lamp_lit_list(rasterizer_light_index, TRUE, surface_indices_storage, surface_count);
++		dynamic_triangle_buffer_index = structure_render_build_dynamic_triangles(surface_indices_storage, surface_count);
+ 	}
+@@ -386,3 +616,2 @@ void structure_render_specular_light(
+ 		dynamic_triangle_buffer_index = structure_render_globals.environment_triangles_index;
+-		surface_indices = render.environment_surface_indices;
+ 		surface_count = render.environment_surface_count;
+@@ -393,11 +622,15 @@ void structure_render_specular_light(
+ 		profile_enter(render_structure_specular_lights_draw_section);
++		port_list_set(cluster_indices ? surface_indices_storage : NULL, surface_count);
+ 		rasterizer_environment_specular_light_begin(rasterizer_light_index);
+-		structure_render_pass(
+-			surface_indices,
+-			surface_count,
+-			dynamic_triangle_buffer_index,
+-			NULL,
+-			rasterizer_environment_specular_light_draw,
+-			NULL,
+-			NULL);
++		port_list_set(NULL, 0);
++
++		if (cluster_indices)
++		{
++			structure_render_some_surfaces(surface_indices_storage, surface_count, dynamic_triangle_buffer_index, rasterizer_environment_specular_light_draw);
++		}
++		else
++		{
++			structure_render_runs(dynamic_triangle_buffer_index, NULL, rasterizer_environment_specular_light_draw, NULL, NULL);
++		}
++
+ 		rasterizer_environment_specular_light_end();
+@@ -427,4 +660,4 @@ void structure_render_diffuse_light(
+ 	long dynamic_triangle_buffer_index;
+-	long *surface_indices = surface_indices_storage;
+ 
++	if (port_light_marking && !cluster_indices) { port_merged_light(NULL, 0); return; }
+ 	profile_enter(render_structure_diffuse_lights_section);
+@@ -443,3 +676,5 @@ void structure_render_diffuse_light(
+ 			cluster_indices);
+-		dynamic_triangle_buffer_index = structure_render_build_dynamic_triangles(surface_indices_storage, surface_count, NULL);
++		if (port_light_marking) { port_merged_light(surface_indices_storage, surface_count); profile_exit(render_structure_diffuse_lights_section); return; }
++		if (port_opt[O_light_triangles]) surface_count = lamp_lit_list(rasterizer_light_index, FALSE, surface_indices_storage, surface_count);
++		dynamic_triangle_buffer_index = structure_render_build_dynamic_triangles(surface_indices_storage, surface_count);
+ 	}
+@@ -448,3 +683,2 @@ void structure_render_diffuse_light(
+ 		dynamic_triangle_buffer_index = structure_render_globals.environment_triangles_index;
+-		surface_indices = render.environment_surface_indices;
+ 		surface_count = render.environment_surface_count;
+@@ -455,11 +689,15 @@ void structure_render_diffuse_light(
+ 		profile_enter(render_structure_diffuse_lights_draw_section);
++		port_list_set(cluster_indices ? surface_indices_storage : NULL, surface_count);
+ 		rasterizer_environment_diffuse_light_begin(rasterizer_light_index);
+-		structure_render_pass(
+-			surface_indices,
+-			surface_count,
+-			dynamic_triangle_buffer_index,
+-			NULL,
+-			rasterizer_environment_diffuse_light_draw,
+-			NULL,
+-			NULL);
++		port_list_set(NULL, 0);
++
++		if (cluster_indices)
++		{
++			structure_render_some_surfaces(surface_indices_storage, surface_count, dynamic_triangle_buffer_index, rasterizer_environment_diffuse_light_draw);
++		}
++		else
++		{
++			structure_render_runs(dynamic_triangle_buffer_index, NULL, rasterizer_environment_diffuse_light_draw, NULL, NULL);
++		}
++
+ 
+@@ -491,2 +729,12 @@ void structure_render_shadow(
+ 	profile_enter(render_structure_shadows_section);
++	lamp_ready = 0;
++	if (lamp_matrix)		/* see lamp_shadow_of */
++	{
++		surface_count = lamp_kept_count;		/* already listed by lamp_shadow_seen */
++		if (surface_count >= 0) memcpy(surface_indices, lamp_kept, surface_count * sizeof(long));
++		lamp_kept_count = -1;
++		if (surface_count < 0) surface_count = structure_visibility_build_surfaces(surface_indices, MAXIMUM_RENDERED_SURFACES_PER_SHADOW, bounding_sphere_center, bounding_radius, bounding_box, bounding_polyhedra_count, bounding_polyhedra, 0, NULL);
++		if (lamp_shade & 1 && lamp_large) surface_count = lamp_shaded_list(surface_indices, surface_count, lamp_reach_known, FALSE); else lamp_ready = 0;
++	}
++	else
+ 	surface_count = structure_visibility_build_surfaces(
+@@ -501,3 +749,3 @@ void structure_render_shadow(
+ 		NULL);
+-	dynamic_triangle_buffer_index = structure_render_build_dynamic_triangles(surface_indices, surface_count, NULL);
++	dynamic_triangle_buffer_index = structure_render_build_dynamic_triangles(surface_indices, surface_count);
+ 
+@@ -506,10 +754,5 @@ void structure_render_shadow(
+ 		profile_enter(render_structure_shadows_draw_section);
+-		structure_render_pass(
+-			surface_indices,
+-			surface_count,
+-			dynamic_triangle_buffer_index,
+-			NULL,
+-			rasterizer_environment_shadow_draw,
+-			NULL,
+-			NULL);
++		port_list_set(surface_indices, surface_count);		/* its box is set with the first of them */
++		structure_render_some_surfaces(surface_indices, surface_count, dynamic_triangle_buffer_index, rasterizer_environment_shadow_draw);
++		port_list_set(NULL, 0);
+ 		rasterizer_dynamic_triangles_delete(dynamic_triangle_buffer_index);
+@@ -541,6 +784,13 @@ static boolean compare_surface_indices(
+ 
+-static void structure_render_dynamic_triangles_from_bitvector(
+-	short surface_count,
+-	long *result_surface_indices,
+-	unsigned long *surface_flags,
++static __forceinline long count_bits(
++	unsigned long v)
++{
++	v -= v >> 1 & 0x55555555;
++	v = (v & 0x33333333) + (v >> 2 & 0x33333333);
++	return ((v + (v >> 4)) & 0x0f0f0f0f) * 0x01010101 >> 24;
++}
++
++/* copies the corners of all marked surfaces (six bytes each) */
++static void structure_render_copy_marked_triangles(
++	unsigned long const *surface_flags,
+ 	struct rasterizer_triangle *triangles)
+@@ -548,30 +798,349 @@ static void structure_render_dynamic_triangles_from_bitvector(
+ 	struct structure_bsp *structure_bsp = global_structure_bsp_get();
+-	short surface_index_index = 0;
+-	long surface_index;
++	struct structure_surface const *surfaces = (struct structure_surface const *)structure_bsp->surfaces.address;
++	char *out = (char *)triangles;
++	char *last_out = out + render.environment_surface_count * sizeof(struct rasterizer_triangle);
++	long index, word, next_word, word_count = BIT_VECTOR_SIZE_IN_LONGS(structure_bsp->surfaces.count);
++	long count_of_words = port_marked.count != NONE ? port_marked.count : word_count;
++
++	for (index = 0; index < count_of_words; index++)
++	{
++		unsigned long bits;
++		char const *in;
++
++		word = index;
++		next_word = index + 1;
++
++		if (port_marked.count != NONE)
++		{
++			word = port_marked.words[index].word;
++			next_word = index + 1 < count_of_words ? port_marked.words[index + 1].word : word_count;
++		}
++
++		bits = surface_flags[word];
++		in = (char const *)&surfaces[word * LONG_BITS];
++
++		if (next_word < word_count && surface_flags[next_word])		/* fetch what comes next while copying this */
++		{
++			unsigned long next_bits = surface_flags[next_word];
++			char const *next = (char const *)&surfaces[next_word * LONG_BITS];
++			char const *last = next + (31 - __builtin_clzl(next_bits)) * sizeof(struct structure_surface) + sizeof(struct structure_surface) - 1;
++
++			for (next += __builtin_ctzl(next_bits) * sizeof(struct structure_surface); next < last; next += 32)
++			{
++				_mm_prefetch(next, _MM_HINT_NTA);
++			}
++
++			_mm_prefetch(last, _MM_HINT_NTA);
++		}
++
++		while (bits)
++		{
++			long first = __builtin_ctzl(bits);
++			unsigned long rest = ~(bits >> first);
++			long count = rest ? __builtin_ctzl(rest) : LONG_BITS;		/* marked surfaces in a row */
++			char const *from = in + first * sizeof(struct structure_surface);
++			long size = count * sizeof(struct structure_surface);
++
++			if (first + count >= LONG_BITS)
++			{
++				bits = 0;
++			}
++			else
++			{
++				bits &= ~0ul << (first + count);
++			}
++
++			if (last_out - out >= size + 16)	/* there is more to come, so writing past the end does no harm */
++			{
++				long offset = 0;
++
++				do
++				{
++					_mm_storeu_ps((float *)(out + offset), _mm_loadu_ps((float const *)(from + offset)));
++					offset += 16;
++				}
++				while (offset < size);
++			}
++			else
++			{
++				long offset;
++
++				for (offset = 0; offset < size; offset += 2)
++				{
++					*(short *)(out + offset) = *(short const *)(from + offset);
++				}
++			}
++
++			out += size;
++		}
++	}
++
++	return;
++}
++
++/* the same walk over lightmaps and materials as in structure_render_pass, with the number of visible surfaces before a material's end instead of the surfaces */
++static boolean structure_render_build_runs(
++	void)
++{
++	struct structure_bsp *structure_bsp = global_structure_bsp_get();
++	unsigned long const *flags = render.environment_surface_flags;
++	long surface_count = render.environment_surface_count;
++	long word = 0;		/* counted up to here */
++	long word_total = 0;
++	long position = 0;
++	long run_count = 0;
++	short lightmap_index;
+ 
+-	for (surface_index = 0; surface_index < structure_bsp->surfaces.count; surface_flags++)
++	/* visible surfaces with a number below this one; mostly asked in rising order */
++	#define SURFACES_BELOW(result, end) \
++	{ \
++		long end_index = MIN(MAX((end), 0), structure_bsp->surfaces.count); \
++		long end_word = end_index >> LONG_BITS_BITS; \
++		if (port_marked.count != NONE)		/* word: place in the list */ \
++		{ \
++			while (word > 0 && port_marked.words[word - 1].word >= end_word) word--; \
++			while (word < port_marked.count && port_marked.words[word].word < end_word) word++; \
++			(result) = word < port_marked.count ? port_marked.words[word].before : surface_count; \
++			if ((end_index & (LONG_BITS - 1)) && word < port_marked.count && port_marked.words[word].word == end_word) (result) += count_bits(flags[end_word] & ((1ul << (end_index & (LONG_BITS - 1))) - 1)); \
++		} \
++		else \
++		{ \
++		if (end_word < word) word = word_total = 0; \
++		for (; word < end_word; word++) if (flags[word]) word_total += count_bits(flags[word]); \
++		(result) = word_total; \
++		if (end_index & (LONG_BITS - 1)) (result) += count_bits(flags[word] & ((1ul << (end_index & (LONG_BITS - 1))) - 1)); \
++		} \
++	}
++
++	for (lightmap_index = 0; lightmap_index < structure_bsp->lightmaps.count && position < surface_count; lightmap_index++)
+ 	{
+-		if (*surface_flags)
++		struct structure_lightmap *lightmap = TAG_BLOCK_GET_ELEMENT(&structure_bsp->lightmaps, lightmap_index, struct structure_lightmap);
++		struct structure_material *last_material = TAG_BLOCK_GET_ELEMENT(&lightmap->materials, lightmap->materials.count - 1, struct structure_material);
++		long saved_word = word, saved_word_total = word_total;
++		long below;
++
++		SURFACES_BELOW(below, last_material->first_surface_index + last_material->surface_count);
++
++		if (position < below)
+ 		{
+-			short bit_index;
++			struct bitmap_data *lightmap_bitmap = NULL;
++			long first_run = run_count;
++			short first_material = port_kept.bsp == structure_bsp && port_kept.usable ? port_kept.first_material[lightmap_index] : 0;
++			short material_index;
++
++			word = saved_word;
++			word_total = saved_word_total;
+ 
+-			for (bit_index = 0; bit_index < LONG_BITS && surface_index < structure_bsp->surfaces.count; bit_index++, surface_index++)
++			if (structure_bsp->lightmap_group.index != NONE)
+ 			{
+-				if (TEST_FLAG(*surface_flags, bit_index))
++				lightmap_bitmap = bitmap_group_try_and_get_bitmap(structure_bsp->lightmap_group.index, lightmap->bitmap_index);
++			}
++
++			for (material_index = 0; material_index < lightmap->materials.count && position < surface_count; material_index++)
++			{
++				struct structure_material *material = TAG_BLOCK_GET_ELEMENT(&lightmap->materials, material_index, struct structure_material);
++
++				_mm_prefetch((char const *)&material[1].first_surface_index, _MM_HINT_T0);
++				SURFACES_BELOW(below, material->first_surface_index + material->surface_count);
++
++				if (position < below)
+ 				{
+-					struct structure_surface *surface = TAG_BLOCK_GET_ELEMENT(&structure_bsp->surfaces, surface_index, struct structure_surface);
++					struct surface_run *run = &surface_runs[run_count];
+ 
+-					match_assert("c:\\halo\\SOURCE\\structures\\structure_render.c", 421, surface_index_index>=0 && surface_index_index<surface_count);
++					if (run_count++ == MAXIMUM_SURFACE_RUNS)
++					{
++						return FALSE;
++					}
+ 
+-					*result_surface_indices++ = surface_index;
+-					triangles[surface_index_index].vertex_indices[0] = surface->vertex_indices[0];
+-					triangles[surface_index_index].vertex_indices[1] = surface->vertex_indices[1];
+-					triangles[surface_index_index].vertex_indices[2] = surface->vertex_indices[2];
+-					surface_index_index++;
++					run->material = material;
++					run->shader = shader_definition_get(material->shader.index);
++					run->lightmap = lightmap_bitmap;
++					run->end_surface_index = material->first_surface_index + material->surface_count;
++					run->first_triangle_index = position;
++					run->triangle_count = below - position;
++					run->material_number = first_material + material_index;
++					run->first_of_lightmap = FALSE;
++					run->last_of_lightmap = FALSE;
++					run->transparent = shader_type_is_transparent(run->shader->base.type);
++					position = below;
+ 				}
+ 			}
++
++			surface_runs[first_run].first_of_lightmap = TRUE;
++			surface_runs[run_count - 1].last_of_lightmap = TRUE;
+ 		}
+-		else
++	}
++
++	#undef SURFACES_BELOW
++	surface_run_count = run_count;
++
++	return TRUE;
++}
++
++static long structure_render_build_environment(
++	void)
++{
++	static short once = TRUE;
++	long dynamic_triangle_buffer_index = NONE;
++
++	surface_run_count = 0;
++
++	if (render.environment_surface_count > 0)
++	{
++		if (!structure_render_build_runs())		/* so many materials: list the surfaces, as it was */
++		{
++			long word, count = 0;
++
++			for (word = 0; word < BIT_VECTOR_SIZE_IN_LONGS(global_structure_bsp_get()->surfaces.count); word++)
++			{
++				unsigned long bits;
++
++				for (bits = render.environment_surface_flags[word]; bits; bits &= bits - 1)
++				{
++					render.environment_surface_indices[count++] = word * LONG_BITS + __builtin_ctzl(bits);
++				}
++			}
++
++			surface_run_count = NONE;
++		}
++
++		dynamic_triangle_buffer_index = rasterizer_dynamic_triangles_new(render.environment_surface_count);
++
++		if (dynamic_triangle_buffer_index != NONE)
++		{
++			struct rasterizer_triangle *triangles = rasterizer_dynamic_triangles_lock(dynamic_triangle_buffer_index);
++
++			if (!((port_opt[O_kept_triangles] || PORT_OFFCHECK) && PORT_OUT_H <= 540 && port_kept_make(global_structure_bsp_get(), triangles)))
++			{
++				structure_render_copy_marked_triangles(render.environment_surface_flags, triangles);
++			}
++
++			rasterizer_dynamic_triangles_unlock(dynamic_triangle_buffer_index);
++		}
++		else if (once)
++		{
++			error(_error_silent, "unable to allocate dynamic structure triangles.");
++			once = FALSE;
++		}
++	}
++
++	return dynamic_triangle_buffer_index;
++}
++
++static __forceinline void structure_render_run(
++	struct surface_run const *run,
++	long dynamic_triangles_index,
++	long first_triangle_index,
++	short triangle_count,
++	void (*draw_triangles)(struct shader const *shader, short shader_permutation_index, long dynamic_triangles_index, long first_triangle_index, long triangle_count, struct vertex_buffer const *vertex_buffer),
++	void (*draw_transparent_triangles)(struct shader const *shader, short shader_permutation_index, struct bitmap_data const *lightmap, long dynamic_triangles_index, long first_triangle_index, long triangle_count, struct vertex_buffer const *vertex_buffers, real_point3d const *centroid, real_plane3d const *plane, real_vector3d const *vector, struct render_lighting const *lighting, unsigned long geometry_flags))
++{
++	if (!run->transparent)
++	{
++		if (draw_triangles && breakable_surface_extant(run->material->breakable_surface_index))
+ 		{
+-			surface_index += LONG_BITS;
++			draw_triangles(
++				run->shader,
++				run->material->permutation_index,
++				dynamic_triangles_index,
++				first_triangle_index,
++				triangle_count,
++				&run->material->vertices);
++		}
++	}
++	else if (draw_transparent_triangles && breakable_surface_extant(run->material->breakable_surface_index))
++	{
++		struct structure_material *material = run->material;
++
++		draw_transparent_triangles(
++			run->shader,
++			material->permutation_index,
++			run->lightmap,
++			dynamic_triangles_index,
++			first_triangle_index,
++			triangle_count,
++			&material->vertices,
++			&material->centroid,
++			TEST_FLAG(material->flags, _structure_material_coplanar_bit) ? &material->plane : NULL,
++			TEST_FLAG(material->flags, _structure_material_fog_plane_bit) ? &structure_render_globals.fog_offset_vector : global_zero_vector3d,
++			&material->lighting,
++			0);
++	}
++
++	return;
++}
++
++/* a pass over everything visible */
++static void structure_render_runs(
++	long dynamic_triangles_index,
++	void (*begin_lightmap)(struct bitmap_data const *lightmap),
++	void (*draw_triangles)(struct shader const *shader, short shader_permutation_index, long dynamic_triangles_index, long first_triangle_index, long triangle_count, struct vertex_buffer const *vertex_buffer),
++	void (*end_lightmap)(void),
++	void (*draw_transparent_triangles)(struct shader const *shader, short shader_permutation_index, struct bitmap_data const *lightmap, long dynamic_triangles_index, long first_triangle_index, long triangle_count, struct vertex_buffer const *vertex_buffers, real_point3d const *centroid, real_plane3d const *plane, real_vector3d const *vector, struct render_lighting const *lighting, unsigned long geometry_flags))
++{
++	struct surface_run const *run = surface_runs;
++	struct surface_run const *last_run = run + surface_run_count;
++
++	if (surface_run_count == NONE)
++	{
++		structure_render_pass(
++			render.environment_surface_indices,
++			render.environment_surface_count,
++			dynamic_triangles_index,
++			begin_lightmap,
++			draw_triangles,
++			end_lightmap,
++			draw_transparent_triangles);
++		return;
++	}
++
++	for (; run < last_run; run++)
++	{
++		if (begin_lightmap && run->first_of_lightmap)
++		{
++			begin_lightmap(run->lightmap);
++		}
++
++		structure_render_run(run, dynamic_triangles_index, run->first_triangle_index, run->triangle_count, draw_triangles, draw_transparent_triangles);
++
++		if (end_lightmap && run->last_of_lightmap)
++		{
++			end_lightmap();
++		}
++	}
++
++	return;
++}
++
++/* a pass over some of the visible surfaces, in order */
++static void structure_render_some_surfaces(
++	long const *surface_indices,
++	short surface_count,
++	long dynamic_triangles_index,
++	void (*draw_triangles)(struct shader const *shader, short shader_permutation_index, long dynamic_triangles_index, long first_triangle_index, long triangle_count, struct vertex_buffer const *vertex_buffer))
++{
++	struct surface_run const *run = surface_runs;
++	struct surface_run const *last_run = run + surface_run_count;
++	long const *surface_index = surface_indices;
++	long const *last_surface_index = surface_indices + surface_count;
++
++	if (surface_run_count == NONE)
++	{
++		structure_render_pass((long *)surface_indices, surface_count, dynamic_triangles_index, NULL, draw_triangles, NULL, NULL);
++		return;
++	}
++
++	for (; run < last_run && surface_index < last_surface_index; run++)
++	{
++		if (*surface_index < run->end_surface_index)
++		{
++			long const *first_surface_index = surface_index;
++
++			do
++			{
++				surface_index++;
++			}
++			while (surface_index < last_surface_index && *surface_index < run->end_surface_index);
++
++			structure_render_run(run, dynamic_triangles_index, first_surface_index - surface_indices, surface_index - first_surface_index, draw_triangles, NULL);
+ 		}
+@@ -590,3 +1159,10 @@ static void structure_render_dynamic_triangles_from_indices(
+ 
+-	qsort_4byte(surface_indices, surface_count, compare_surface_indices);
++	for (surface_index_index = 1; surface_index_index < surface_count; surface_index_index++)	/* mostly in order already */
++	{
++		if (surface_indices[surface_index_index] < surface_indices[surface_index_index - 1])
++		{
++			qsort_4byte(surface_indices, surface_count, compare_surface_indices);
++			break;
++		}
++	}
+ 
+@@ -596,2 +1172,7 @@ static void structure_render_dynamic_triangles_from_indices(
+ 
++		if (surface_index_index + 8 < surface_count)
++		{
++			_mm_prefetch((char const *)TAG_BLOCK_GET_ELEMENT(&structure_bsp->surfaces, surface_indices[8], struct structure_surface), _MM_HINT_T0);
++		}
++
+ 		triangles->vertex_indices[0] = surface->vertex_indices[0];
+@@ -608,4 +1189,3 @@ static long structure_render_build_dynamic_triangles(
+ 	long *surface_indices,
+-	short surface_count,
+-	unsigned long *surface_flags)
++	short surface_count)
+ {
+@@ -625,14 +1205,3 @@ static long structure_render_build_dynamic_triangles(
+ 
+-			if (surface_flags)
+-			{
+-				structure_render_dynamic_triangles_from_bitvector(
+-					surface_count,
+-					surface_indices,
+-					surface_flags,
+-					triangles);
+-			}
+-			else
+-			{
+-				structure_render_dynamic_triangles_from_indices(surface_count, surface_indices, triangles);
+-			}
++			structure_render_dynamic_triangles_from_indices(surface_count, surface_indices, triangles);
+ 
+@@ -758 +1327,4 @@ static void structure_render_pass(
+ }
++
++#include "port/world/scene_savings.h"
++#include "port/world/fog_pass.h"
+diff --git a/source/structures/structure_visibility.c b/source/structures/structure_visibility.c
+index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..9487e2444bfea84ea615341871d118d4c7eba81e 100644
+--- a/source/structures/structure_visibility.c
++++ b/source/structures/structure_visibility.c
+@@ -21,2 +21,4 @@ STRUCTURE_VISIBILITY.C
+ #include "structures/radiosity/radiosity_io.h"
++#include <xmmintrin.h>
++#include "port/world/marked_surfaces.h"
+ 
+@@ -61,13 +63,79 @@ struct portal_hull
+ 
++enum
++{
++	MAXIMUM_REGION_EDGES = 32,
++	MAXIMUM_SEEN_POINTS = 2048,
++};
++
++#ifndef NOTHING_NEW_MARGIN
++#define NOTHING_NEW_MARGIN 0.02f
++#endif
++#define CLIP_ROUNDING 0.00002f	/* how far a corner can get outside of the original outline by the rounding of 32 clippings, for coordinates up to 1 */
++
++enum
++{
++	_seen_portal_known_bit = 0,
++	_seen_portal_degenerate_bit,	/* the camera is nearly in its plane */
++	_seen_portal_hull_bit,			/* the outline was made */
++	_seen_portal_hidden_bit,		/* and there is none, or it is too far away */
++	_seen_portal_large_bit,			/* too many corners to keep */
++};
++
++struct seen_portal		/* what is known about a portal for this picture; the clusters are reached many times on different ways */
++{
++	short first_cluster_index;
++	short next_cluster_indices[2];	/* going backwards, forwards; NONE when that way is never open in this picture */
++	short first_point;
++	byte point_count;
++	byte known;
++	real extent;		/* no coordinate is larger; at least 1 */
++};
++
++struct portal_memory
++{
++	struct structure_bsp *structure;
++	unsigned long *cluster_pvs;
++	long point_count;
++	struct seen_portal portals[MAXIMUM_CLUSTER_PORTALS_PER_STRUCTURE];
++	real_rectangle2d boxes[MAXIMUM_CLUSTER_PORTALS_PER_STRUCTURE];		/* around the outlines */
++	__m128 aligned;
++	/* x and y apart; the corners of an outline start at a multiple of four and are followed by the first one again, up to the next multiple */
++	real x[MAXIMUM_SEEN_POINTS + 4], y[MAXIMUM_SEEN_POINTS + 4];
++	/* for each rendered cluster its portals that are open in this picture, in the cluster's order */
++	short const *open_first[MAXIMUM_RENDERED_CLUSTERS];
++	short const *open_last[MAXIMUM_RENDERED_CLUSTERS];
++	long open_count;
++	struct port_seen_portal const *portal_lines;		/* scene_savings */
++	short open[2 * MAXIMUM_CLUSTER_PORTALS_PER_STRUCTURE];
++};
++
++struct region		/* an outline in the same form */
++{
++	union { __m128 v[MAXIMUM_REGION_EDGES / 4 + 2]; real f[MAXIMUM_REGION_EDGES + 8]; } x, y;
++};
++
++struct region_edges
++{
++	long count;
++	real extent;
++	unsigned long valid;		/* the ends of the others are at the same place */
++	union { __m128 v[MAXIMUM_REGION_EDGES / 4]; float f[MAXIMUM_REGION_EDGES]; } i, j, d;
++};
++
++#include "port/world/scene_savings.h"		/* and port.h */
+ /* ---------- prototypes */
+ 
++static void structure_visibility_traverse_cluster(struct portal_memory *memory, short cluster_index, long region_count, real const *region_x, real const *region_y);
++static void structure_visibility_traverse_large_portal(struct portal_memory *memory, short portal_index, boolean flip, short next_cluster_index, long region_count, real const *region_x, real const *region_y);
++static void structure_visibility_traverse_many_corners(struct portal_memory *memory, short cluster_index, long region_count, real_point2d const *region);
++static void seen_portals_begin(struct portal_memory *memory, struct structure_cluster const *cluster);
++static struct port_seen_portal *port_seen_portals_get(struct structure_bsp *bsp);
++static void port_seen_portals_begin(struct portal_memory *memory, struct structure_cluster const *cluster);
++static void seen_portal_build_hull(struct portal_memory *memory, struct seen_portal *seen, short portal_index, boolean flip);
++static boolean region_edges_build(struct region_edges *edges, long count, real const *x, real const *y);
++static long region_edges_clip(struct region_edges const *edges, struct seen_portal const *seen, real_rectangle2d const *box, real const **x, real const **y, struct region *storage);
++
+ static void structure_visibility_traverse_subclusters(struct structure_bsp *structure);
+ static void structure_visibility_traverse_surface_lists(struct structure_bsp *structure);
+-static short structure_visibility_build_surfaces_traverse_clusters(long *surface_indices, short maximum_count, real_point3d const *bounding_sphere_center, real bounding_sphere_radius, real_rectangle3d const *bounding_box, short bounding_surface_count, real_plane3d const *bounding_surfaces, unsigned long *surface_flags, short cluster_count, short const *cluster_indices);
+-static short structure_visibility_build_surfaces_traverse_node(long node_index, real_rectangle3d const *parent_bounds, unsigned long *surface_flags, long *surface_indices, short maximum_count, real_point3d const *cull_sphere_center, real cull_sphere_radius, real_rectangle3d const *cull_bounds, short cull_plane_count, real_plane3d const *cull_planes, short intersection);
+-static short structure_visibility_build_surfaces_traverse_leaf(long leaf_index, real_rectangle3d const *parent_bounds, unsigned long *surface_flags, long *surface_indices, short maximum_count, real_point3d const *cull_sphere_center, real cull_sphere_radius, real_rectangle3d const *cull_bounds, short cull_plane_count, real_plane3d const *cull_planes, short intersection);
+-static short bounding_rectangles_intersect(real_rectangle3d const *test_rectangle, real_rectangle3d const *rectangle);
+-static short planes_intersect_rectangle(real_rectangle3d const *bounds, short cull_plane_count, real_plane3d const *cull_planes);
+ static void structure_visibility_find_clusters(void);
+-static void structure_visibility_traverse_cluster(short cluster_index, struct portal_hull const *visible_region);
+ static short portal_hull_from_points(struct render_camera const *camera, struct render_frustum const *frustum, real_plane3d const *plane, short vertex_count, real_point3d const *vertices, short winding, struct portal_hull *result);
+@@ -75,3 +143,2 @@ static short portal_hull_from_portal(short portal_index, boolean direction, stru
+ static boolean points_within_distance(short point_count, real_point3d const *points, real distance);
+-static void grow_clipping_rectangle_by_portal_hull(real_rectangle2d *rectangle, struct portal_hull const *hull);
+ #ifdef DEBUG
+@@ -115,2 +182,214 @@ static struct
+ 
++/* ---------- faster forms of the tests below; every sum has the same terms in the same order as the original, so the same rounding */
++
++typedef __m128 v4;
++#define v4_all(x) _mm_set1_ps(x)
++#define v4_set(a, b, c, d) _mm_setr_ps(a, b, c, d)
++/* the compiler takes comparisons and bit operations on four numbers apart (it would need SSE2 to keep them whole), so they are written out */
++#define V4_OPERATION(name, instruction) static __forceinline v4 name(v4 a, v4 b) { __asm__(instruction " %1, %0" : "+x"(a) : "x"(b)); return a; }
++V4_OPERATION(v4_less, "cmpltps")
++V4_OPERATION(v4_not_less, "cmpnltps")
++V4_OPERATION(v4_less_or_equal, "cmpleps")
++V4_OPERATION(v4_equal, "cmpeqps")
++V4_OPERATION(v4_and, "andps")
++V4_OPERATION(v4_not_and, "andnps")
++V4_OPERATION(v4_or, "orps")
++V4_OPERATION(v4_xor, "xorps")
++#define prefetch_line(p) _mm_prefetch((char const *)(p), _MM_HINT_T0)
++
++struct v4_planes		/* four planes side by side */
++{
++	v4 i, j, k, d;
++};
++
++struct box_test			/* is a box outside of a box, or wholly on the negative side of a plane? */
++{
++	v4 xy, z;			/* x1 -x0 y1 -y0 / z1 -z0 0 0 */
++	long group_count;
++	struct v4_planes planes[8];
++};
++
++static void v4_planes_set(struct v4_planes *result, real_plane3d const *planes, long count, real sign)
++{
++	union { struct v4_planes v; float f[4][4]; } u;
++	long index;
++
++	for (index = 0; index < 4; index++)
++	{
++		if (index < count)
++		{
++			u.f[0][index] = planes[index].n.i * sign;
++			u.f[1][index] = planes[index].n.j * sign;
++			u.f[2][index] = planes[index].n.k * sign;
++			u.f[3][index] = planes[index].d * sign;
++		}
++		else	/* everything is on the positive side of this one */
++		{
++			u.f[0][index] = u.f[1][index] = u.f[2][index] = 0.f;
++			u.f[3][index] = -1.f;
++		}
++	}
++
++	*result = u.v;
++
++	return;
++}
++
++static void box_test_set(struct box_test *test, real_rectangle3d const *box, long plane_count, real_plane3d const *planes, real sign)
++{
++	long index;
++
++	match_assert("structure_visibility.c", 1, plane_count<=4*NUMBEROF(test->planes));
++	test->xy = v4_set(box->x1, -box->x0, box->y1, -box->y0);
++	test->z = v4_set(box->z1, -box->z0, 0.f, 0.f);
++	test->group_count = (plane_count + 3) >> 2;
++
++	for (index = 0; index < test->group_count; index++)
++	{
++		v4_planes_set(&test->planes[index], planes + 4 * index, plane_count - 4 * index, sign);
++	}
++
++	return;
++}
++
++/* rounding never turns two results around, so the largest of the eight corner sums is the sum of the largest terms */
++static __forceinline v4 planes_farthest_corner(struct v4_planes const *p, v4 x0, v4 x1, v4 y0, v4 y1, v4 z0, v4 z1)
++{
++	return _mm_sub_ps(_mm_add_ps(_mm_add_ps(
++		_mm_max_ps(_mm_mul_ps(p->i, x0), _mm_mul_ps(p->i, x1)),
++		_mm_max_ps(_mm_mul_ps(p->j, y0), _mm_mul_ps(p->j, y1))),
++		_mm_max_ps(_mm_mul_ps(p->k, z0), _mm_mul_ps(p->k, z1))), p->d);
++}
++
++static __forceinline v4 planes_nearest_corner(struct v4_planes const *p, v4 x0, v4 x1, v4 y0, v4 y1, v4 z0, v4 z1)
++{
++	return _mm_sub_ps(_mm_add_ps(_mm_add_ps(
++		_mm_min_ps(_mm_mul_ps(p->i, x0), _mm_mul_ps(p->i, x1)),
++		_mm_min_ps(_mm_mul_ps(p->j, y0), _mm_mul_ps(p->j, y1))),
++		_mm_min_ps(_mm_mul_ps(p->k, z0), _mm_mul_ps(p->k, z1))), p->d);
++}
++
++static __forceinline boolean box_test_passes(struct box_test const *test, real_rectangle3d const *box)
++{
++	static union { unsigned long u[4]; v4 v; } const sign = { { 0, 0x80000000, 0, 0x80000000 } };
++	v4 xy = _mm_loadu_ps(&box->x0);
++	v4 z = _mm_loadl_pi(_mm_setzero_ps(), (__m64 const *)&box->z0);
++	long index;
++
++	if (_mm_movemask_ps(v4_or(v4_less(test->xy, v4_xor(xy, sign.v)), v4_less(test->z, v4_xor(z, sign.v)))))
++	{
++		return FALSE;
++	}
++
++	if (test->group_count)
++	{
++		v4 x0 = _mm_shuffle_ps(xy, xy, 0x00), x1 = _mm_shuffle_ps(xy, xy, 0x55), y0 = _mm_shuffle_ps(xy, xy, 0xaa), y1 = _mm_shuffle_ps(xy, xy, 0xff);
++		v4 z0 = _mm_shuffle_ps(z, z, 0x00), z1 = _mm_shuffle_ps(z, z, 0x55);
++
++		for (index = 0; index < test->group_count; index++)
++		{
++			if (_mm_movemask_ps(v4_less(planes_farthest_corner(&test->planes[index], x0, x1, y0, y1, z0, z1), _mm_setzero_ps())))
++			{
++				return FALSE;
++			}
++		}
++	}
++
++	return TRUE;
++}
++
++static __forceinline long count_bits(unsigned long v)
++{
++	v -= v >> 1 & 0x55555555;
++	v = (v & 0x33333333) + (v >> 2 & 0x33333333);
++	return ((v + (v >> 4)) & 0x0f0f0f0f) * 0x01010101 >> 24;
++}
++
++/* The surface list of a subcluster (one long each) is turned, once after loading, into (number of 16 surfaces) << 16 | which of them. That never needs
++   more room, so it stays where it was; the count stays the number of surfaces, and the number of these words goes where the pointer to the editor's
++   description was. Nothing else in the game reads these lists. The mark for "done" is in the structure itself, so it goes away when another is loaded. */
++enum { SURFACE_LISTS_PACKED = 'pakd', SURFACE_LISTS_AS_THEY_ARE = 'asis' };
++#define PACKED_COUNT(subcluster) (*(long *)&(subcluster)->surface_indices.definition)
++
++static void structure_visibility_pack_surface_lists(struct structure_bsp *structure)
++{
++	long cluster_index, subcluster_index, index, pass;
++	unsigned long end = 0;
++
++	structure->render_unused[0] = SURFACE_LISTS_AS_THEY_ARE;
++
++	for (pass = 0; pass < 2; pass++)
++	{
++		for (cluster_index = 0; cluster_index < structure->clusters.count; cluster_index++)
++		{
++			struct structure_cluster *cluster = TAG_BLOCK_GET_ELEMENT(&structure->clusters, cluster_index, struct structure_cluster);
++
++			for (subcluster_index = 0; subcluster_index < cluster->subclusters.count; subcluster_index++)
++			{
++				struct structure_subcluster *subcluster = TAG_BLOCK_GET_ELEMENT(&cluster->subclusters, subcluster_index, struct structure_subcluster);
++				unsigned long *list = (unsigned long *)subcluster->surface_indices.address;
++				long count = subcluster->surface_indices.count;
++
++				if (!pass)	/* only if no two lists share memory and all numbers are good */
++				{
++					if (count > 0)
++					{
++						if ((unsigned long)list < end)
++						{
++							return;
++						}
++
++						end = (unsigned long)(list + count);
++					}
++
++					for (index = 0; index < count; index++)
++					{
++						if (list[index] >= MAXIMUM_SURFACES_PER_STRUCTURE)
++						{
++							return;
++						}
++					}
++				}
++				else
++				{
++					long packed_count = 0;
++
++					for (index = 0; index < count; index++)
++					{
++						unsigned long surface_index = list[index], bit = 1 << (surface_index & 15);
++						long other;
++
++						for (other = 0; other < packed_count && list[other] >> 16 != surface_index >> 4; other++) {}
++
++						if (other < packed_count)
++						{
++							list[other] |= bit;
++						}
++						else
++						{
++							list[packed_count++] = surface_index >> 4 << 16 | bit;
++						}
++					}
++
++					PACKED_COUNT(subcluster) = packed_count;
++				}
++			}
++		}
++	}
++
++	structure->render_unused[0] = SURFACE_LISTS_PACKED;
++
++	return;
++}
++
++static __forceinline boolean structure_visibility_surface_lists_packed(struct structure_bsp *structure)
++{
++	if (structure->render_unused[0] != SURFACE_LISTS_PACKED && structure->render_unused[0] != SURFACE_LISTS_AS_THEY_ARE)
++	{
++		structure_visibility_pack_surface_lists(structure);
++	}
++
++	return structure->render_unused[0] == SURFACE_LISTS_PACKED;
++}
++
+ /* ---------- public code */
+@@ -294,2 +573,3 @@ void structure_visibility_compute(
+ 	render.environment_surface_count = 0;
++	port_marked.count = NONE;
+ 	memset(render.environment_surface_flags, 0, BIT_VECTOR_SIZE_IN_BYTES(structure_bsp->surfaces.count));
+@@ -349,2 +629,170 @@ void structure_visibility_compute(
+ 
++struct port_marked port_marked;
++
++static void environment_surfaces_list(
++	struct structure_bsp *structure)
++{
++	unsigned long const *flags = render.environment_surface_flags;
++	long word, word_count = BIT_VECTOR_SIZE_IN_LONGS(structure->surfaces.count);
++	long count = 0, total = 0;
++
++	for (word = 0; word < word_count; word++)
++	{
++		if (!(word & 3))		/* mostly nothing */
++		{
++			while (word + 4 <= word_count && !(flags[word] | flags[word + 1] | flags[word + 2] | flags[word + 3]))
++			{
++				word += 4;
++			}
++
++			if (word >= word_count)
++			{
++				break;
++			}
++		}
++
++		if (flags[word])
++		{
++			if (count < PORT_MARKED_WORDS)
++			{
++				port_marked.words[count].word = (unsigned short)word;
++				port_marked.words[count].before = (unsigned short)total;
++			}
++
++			count++;
++			total += count_bits(flags[word]);
++		}
++	}
++
++	port_marked.count = count <= PORT_MARKED_WORDS ? count : NONE;
++	render.environment_surface_count = total;
++
++	return;
++}
++
++static long environment_surfaces_count(
++	struct structure_bsp *structure)
++{
++	long index, count = 0;
++
++	for (index = BIT_VECTOR_SIZE_IN_LONGS(structure->surfaces.count) - 1; index >= 0; index--)
++	{
++		unsigned long flags = render.environment_surface_flags[index];
++
++		if (flags)
++		{
++			count += count_bits(flags);
++		}
++	}
++
++	return count;
++}
++
++static void structure_visibility_traverse_packed_subclusters(
++	struct structure_bsp *structure)
++{
++	enum { MAXIMUM_WAITING = 8 };
++	struct structure_subcluster *waiting[MAXIMUM_WAITING];
++	unsigned short *flags = (unsigned short *)render.environment_surface_flags;
++	long most = 0;		/* there are at most this many marked surfaces */
++	short rendered_cluster_index;
++
++	for (rendered_cluster_index = 0; rendered_cluster_index < render.rendered_cluster_count; rendered_cluster_index++)
++	{
++		struct rendered_cluster *rendered_cluster = rendered_cluster_get(rendered_cluster_index);
++		struct structure_cluster *cluster = TAG_BLOCK_GET_ELEMENT(&structure->clusters, rendered_cluster->cluster_index, struct structure_cluster);
++		struct render_frustum *frustum = structures_use_pvs_for_vs || render.cluster_index == NONE ? &render.frustum : &rendered_cluster->frustum;
++		struct structure_subcluster *subcluster = (struct structure_subcluster *)cluster->subclusters.address;
++		struct structure_subcluster *last_subcluster = subcluster + cluster->subclusters.count;
++		struct box_test test;
++		long waiting_count = 0;
++
++		if (subcluster == last_subcluster)
++		{
++			continue;
++		}
++
++		prefetch_line(subcluster);
++		prefetch_line(subcluster + 1);
++		prefetch_line(subcluster + 2);
++		box_test_set(&test, &frustum->world_bounds, 4, frustum->world_planes, -1.f);
++
++		do
++		{
++			prefetch_line((char *)(subcluster + 3) + 12);
++
++			if (box_test_passes(&test, &subcluster->world_bounds))	/* as render_frustum_cube_visible(frustum, box, FALSE) */
++			{
++				prefetch_line(subcluster->surface_indices.address);
++				prefetch_line((char *)subcluster->surface_indices.address + 32);
++				waiting[waiting_count++] = subcluster;
++			}
++
++			subcluster++;
++
++			if (waiting_count == MAXIMUM_WAITING || subcluster == last_subcluster)
++			{
++				long waiting_index;
++
++				for (waiting_index = 0; waiting_index < waiting_count; waiting_index++)
++				{
++					struct structure_subcluster *visible = waiting[waiting_index];
++					unsigned long const *list = (unsigned long const *)visible->surface_indices.address;
++					unsigned long const *last = list + PACKED_COUNT(visible);
++
++					if (SCENE(4))
++					{
++						unsigned long const *line;
++
++						for (line = list + 16; line < last; line += 8)
++						{
++							prefetch_line(line);
++						}
++					}
++
++					most += visible->surface_indices.count;
++
++					if (most <= MAXIMUM_RENDERED_ENVIRONMENT_SURFACES)
++					{
++						while (list < last)
++						{
++							unsigned long entry = *list++;
++
++							flags[entry >> 16] |= entry;
++						}
++					}
++					else	/* it could be too many: count */
++					{
++						most = environment_surfaces_count(structure);
++
++						for (; list < last; list++)
++						{
++							unsigned long bits;
++
++							for (bits = (*list & 0xffff) & ~flags[*list >> 16]; bits; bits &= bits - 1)
++							{
++								if (most == MAXIMUM_RENDERED_ENVIRONMENT_SURFACES)
++								{
++									goto full;
++								}
++
++								flags[*list >> 16] |= bits & -bits;
++								most++;
++							}
++						}
++					}
++				}
++
++				waiting_count = 0;
++			}
++		}
++		while (subcluster < last_subcluster);
++	}
++
++full:
++	environment_surfaces_list(structure);
++
++	return;
++}
++
+ static void structure_visibility_traverse_subclusters(
+@@ -354,2 +802,8 @@ static void structure_visibility_traverse_subclusters(
+ 
++	if (structure_visibility_surface_lists_packed(structure))
++	{
++		structure_visibility_traverse_packed_subclusters(structure);
++		return;
++	}
++
+ 	profile_enter(render_structure_visibility_subcluster_traversal);
+@@ -485,56 +939,384 @@ static void structure_visibility_traverse_surface_lists(
+ 
+-static short structure_visibility_build_surfaces_traverse_clusters(
+-	long *surface_indices,
+-	short maximum_count,
+-	real_point3d const *bounding_sphere_center,
+-	real bounding_sphere_radius,
+-	real_rectangle3d const *bounding_box,
+-	short bounding_surface_count,
+-	real_plane3d const *bounding_surfaces,
+-	unsigned long *surface_flags,
+-	short cluster_count,
+-	short const *cluster_indices)
++/* surfaces found for one light or shadow. The marks are cleared only where they are used, and read from first to last they are the sorted list */
++struct surface_gather
+ {
+-	short cluster_index;
+-	struct structure_bsp *structure_bsp = global_structure_bsp_get();
+-	short surface_count = 0;
++	struct structure_bsp *structure;
++	struct bsp3d_node const *nodes;
++	real_plane3d const *planes;
++	real_point3d const *center;
++	real radius;
++	long count;
++	long maximum_count;
++	v4 box0, box1;			/* x0 y0 z0 0 / x1 y1 z1 0 */
++	struct box_test test;
++	unsigned long used[BIT_VECTOR_SIZE_IN_LONGS(BIT_VECTOR_SIZE_IN_LONGS(MAXIMUM_SURFACES_PER_STRUCTURE))];	/* which marks are used */
++	unsigned long marks[BIT_VECTOR_SIZE_IN_LONGS(MAXIMUM_SURFACES_PER_STRUCTURE)];
++};
++
++struct gather_bounds
++{
++	v4 p0, p1;
++};
+ 
+-	for (cluster_index = 0; cluster_index < cluster_count && surface_count < maximum_count; cluster_index++)
++static __forceinline unsigned long *gather_marks(struct surface_gather *gather, long word)
++{
++	if (!TEST_FLAG(gather->used[word >> 5], word & 31))
+ 	{
+-		short subcluster_index;
+-		struct structure_cluster *cluster = TAG_BLOCK_GET_ELEMENT(&structure_bsp->clusters, cluster_indices[cluster_index], struct structure_cluster);
++		gather->used[word >> 5] |= 1 << (word & 31);
++		gather->marks[word] = 0;
++	}
+ 
+-		for (subcluster_index = 0; subcluster_index < cluster->subclusters.count && surface_count < maximum_count; subcluster_index++)
+-		{
+-			struct structure_subcluster *subcluster = TAG_BLOCK_GET_ELEMENT(&cluster->subclusters, subcluster_index, struct structure_subcluster);
++	return &gather->marks[word];
++}
+ 
+-			if (bounding_rectangles_intersect(bounding_box, &subcluster->world_bounds) &&
+-				planes_intersect_rectangle(&subcluster->world_bounds, bounding_surface_count, bounding_surfaces))
+-			{
+-				short surface_reference_index;
+-				long *surface_index = TAG_BLOCK_GET_ELEMENT(&subcluster->surface_indices, 0, long);
++int shadow_near_gather_tree;		/* by the tree, however large (port/world/shadow_surfaces.h) */
++unsigned long lamp_gather_all;		/* ~0: surfaces that are not visible too (port/world/light_triangles.h) */
+ 
+-				for (surface_reference_index = 0; surface_reference_index < subcluster->surface_indices.count; surface_reference_index++)
+-				{
+-					if (BIT_VECTOR_TEST_FLAG(render.environment_surface_flags, *surface_index) &&
+-						!BIT_VECTOR_TEST_FLAG(surface_flags, *surface_index))
+-					{
+-						if (surface_count < maximum_count)
+-						{
+-							BIT_VECTOR_SET_FLAG(surface_flags, *surface_index, TRUE);
+-							surface_indices[surface_count++] = *surface_index;
+-						}
+-						else
+-						{
+-							break;
+-						}
+-					}
++static __forceinline boolean gather_surface(struct surface_gather *gather, long surface_index)	/* FALSE: full */
++{
++	unsigned long bit = 1 << (surface_index & 31);
+ 
+-					surface_index++;
+-				}
+-			}
+-		}
++	if ((render.environment_surface_flags[surface_index >> 5] | lamp_gather_all) & bit)
++	{
++		unsigned long *marks = gather_marks(gather, surface_index >> 5);
++
++		if (!(*marks & bit))
++		{
++			if (gather->count >= gather->maximum_count)
++			{
++				return FALSE;
++			}
++
++			*marks |= bit;
++			gather->count++;
++		}
++	}
++
++	return TRUE;
++}
++
++/* how many are marked */
++static __declspec(noinline) void gather_count(struct surface_gather *gather)
++{
++	long index;
++
++	gather->count = 0;
++
++	for (index = 0; index < BIT_VECTOR_SIZE_IN_LONGS(gather->structure->surfaces.count); index++)
++	{
++		if (TEST_FLAG(gather->used[index >> 5], index & 31))
++		{
++			gather->count += count_bits(gather->marks[index]);
++		}
++	}
++
++	return;
++}
++
++static void gather_clusters(
++	struct surface_gather *gather,
++	short cluster_count,
++	short const *cluster_indices)
++{
++	enum { MAXIMUM_WAITING = 4 };
++	struct structure_subcluster *waiting[MAXIMUM_WAITING];
++	struct structure_bsp *structure = gather->structure;
++	boolean packed = structure_visibility_surface_lists_packed(structure);
++	long most = port_opt[O_shadow_surfaces] & 2 ? 0 : LONG_MAX / 2;		/* shadow_surfaces, bit 2: at most this many are marked; they are counted only when that could be too many */
++	unsigned short const *flags = (unsigned short const *)render.environment_surface_flags;
++	short cluster_index;
++
++	for (cluster_index = 0; cluster_index < cluster_count && gather->count < gather->maximum_count; cluster_index++)
++	{
++		struct structure_cluster *cluster = TAG_BLOCK_GET_ELEMENT(&structure->clusters, cluster_indices[cluster_index], struct structure_cluster);
++		struct structure_subcluster *subcluster = (struct structure_subcluster *)cluster->subclusters.address;
++		struct structure_subcluster *last_subcluster = subcluster + cluster->subclusters.count;
++		long waiting_count = 0;
++
++		if (subcluster == last_subcluster)
++		{
++			continue;
++		}
++
++		prefetch_line(subcluster);
++		prefetch_line(subcluster + 1);
++		prefetch_line(subcluster + 2);
++
++		do
++		{
++			prefetch_line((char *)(subcluster + 3) + 12);
++
++			if (box_test_passes(&gather->test, &subcluster->world_bounds))
++			{
++				prefetch_line(subcluster->surface_indices.address);
++				prefetch_line((char *)subcluster->surface_indices.address + 32);
++				waiting[waiting_count++] = subcluster;
++			}
++
++			subcluster++;
++
++			if (waiting_count == MAXIMUM_WAITING || subcluster == last_subcluster)
++			{
++				long waiting_index;
++
++				for (waiting_index = 0; waiting_index < waiting_count; waiting_index++)
++				{
++					struct structure_subcluster *near_subcluster = waiting[waiting_index];
++					unsigned long const *list = (unsigned long const *)near_subcluster->surface_indices.address;
++
++					if (packed && (most += near_subcluster->surface_indices.count) <= gather->maximum_count)
++					{
++						unsigned long const *last = list + PACKED_COUNT(near_subcluster);
++
++						for (; list < last; list++)
++						{
++							unsigned long entry = *list, group = entry >> 16, bits = entry & (flags[group] | lamp_gather_all) & 0xffff;
++
++							if (bits)
++							{
++								*gather_marks(gather, group >> 1) |= bits << (group & 1) * 16;
++							}
++						}
++					}
++					else if (packed)
++					{
++						unsigned long const *last = list + PACKED_COUNT(near_subcluster);
++
++						if (most < LONG_MAX / 2)
++						{
++							gather_count(gather);
++							most = LONG_MAX / 2;
++						}
++
++						for (; list < last; list++)
++						{
++							unsigned long group = *list >> 16, bits = *list & 0xffff & (flags[group] | lamp_gather_all);
++
++							if (bits)
++							{
++								unsigned short *marks = (unsigned short *)gather_marks(gather, group >> 1) + (group & 1);
++
++								for (bits &= ~*marks; bits; bits &= bits - 1)
++								{
++									if (gather->count >= gather->maximum_count)
++									{
++										return;
++									}
++
++									*marks |= bits & -bits;
++									gather->count++;
++								}
++							}
++						}
++					}
++					else
++					{
++						unsigned long const *last = list + near_subcluster->surface_indices.count;
++
++						for (; list < last; list++)
++						{
++							if (!gather_surface(gather, *list))
++							{
++								return;
++							}
++						}
++					}
++				}
++
++				waiting_count = 0;
++			}
++		}
++		while (subcluster < last_subcluster);
++	}
++
++	return;
++}
++
++#define B1(n) (n) / 255.f
++#define B4(n) B1(n), B1(n + 1), B1(n + 2), B1(n + 3)
++#define B16(n) B4(n), B4(n + 4), B4(n + 8), B4(n + 12)
++#define B64(n) B16(n), B16(n + 16), B16(n + 32), B16(n + 48)
++static float const byte_fractions[256] = { B64(0), B64(64), B64(128), B64(192) };
++
++/* as dequantize_byte_to_real_rectangle3d */
++static __forceinline void gather_bounds_set(struct gather_bounds *result, struct gather_bounds const *parent, byte_rectangle3d const *bounds)
++{
++	v4 t0 = v4_set(byte_fractions[bounds->x0], byte_fractions[bounds->y0], byte_fractions[bounds->z0], 0.f);
++	v4 t1 = v4_set(byte_fractions[bounds->x1], byte_fractions[bounds->y1], byte_fractions[bounds->z1], 0.f);
++	v4 one = v4_all(1.f), p0 = parent->p0, p1 = parent->p1, size = _mm_sub_ps(p1, p0);
++	v4 end0 = v4_equal(t0, one), end1 = v4_equal(t1, one);
++
++	result->p0 = v4_or(v4_and(end0, p1), v4_not_and(end0, _mm_add_ps(_mm_mul_ps(size, t0), p0)));
++	result->p1 = v4_or(v4_and(end1, p1), v4_not_and(end1, _mm_add_ps(_mm_mul_ps(size, t1), p0)));
++
++	return;
++}
++
++/* *planes: are the planes still to be tested below here? */
++static __forceinline short gather_bounds_test(struct surface_gather const *gather, struct gather_bounds const *bounds, boolean *planes)
++{
++	v4 p0 = bounds->p0, p1 = bounds->p1;
++	boolean inside;
++
++	if (_mm_movemask_ps(v4_or(v4_less(gather->box1, p0), v4_less(p1, gather->box0))))
++	{
++		return _intersection_out;
++	}
++
++	inside = !_mm_movemask_ps(v4_or(v4_less(p0, gather->box0), v4_less(gather->box1, p1)));
++
++	if (*planes)
++	{
++		v4 x0 = _mm_shuffle_ps(p0, p0, 0x00), y0 = _mm_shuffle_ps(p0, p0, 0x55), z0 = _mm_shuffle_ps(p0, p0, 0xaa);
++		v4 x1 = _mm_shuffle_ps(p1, p1, 0x00), y1 = _mm_shuffle_ps(p1, p1, 0x55), z1 = _mm_shuffle_ps(p1, p1, 0xaa);
++		long index, some = 0;
++
++		for (index = 0; index < gather->test.group_count; index++)
++		{
++			if (_mm_movemask_ps(v4_less(planes_farthest_corner(&gather->test.planes[index], x0, x1, y0, y1, z0, z1), _mm_setzero_ps())))
++			{
++				return _intersection_out;
++			}
++
++			some |= _mm_movemask_ps(v4_less(planes_nearest_corner(&gather->test.planes[index], x0, x1, y0, y1, z0, z1), _mm_setzero_ps()));
++		}
++
++		if (some)
++		{
++			return _intersection_spanning;
++		}
++
++		*planes = FALSE;
++	}
++
++	return inside ? _intersection_in : _intersection_spanning;
++}
++
++static void gather_leaf(
++	struct surface_gather *gather,
++	long leaf_index,
++	struct gather_bounds const *parent,
++	boolean planes)
++{
++	struct structure_leaf const *leaf = (struct structure_leaf const *)gather->structure->leaves.address + (leaf_index & LONG_MAX);
++	struct structure_surface_reference const *reference = (struct structure_surface_reference const *)gather->structure->surface_references.address + leaf->first_surface_reference_index;
++	struct structure_surface_reference const *last_reference = reference + leaf->surface_reference_count;
++
++	if (reference < last_reference)
++	{
++		prefetch_line(reference);
++		prefetch_line(last_reference - 1);
++
++		if (parent)
++		{
++			struct gather_bounds bounds;
++
++			gather_bounds_set(&bounds, parent, &leaf->bounds);
++
++			if (!gather_bounds_test(gather, &bounds, &planes))
++			{
++				return;
++			}
++		}
++
++		for (; reference < last_reference; reference++)
++		{
++			if (!gather_surface(gather, reference->surface_index))
++			{
++				break;
++			}
++		}
+ 	}
+ 
+-	return surface_count;
++	return;
++}
++
++/* parent: NULL when everything here is known to be inside */
++static void gather_node(
++	struct surface_gather *gather,
++	long node_index,
++	struct gather_bounds const *parent,
++	boolean planes)
++{
++	struct gather_bounds bounds[2];
++	long current = 0;
++	struct structure_node const *structure_nodes = (struct structure_node const *)gather->structure->nodes.address;
++
++	for (;;)
++	{
++		struct bsp3d_node const *node = COL_NODE_AT(gather->nodes, node_index);
++		real distance;
++		boolean in0, in1;
++		long child0, child1;
++
++		if (parent)
++		{
++			short intersection;
++
++			prefetch_line(node);
++			gather_bounds_set(&bounds[current], parent, &structure_nodes[node_index].bounds);
++			intersection = gather_bounds_test(gather, &bounds[current], &planes);
++
++			if (!intersection)
++			{
++				return;
++			}
++
++			parent = intersection == _intersection_in ? NULL : &bounds[current];
++			current ^= 1;
++		}
++
++		distance = plane3d_distance_to_point(&gather->planes[COL_NODE_PLANE(node)], gather->center);
++		child0 = COL_NODE_CHILD(node, 0);
++		child1 = COL_NODE_CHILD(node, 1);
++		in0 = distance < gather->radius && child0 != NONE;
++		in1 = distance > -gather->radius && child1 != NONE;
++
++		if (in0 && in1)
++		{
++			if (child1 < 0)
++			{
++				prefetch_line((struct structure_leaf const *)gather->structure->leaves.address + (child1 & LONG_MAX));
++			}
++			else
++			{
++				prefetch_line(COL_NODE_AT(gather->nodes, child1));
++
++				if (parent)
++				{
++					prefetch_line(&structure_nodes[child1]);
++				}
++			}
++		}
++
++		if (in0)
++		{
++			if (child0 < 0)
++			{
++				gather_leaf(gather, child0, parent, planes);
++			}
++			else if (in1)
++			{
++				gather_node(gather, child0, parent, planes);
++			}
++			else
++			{
++				node_index = child0;
++				continue;
++			}
++		}
++
++		if (!in1)
++		{
++			return;
++		}
++
++		if (child1 < 0)
++		{
++			gather_leaf(gather, child1, parent, planes);
++			return;
++		}
++
++		node_index = child1;
++	}
+ }
+@@ -552,3 +1334,3 @@ short structure_visibility_build_surfaces(
+ {
+-	unsigned long surface_flags[BIT_VECTOR_SIZE_IN_LONGS(MAXIMUM_SURFACES_PER_STRUCTURE)];
++	struct surface_gather gather;
+ 	real_rectangle3d bounding_box_storage;
+@@ -556,5 +1338,4 @@ short structure_visibility_build_surfaces(
+ 	short temporary_cluster_indices[MAXIMUM_CLUSTERS_PER_STRUCTURE];
+-	short temporary_cluster_count;
+-	short surface_count;
+ 	struct structure_bsp *structure_bsp = global_structure_bsp_get();
++	long index, used_count, count = 0;
+ 
+@@ -562,3 +1343,2 @@ short structure_visibility_build_surfaces(
+ 	match_assert("c:\\halo\\SOURCE\\structures\\structure_visibility.c", 614, !bounding_surface_count || bounding_surfaces);
+-	memset(surface_flags, 0, BIT_VECTOR_SIZE_IN_BYTES(structure_bsp->surfaces.count));
+ 
+@@ -575,32 +1355,16 @@ short structure_visibility_build_surfaces(
+ 
+-	if (bounding_sphere_radius < structure_sphere_threshold)
+-	{
+-		surface_count = structure_visibility_build_surfaces_traverse_node(
+-			0,
+-			&structure_bsp->world_bounds,
+-			surface_flags,
+-			surface_indices,
+-			maximum_count,
+-			bounding_sphere_center,
+-			bounding_sphere_radius,
+-			bounding_box,
+-			bounding_surface_count,
+-			bounding_surfaces,
+-			_intersection_spanning);
+-	}
+-	else if (cluster_indices)
+-	{
+-		surface_count = structure_visibility_build_surfaces_traverse_clusters(
+-			surface_indices,
+-			maximum_count,
+-			bounding_sphere_center,
+-			bounding_sphere_radius,
+-			bounding_box,
+-			bounding_surface_count,
+-			bounding_surfaces,
+-			surface_flags,
+-			cluster_count,
+-			cluster_indices);
++	gather.structure = structure_bsp;
++	gather.center = bounding_sphere_center;
++	gather.radius = bounding_sphere_radius;
++	gather.count = 0;
++	gather.maximum_count = maximum_count;
++	box_test_set(&gather.test, bounding_box, bounding_surface_count, bounding_surfaces, 1.f);
++	used_count = BIT_VECTOR_SIZE_IN_LONGS(BIT_VECTOR_SIZE_IN_LONGS(structure_bsp->surfaces.count));
++
++	for (index = 0; index < used_count; index++)
++	{
++		gather.used[index] = 0;
+ 	}
+-	else
++
++	if (bounding_sphere_radius >= structure_sphere_threshold && !cluster_indices && !shadow_near_gather_tree)
+ 	{
+@@ -610,3 +1374,3 @@ short structure_visibility_build_surfaces(
+ 		{
+-			temporary_cluster_count = structure_clusters_in_sphere(
++			cluster_count = structure_clusters_in_sphere(
+ 				location.cluster_index,
+@@ -616,29 +1380,39 @@ short structure_visibility_build_surfaces(
+ 				temporary_cluster_indices);
+-
+-			surface_count = structure_visibility_build_surfaces_traverse_clusters(
+-				surface_indices,
+-				maximum_count,
+-				bounding_sphere_center,
+-				bounding_sphere_radius,
+-				bounding_box,
+-				bounding_surface_count,
+-				bounding_surfaces,
+-				surface_flags,
+-				temporary_cluster_count,
+-				temporary_cluster_indices);
++			cluster_indices = temporary_cluster_indices;
+ 		}
+-		else
++	}
++
++	if (!(bounding_sphere_radius < structure_sphere_threshold) && cluster_indices)
++	{
++		gather_clusters(&gather, cluster_count, cluster_indices);
++	}
++	else
++	{
++		struct collision_bsp *collision_bsp = TAG_BLOCK_GET_ELEMENT(&structure_bsp->collision_bsp, 0, struct collision_bsp);
++		real_rectangle3d const *world = &structure_bsp->world_bounds;
++		struct gather_bounds bounds;
++
++		gather.nodes = (struct bsp3d_node const *)collision_bsp->bsp3d.nodes.address;
++		gather.planes = (real_plane3d const *)collision_bsp->bsp3d.planes.address;
++		gather.box0 = v4_set(bounding_box->x0, bounding_box->y0, bounding_box->z0, 0.f);
++		gather.box1 = v4_set(bounding_box->x1, bounding_box->y1, bounding_box->z1, 0.f);
++		bounds.p0 = v4_set(world->x0, world->y0, world->z0, 0.f);
++		bounds.p1 = v4_set(world->x1, world->y1, world->z1, 0.f);
++		gather_node(&gather, 0, &bounds, bounding_surface_count > 0);
++	}
++
++	/* every caller sorts by number next */
++	for (index = 0; index < used_count; index++)
++	{
++		unsigned long words;
++
++		for (words = gather.used[index]; words; words &= words - 1)
+ 		{
+-			surface_count = structure_visibility_build_surfaces_traverse_node(
+-				0,
+-				&structure_bsp->world_bounds,
+-				surface_flags,
+-				surface_indices,
+-				maximum_count,
+-				bounding_sphere_center,
+-				bounding_sphere_radius,
+-				bounding_box,
+-				bounding_surface_count,
+-				bounding_surfaces,
+-				_intersection_spanning);
++			long word = index * LONG_BITS + __builtin_ctzl(words);
++			unsigned long bits;
++
++			for (bits = gather.marks[word]; bits; bits &= bits - 1)
++			{
++				surface_indices[count++] = word * LONG_BITS + __builtin_ctzl(bits);
++			}
+ 		}
+@@ -646,153 +1420,1022 @@ short structure_visibility_build_surfaces(
+ 
+-	return surface_count;
++	return count;
+ }
+ 
+-static short structure_visibility_build_surfaces_traverse_node(
+-	long node_index,
+-	real_rectangle3d const *parent_bounds,
+-	unsigned long *surface_flags,
+-	long *surface_indices,
++/* shadow_surfaces, bit 4: render_frustum_sphere_visible(frustum, center, radius) != _frustum_visibility_none; the same sums and comparisons, but two branches that say no instead of twelve */
++struct sphere_test
++{
++	v4 x0y0z0, x1y1z1;
++	struct v4_planes planes[2];
++};
++
++static void sphere_test_set(struct sphere_test *test, struct render_frustum const *frustum)
++{
++	v4 xy = _mm_loadu_ps(&frustum->world_bounds.x0), z = _mm_loadl_pi(_mm_setzero_ps(), (__m64 const *)&frustum->world_bounds.z0);		/* x0 x1 y0 y1, z0 z1 */
++	v4 a = _mm_loadu_ps(&frustum->world_planes[0].n.i), b = _mm_loadu_ps(&frustum->world_planes[1].n.i), c = _mm_loadu_ps(&frustum->world_planes[2].n.i), d = _mm_loadu_ps(&frustum->world_planes[3].n.i);
++	v4 e = _mm_loadu_ps(&frustum->world_planes[4].n.i), f = _mm_loadu_ps(&frustum->world_planes[5].n.i), low, high;
++
++	test->x0y0z0 = _mm_shuffle_ps(xy, z, _MM_SHUFFLE(3, 0, 2, 0));
++	test->x1y1z1 = _mm_shuffle_ps(xy, z, _MM_SHUFFLE(3, 1, 3, 1));
++	_MM_TRANSPOSE4_PS(a, b, c, d);
++	test->planes[0].i = a;
++	test->planes[0].j = b;
++	test->planes[0].k = c;
++	test->planes[0].d = d;
++	low = _mm_unpacklo_ps(e, f);		/* i i j j */
++	high = _mm_unpackhi_ps(e, f);
++	test->planes[1].i = _mm_movelh_ps(low, low);
++	test->planes[1].j = _mm_movehl_ps(low, low);
++	test->planes[1].k = _mm_movelh_ps(high, high);
++	test->planes[1].d = _mm_movehl_ps(high, high);
++
++	return;
++}
++
++static __forceinline boolean sphere_test_passes(struct sphere_test const *test, real_point3d const *center, real radius)
++{
++	v4 x = _mm_load_ss(&center->x), y = _mm_load_ss(&center->y), z = _mm_load_ss(&center->z), r = v4_all(radius);
++	v4 point = _mm_movelh_ps(_mm_unpacklo_ps(x, y), z), distance;
++
++	if (_mm_movemask_ps(v4_or(v4_less(test->x1y1z1, _mm_sub_ps(point, r)), v4_less(_mm_add_ps(point, r), test->x0y0z0))) & 7)
++	{
++		return FALSE;
++	}
++
++	x = _mm_shuffle_ps(x, x, 0);
++	y = _mm_shuffle_ps(y, y, 0);
++	z = _mm_shuffle_ps(z, z, 0);
++	distance = _mm_sub_ps(_mm_add_ps(_mm_add_ps(_mm_mul_ps(x, test->planes[0].i), _mm_mul_ps(y, test->planes[0].j)), _mm_mul_ps(z, test->planes[0].k)), test->planes[0].d);
++	x = _mm_sub_ps(_mm_add_ps(_mm_add_ps(_mm_mul_ps(x, test->planes[1].i), _mm_mul_ps(y, test->planes[1].j)), _mm_mul_ps(z, test->planes[1].k)), test->planes[1].d);
++
++	return !_mm_movemask_ps(v4_less(r, _mm_max_ps(x, distance)));
++}
++
++short structure_visibility_find_objects(
++	long *result_indices,
+ 	short maximum_count,
+-	real_point3d const *cull_sphere_center,
+-	real cull_sphere_radius,
+-	real_rectangle3d const *cull_bounds,
+-	short cull_plane_count,
+-	real_plane3d const *cull_planes,
+-	short intersection)
+-{
+-	real_rectangle3d bounds;
+-	short surface_count = 0;
++	long (*cluster_get_first)(long *, short),
++	long (*cluster_get_next)(long *),
++	void (*get_bounding_sphere)(long, real_point3d *, real *),
++	boolean (*unmarked)(long),
++	boolean (*mark)(long))
++{
++	short rendered_cluster_index;
+ 	struct structure_bsp *structure_bsp = global_structure_bsp_get();
+-	struct collision_bsp *collision_bsp = TAG_BLOCK_GET_ELEMENT(&structure_bsp->collision_bsp, 0, struct collision_bsp);
++	short result_count = 0;
++
++	for (rendered_cluster_index = 0; rendered_cluster_index < render.rendered_cluster_count; rendered_cluster_index++)
++	{
++		long state;
++		long object_index;
++		struct rendered_cluster *rendered_cluster = rendered_cluster_get(rendered_cluster_index);
++		boolean four = (port_opt[O_shadow_surfaces] & 4) != 0, test_made = FALSE;
++		struct sphere_test test;
++
++		for (object_index = cluster_get_first(&state, rendered_cluster->cluster_index); object_index != NONE; object_index = cluster_get_next(&state))
++		{
++			if (unmarked(object_index))
++			{
++				real_point3d bounding_sphere_center;
++				real bounding_sphere_radius;
++
++				get_bounding_sphere(object_index, &bounding_sphere_center, &bounding_sphere_radius);
++
++				if (four && render.cluster_index != NONE)
++				{
++					if (!test_made)
++					{
++						test_made = TRUE;
++						sphere_test_set(&test, &rendered_cluster->frustum);
++					}
++
++					if (result_count < maximum_count && sphere_test_passes(&test, &bounding_sphere_center, bounding_sphere_radius))
++					{
++						result_indices[result_count++] = object_index;
++						mark(object_index);
++					}
++
++					continue;
++				}
++
++				if (result_count < maximum_count &&
++					(render.cluster_index == NONE || render_frustum_sphere_visible(
++					&rendered_cluster->frustum,
++					&bounding_sphere_center,
++					bounding_sphere_radius)))
++				{
++					result_indices[result_count++] = object_index;
++					mark(object_index);
++				}
++			}
++		}
++	}
++
++	return result_count;
++}
++
++/* render_camera_build_frustum(camera, bounds, frustum, FALSE), of which another one with the same camera is known: only what depends on the bounds is worked out */
++static void cluster_frustum_build(
++	struct render_camera const *camera,
++	struct render_frustum const *known,
++	real_rectangle2d const *frustum_bounds,
++	struct render_frustum *frustum)
++{
++	static real tangent_of, tangent_value;
++	real half_width, half_height, center_x, center_y, x_scale, y_scale, half_angle = camera->vertical_field_of_view * 0.5f;
++	real viewport_width = (real)(camera->viewport_bounds.x1 - camera->viewport_bounds.x0);
++	real viewport_height = (real)(camera->viewport_bounds.y1 - camera->viewport_bounds.y0);
++
++	if (tangent_of != half_angle)
++	{
++		tangent_value = tangent(half_angle);
++		tangent_of = half_angle;
++	}
++
++	frustum->frustum_bounds = *frustum_bounds;
++	half_width = (frustum->frustum_bounds.x1 - frustum->frustum_bounds.x0) * 0.5f;
++	half_height = (frustum->frustum_bounds.y1 - frustum->frustum_bounds.y0) * 0.5f;
++	center_x = -(frustum->frustum_bounds.x1 + frustum->frustum_bounds.x0) * 0.5f / half_width;
++	center_y = -(frustum->frustum_bounds.y1 + frustum->frustum_bounds.y0) * 0.5f / half_height;
++	half_width = viewport_width / viewport_height * PORT_WIDE * half_width;
++	x_scale = 1.f / (half_width * tangent_value);
++	y_scale = 1.f / (half_height * tangent_value);
++	frustum->world_to_view = known->world_to_view;
++	frustum->view_to_world = known->view_to_world;
++
++	{
++		real_vector3d viewspace_normal;
++		real_plane3d viewspace_plane;
++
++		set_real_vector3d(&viewspace_normal, -x_scale, 0.f, center_x + 1.f);
++		normalize3d(&viewspace_normal);
++		plane3d_from_point_and_normal(&viewspace_plane, global_origin3d, &viewspace_normal);
++		matrix4x3_transform_plane(&frustum->view_to_world, &viewspace_plane, &frustum->world_planes[0]);
++		set_real_vector3d(&viewspace_normal, x_scale, 0.f, 1.f - center_x);
++		normalize3d(&viewspace_normal);
++		plane3d_from_point_and_normal(&viewspace_plane, global_origin3d, &viewspace_normal);
++		matrix4x3_transform_plane(&frustum->view_to_world, &viewspace_plane, &frustum->world_planes[1]);
++		set_real_vector3d(&viewspace_normal, 0.f, -y_scale, center_y + 1.f);
++		normalize3d(&viewspace_normal);
++		plane3d_from_point_and_normal(&viewspace_plane, global_origin3d, &viewspace_normal);
++		matrix4x3_transform_plane(&frustum->view_to_world, &viewspace_plane, &frustum->world_planes[2]);
++		set_real_vector3d(&viewspace_normal, 0.f, y_scale, 1.f - center_y);
++		normalize3d(&viewspace_normal);
++		plane3d_from_point_and_normal(&viewspace_plane, global_origin3d, &viewspace_normal);
++		matrix4x3_transform_plane(&frustum->view_to_world, &viewspace_plane, &frustum->world_planes[3]);
++		frustum->world_planes[4] = known->world_planes[4];
++		frustum->world_planes[5] = known->world_planes[5];
++		frustum->z_near = camera->z_near;
++		frustum->z_far = camera->z_far;
++	}
++
++	{
++		real_rectangle2d projected_bounds;
++		real_point3d frustum_vertex, frustum_midpoint;
++		real far_x = -camera->z_far / x_scale;
++		real far_y = -camera->z_far / y_scale;
++		real midpoint_distance = (camera->z_far + camera->z_near) * 0.5f;
++		v4 low, high, corner;
++		short vertex_index;
++
++		projected_bounds.x0 = (center_x + 1.f) * far_x;
++		projected_bounds.x1 = (center_x - 1.f) * far_x;
++		projected_bounds.y0 = (center_y + 1.f) * far_y;
++		projected_bounds.y1 = (center_y - 1.f) * far_y;
++		set_real_point3d(&frustum_vertex, projected_bounds.x0, projected_bounds.y0, -camera->z_far);
++		matrix4x3_transform_point(&frustum->view_to_world, &frustum_vertex, &frustum->world_vertices[0]);
++		set_real_point3d(&frustum_vertex, projected_bounds.x1, projected_bounds.y0, -camera->z_far);
++		matrix4x3_transform_point(&frustum->view_to_world, &frustum_vertex, &frustum->world_vertices[1]);
++		set_real_point3d(&frustum_vertex, projected_bounds.x0, projected_bounds.y1, -camera->z_far);
++		matrix4x3_transform_point(&frustum->view_to_world, &frustum_vertex, &frustum->world_vertices[2]);
++		set_real_point3d(&frustum_vertex, projected_bounds.x1, projected_bounds.y1, -camera->z_far);
++		matrix4x3_transform_point(&frustum->view_to_world, &frustum_vertex, &frustum->world_vertices[3]);
++		frustum->world_vertices[4] = camera->position;
++		set_real_point3d(&frustum_midpoint, -midpoint_distance * center_x / x_scale, -midpoint_distance * center_y / y_scale, -midpoint_distance);
++		matrix4x3_transform_point(&frustum->view_to_world, &frustum_midpoint, &frustum->world_midpoint);
++
++		low = high = _mm_loadu_ps(&frustum->world_vertices[0].x);
++
++		for (vertex_index = 1; vertex_index < NUMBEROF(frustum->world_vertices); vertex_index++)
++		{
++			corner = _mm_loadu_ps(&frustum->world_vertices[vertex_index].x);		/* the fourth is not used */
++			low = _mm_min_ps(low, corner);
++			high = _mm_max_ps(high, corner);
++		}
++
++		corner = _mm_unpacklo_ps(low, high);		/* x0 x1 y0 y1 */
++		_mm_storeu_ps(&frustum->world_bounds.x0, corner);
++		_mm_storel_pi((__m64 *)&frustum->world_bounds.z0, _mm_unpackhi_ps(low, high));
++	}
++
++	memset(frustum->projection_matrix, 0, sizeof(frustum->projection_matrix));
++	memset(&frustum->projection_world_to_screen, 0, sizeof(frustum->projection_world_to_screen));
++	frustum->projection_valid = FALSE;
++
++	return;
++}
++
++static void structure_visibility_find_clusters(
++	void)
++{
++	struct structure_bsp *structure_bsp = global_structure_bsp_get();
++
++	if (render.cluster_index != NONE)
++	{
++		real_rectangle2d screen_clip_bounds;
++		struct portal_hull screen;
++		unsigned long visited_cluster_flags[BIT_VECTOR_SIZE_IN_LONGS(MAXIMUM_CLUSTERS_PER_STRUCTURE)];
++		short rendered_cluster_index;
++
++		render_frustum_get_projection_bounds(&render.frustum, &screen_clip_bounds);
++		screen.vertex_count = NUMBER_OF_POINTS_PER_RECTANGLE;
++		screen.vertices[0].x = screen_clip_bounds.x0;
++		screen.vertices[0].y = screen_clip_bounds.y0;
++		screen.vertices[1].x = screen_clip_bounds.x1;
++		screen.vertices[1].y = screen_clip_bounds.y0;
++		screen.vertices[2].x = screen_clip_bounds.x1;
++		screen.vertices[2].y = screen_clip_bounds.y1;
++		screen.vertices[3].x = screen_clip_bounds.x0;
++		screen.vertices[3].y = screen_clip_bounds.y1;
++		structure_visibility_globals.visited_cluster_flags = visited_cluster_flags;
++		memset(visited_cluster_flags, 0, sizeof(visited_cluster_flags));
++		{
++			struct portal_memory memory;
++
++			memory.structure = structure_bsp;
++			memory.cluster_pvs = structure_bsp_get_cluster_pvs(structure_bsp, (short)render.cluster_index);
++			memory.point_count = 0;
++			memory.open_count = 0;
++			memory.portal_lines = port_seen_portals_get(structure_bsp);
++			memset(memory.portals, 0, structure_bsp->cluster_portals.count * sizeof(struct seen_portal));
++			structure_visibility_traverse_many_corners(&memory, (short)render.cluster_index, NUMBER_OF_POINTS_PER_RECTANGLE, screen.vertices);
++		}
++
++		for (rendered_cluster_index = 0; rendered_cluster_index < render.rendered_cluster_count; rendered_cluster_index++)
++		{
++			real_rectangle2d frustum_bounds;
++			struct render_frustum const *first_frustum = &rendered_cluster_get(0)->frustum;
++			struct rendered_cluster *rendered_cluster = rendered_cluster_get(rendered_cluster_index);
++			struct structure_cluster *cluster = TAG_BLOCK_GET_ELEMENT(&structure_bsp->clusters, rendered_cluster->cluster_index, struct structure_cluster);
++
++			render_camera_build_clipped_frustum_bounds(&render.camera, &rendered_cluster->clip_bounds, &frustum_bounds);
++#ifdef DEBUG
++			render_camera_build_frustum(&render.camera, &frustum_bounds, &rendered_cluster->frustum, TRUE);
++#else
++			if (!rendered_cluster_index)
++			{
++				render_camera_build_frustum(&render.camera, &frustum_bounds, &rendered_cluster->frustum, FALSE);
++			}
++			else
++			{
++				cluster_frustum_build(&render.camera, first_frustum, &frustum_bounds, &rendered_cluster->frustum);
++			}
++#endif
++		}
++	}
++
++	return;
++}
++
++/* scene_savings: x0 -x1 y0 -y1 of an outline */
++static __forceinline v4 outline_box(long count, real const *px, real const *py)
++{
++	v4 x = _mm_load_ps(px), y = _mm_load_ps(py), high_x = x, high_y = y, low = x, high = y;
++	long index;
++
++	for (index = 4; index < count; index += 4)
++	{
++		x = _mm_load_ps(px + index);
++		y = _mm_load_ps(py + index);
++		low = _mm_min_ps(low, x);
++		high_x = _mm_max_ps(high_x, x);
++		high = _mm_min_ps(high, y);
++		high_y = _mm_max_ps(high_y, y);
++	}
++
++	x = _mm_min_ps(_mm_unpacklo_ps(low, high), _mm_unpackhi_ps(low, high));
++	y = _mm_max_ps(_mm_unpacklo_ps(high_x, high_y), _mm_unpackhi_ps(high_x, high_y));
++	x = _mm_min_ps(x, _mm_movehl_ps(x, x));
++	y = _mm_max_ps(y, _mm_movehl_ps(y, y));
++
++	return _mm_unpacklo_ps(x, v4_xor(y, v4_all(-0.f)));
++}
++
++/* scene_savings: Can going on into this cluster with an outline inside this box (x0 -x1 y0 -y1) find a cluster that was not seen, or make the rectangle around what is
++   seen of one larger? Outlines only get smaller on the way, so all that is seen of a cluster behind a portal is inside both the box and the portal's own. TRUE: no.
++   FALSE: perhaps; it gives up after a number of portals. */
++static boolean nothing_new(struct portal_memory *memory, short cluster_index, v4 box, long *budget)
++{
++	static union { unsigned long u[4]; v4 v; } const sign = { { 0, 0x80000000, 0, 0x80000000 } };
++	long rendered_index = structure_visibility_globals.rendered_cluster_indices[cluster_index];
++	short const *reference = memory->open_first[rendered_index], *last = memory->open_last[rendered_index];
++
++	if (_mm_movemask_ps(v4_less(box, v4_xor(_mm_loadu_ps(&rendered_cluster_get((short)rendered_index)->clip_bounds.x0), sign.v))))
++	{
++		return FALSE;
++	}
++
++	for (; reference < last; reference++)
++	{
++		struct seen_portal const *seen = &memory->portals[*reference];
++		short next_cluster_index = seen->next_cluster_indices[seen->first_cluster_index == cluster_index];
++		v4 both = box;
++
++		if (next_cluster_index < 0 || BIT_VECTOR_TEST_FLAG(structure_visibility_globals.visited_cluster_flags, next_cluster_index))
++		{
++			continue;
++		}
++
++		if (--*budget < 0)
++		{
++			return FALSE;
++		}
++
++		if (!(seen->known & FLAG(_seen_portal_degenerate_bit)))
++		{
++			v4 size;
++
++			if (!(seen->known & FLAG(_seen_portal_hull_bit)) || seen->known & FLAG(_seen_portal_large_bit))
++			{
++				return FALSE;
++			}
++
++			if (seen->known & FLAG(_seen_portal_hidden_bit))
++			{
++				continue;
++			}
++
++			both = _mm_max_ps(box, v4_xor(_mm_loadu_ps(&memory->boxes[*reference].x0), sign.v));
++			size = _mm_add_ps(both, _mm_shuffle_ps(both, both, _MM_SHUFFLE(2, 3, 0, 1)));
++
++			if (_mm_movemask_ps(v4_less(_mm_setzero_ps(), size)))		/* well apart */
++			{
++				continue;
++			}
++		}
++
++		if (!BIT_VECTOR_TEST_FLAG(render.visible_cluster_flags, next_cluster_index) || !nothing_new(memory, next_cluster_index, both, budget))
++		{
++			return FALSE;
++		}
++	}
++
++	return TRUE;
++}
++
++static void structure_visibility_traverse_cluster(
++	struct portal_memory *memory,
++	short cluster_index,
++	long region_count,
++	real const *region_x,		/* aligned and filled up as in portal_memory */
++	real const *region_y)
++{
++	struct rendered_cluster *rendered_cluster;
++	struct region_edges edges;
++	short const *portal_index_reference;
++	short const *last_portal_index_reference;
++	long point_index;
++	boolean box_made = FALSE;
++	v4 low, high, region_box;
++	struct structure_bsp *structure_bsp = memory->structure;
++	struct structure_cluster *cluster = TAG_BLOCK_GET_ELEMENT(&structure_bsp->clusters, cluster_index, struct structure_cluster);
++
++	BIT_VECTOR_SET_FLAG(structure_visibility_globals.visited_cluster_flags, cluster_index, TRUE);
++
++	if (!BIT_VECTOR_TEST_FLAG(render.visible_cluster_flags, cluster_index))
++	{
++		match_vassert("c:\\halo\\SOURCE\\structures\\structure_visibility.c", 1013, render.rendered_cluster_count<MAXIMUM_RENDERED_CLUSTERS, "raise MAXIMUM_RENDERED_CLUSTERS");
++		match_assert("c:\\halo\\SOURCE\\structures\\structure_visibility.c", 1016, cluster_index>=0 && cluster_index<MAXIMUM_CLUSTERS_PER_STRUCTURE);
++		structure_visibility_globals.rendered_cluster_indices[cluster_index] = render.rendered_cluster_count++;
++		rendered_cluster = rendered_cluster_get(structure_visibility_globals.rendered_cluster_indices[cluster_index]);
++		rendered_cluster->cluster_index = cluster_index;
++		rendered_cluster->clip_bounds = *global_null_rectangle2d;
++		BIT_VECTOR_SET_FLAG(render.visible_cluster_flags, cluster_index, TRUE);
++		if (memory->portal_lines) port_seen_portals_begin(memory, cluster); else seen_portals_begin(memory, cluster);
++
++		{
++			long rendered_index = structure_visibility_globals.rendered_cluster_indices[cluster_index];
++			short const *first = (short const *)cluster->portal_indices.address;
++			short const *last = first + cluster->portal_indices.count;
++
++			if (memory->open_count + cluster->portal_indices.count <= NUMBEROF(memory->open))
++			{
++				short const *from;
++				short *to = memory->open + memory->open_count;
++
++				for (from = first, first = to; from < last; from++)
++				{
++					struct seen_portal const *seen = &memory->portals[*from];
++
++					if (seen->next_cluster_indices[seen->first_cluster_index == cluster_index] >= 0)
++					{
++						*to++ = *from;
++					}
++				}
++
++				last = to;
++				memory->open_count = to - memory->open;
++			}
++
++			memory->open_first[rendered_index] = first;
++			memory->open_last[rendered_index] = last;
++		}
++	}
++	else
++	{
++		rendered_cluster = rendered_cluster_get(structure_visibility_globals.rendered_cluster_indices[cluster_index]);
++		match_assert("c:\\halo\\SOURCE\\structures\\structure_visibility.c", 1027, rendered_cluster->cluster_index==cluster_index);
++	}
++
++	/* grow the clipping rectangle: x0 and y0 down, x1 and y1 up */
++	{
++		v4 bounds = _mm_loadu_ps(&rendered_cluster->clip_bounds.x0);		/* x0 x1 y0 y1 */
++		v4 x = _mm_load_ps(region_x), y = _mm_load_ps(region_y), high_x = x, high_y = y;
++
++		low = x;
++		high = y;
++
++		for (point_index = 4; point_index < region_count; point_index += 4)
++		{
++			x = _mm_load_ps(region_x + point_index);
++			y = _mm_load_ps(region_y + point_index);
++			low = _mm_min_ps(x, low);
++			high_x = _mm_max_ps(x, high_x);
++			high = _mm_min_ps(y, high);
++			high_y = _mm_max_ps(y, high_y);
++		}
++
++		x = _mm_min_ps(_mm_unpacklo_ps(low, high), _mm_unpackhi_ps(low, high));				/* two smallest x, y next to each other */
++		y = _mm_max_ps(_mm_unpacklo_ps(high_x, high_y), _mm_unpackhi_ps(high_x, high_y));
++		x = _mm_min_ps(x, _mm_movehl_ps(x, x));
++		y = _mm_max_ps(y, _mm_movehl_ps(y, y));
++		low = _mm_min_ps(x, _mm_shuffle_ps(bounds, bounds, _MM_SHUFFLE(3, 1, 2, 0)));
++		high = _mm_max_ps(y, _mm_shuffle_ps(bounds, bounds, _MM_SHUFFLE(2, 0, 3, 1)));
++		_mm_storeu_ps(&rendered_cluster->clip_bounds.x0, _mm_unpacklo_ps(low, high));
++	}
++
++	edges.count = 0;
++	portal_index_reference = memory->open_first[structure_visibility_globals.rendered_cluster_indices[cluster_index]];
++	last_portal_index_reference = memory->open_last[structure_visibility_globals.rendered_cluster_indices[cluster_index]];
++
++	for (; portal_index_reference < last_portal_index_reference; portal_index_reference++)
++	{
++		struct seen_portal *seen = &memory->portals[*portal_index_reference];
++		boolean flip;
++		short next_cluster_index;
++
++		flip = seen->first_cluster_index == cluster_index;
++		next_cluster_index = seen->next_cluster_indices[flip];
++
++		if (next_cluster_index >= 0 &&
++			!BIT_VECTOR_TEST_FLAG(structure_visibility_globals.visited_cluster_flags, next_cluster_index))
++		{
++			if (seen->known & FLAG(_seen_portal_degenerate_bit))
++			{
++				structure_visibility_traverse_cluster(memory, next_cluster_index, region_count, region_x, region_y);
++			}
++			else	/* the camera is on one side of the portal, so it is always the same way around */
++			{
++				struct region intersection;
++				real const *result_x;
++				real const *result_y;
++				long count;
++
++				if (!(seen->known & FLAG(_seen_portal_hull_bit)))
++				{
++					seen_portal_build_hull(memory, seen, *portal_index_reference, flip);
++				}
++
++				if (seen->known & FLAG(_seen_portal_hidden_bit))
++				{
++					continue;
++				}
++
++				if (seen->known & FLAG(_seen_portal_large_bit))
++				{
++					structure_visibility_traverse_large_portal(memory, *portal_index_reference, flip, next_cluster_index, region_count, region_x, region_y);
++					continue;
++				}
++
++				if (SCENE(1) && BIT_VECTOR_TEST_FLAG(render.visible_cluster_flags, next_cluster_index))
++				{
++					static union { unsigned long u[4]; v4 v; } const sign = { { 0, 0x80000000, 0, 0x80000000 } };
++					long budget = 24;
++
++					if (!box_made) { box_made = TRUE; region_box = outline_box(region_count, region_x, region_y); }
++
++					if (nothing_new(memory, next_cluster_index, _mm_max_ps(_mm_sub_ps(region_box, v4_all(NOTHING_NEW_MARGIN)), v4_xor(_mm_loadu_ps(&memory->boxes[*portal_index_reference].x0), sign.v)), &budget))
++					{
++						continue;
++					}
++				}
++
++				if (!edges.count && !region_edges_build(&edges, region_count, region_x, region_y))
++				{
++					structure_visibility_traverse_large_portal(memory, *portal_index_reference, flip, next_cluster_index, region_count, region_x, region_y);
++					continue;
++				}
++
++				result_x = &memory->x[seen->first_point];
++				result_y = &memory->y[seen->first_point];
++				count = region_edges_clip(&edges, seen, &memory->boxes[*portal_index_reference], &result_x, &result_y, &intersection);
++
++				if (count == NONE)
++				{
++					structure_visibility_traverse_large_portal(memory, *portal_index_reference, flip, next_cluster_index, region_count, region_x, region_y);
++				}
++				else if (count > 0)
++				{
++					structure_visibility_traverse_cluster(memory, next_cluster_index, count, result_x, result_y);
++				}
++			}
++		}
++	}
++
++	BIT_VECTOR_SET_FLAG(structure_visibility_globals.visited_cluster_flags, cluster_index, FALSE);
++
++	return;
++}
++
++/* from corners as the original keeps them */
++static __declspec(noinline) void structure_visibility_traverse_many_corners(
++	struct portal_memory *memory,
++	short cluster_index,
++	long region_count,
++	real_point2d const *region)
++{
++	union { __m128 aligned; real f[MAXIMUM_PORTAL_HULL_VERTICES + 4]; } x, y;
++	long index;
++
++	for (index = 0; index < region_count; index++)
++	{
++		x.f[index] = region[index].x;
++		y.f[index] = region[index].y;
++	}
++
++	for (; index & 3; index++)
++	{
++		x.f[index] = x.f[0];
++		y.f[index] = y.f[0];
++	}
++
++	structure_visibility_traverse_cluster(memory, cluster_index, region_count, x.f, y.f);
++
++	return;
++}
++
++/* portals with very many corners: the original way */
++static __declspec(noinline) void structure_visibility_traverse_large_portal(
++	struct portal_memory *memory,
++	short portal_index,
++	boolean flip,
++	short next_cluster_index,
++	long region_count,
++	real const *region_x,
++	real const *region_y)
++{
++	real_point2d region[MAXIMUM_PORTAL_HULL_VERTICES];
++	long point_index;
++	struct portal_hull portal_hull;
++	struct portal_hull intersection_hull;
++
++	for (point_index = 0; point_index < region_count; point_index++)
++	{
++		region[point_index].x = region_x[point_index];
++		region[point_index].y = region_y[point_index];
++	}
++
++	if (portal_hull_from_portal(portal_index, flip, &portal_hull) == _portal_hull_from_portal_succeeded)
++	{
++		intersection_hull.vertex_count = convex_hull2d_intersect(
++			region_count,
++			region,
++			portal_hull.vertex_count,
++			portal_hull.vertices,
++			MAXIMUM_PORTAL_HULL_VERTICES,
++			intersection_hull.vertices,
++			PORTAL_HULL_EPSILON);
++
++		if (intersection_hull.vertex_count > 0)
++		{
++			structure_visibility_traverse_many_corners(memory, next_cluster_index, intersection_hull.vertex_count, intersection_hull.vertices);
++		}
++		else if (intersection_hull.vertex_count == NONE)
++		{
++			error(_error_silent, "portal intersection failed.");
++			structure_visibility_traverse_cluster(memory, next_cluster_index, region_count, region_x, region_y);
++		}
++	}
++
++	return;
++}
++
++/* scene_savings, bit 4: what the walk through the clusters needs of a portal, in one line of the cache; it was in four places (portal two lines, plane) */
++extern long port_state_loads;
++struct port_seen_portal { real_plane3d plane; real_point3d const *vertices; short vertex_count, cluster_indices[2], spare; long spare2; };
++static struct { long key[9]; struct port_seen_portal room[MAXIMUM_CLUSTER_PORTALS_PER_STRUCTURE + 1]; } port_seen_portals;
++static struct port_seen_portal *port_seen_portals_get(struct structure_bsp *bsp)		/* NULL: as it was */
++{
++	struct port_seen_portal *room = (struct port_seen_portal *)(((unsigned long)port_seen_portals.room + 31) & ~31ul);
++	struct cluster_portal const *portals = (struct cluster_portal const *)bsp->cluster_portals.address; long key[9], i;
++	struct bsp3d const *tree = &TAG_BLOCK_GET_ELEMENT(&bsp->collision_bsp, 0, struct collision_bsp)->bsp3d;
++	if (!SCENE(4) || bsp->cluster_portals.count > MAXIMUM_CLUSTER_PORTALS_PER_STRUCTURE || bsp->cluster_portals.count <= 0) return NULL;
++	key[0] = (long)bsp; key[1] = (long)portals; key[2] = bsp->cluster_portals.count; key[3] = (long)tree->planes.address; key[4] = tree->planes.count; key[5] = *(long *)&bsp->world_bounds; key[6] = bsp->surfaces.count; key[7] = bsp->clusters.count; key[8] = port_state_loads;
++	if (!memcmp(key, port_seen_portals.key, sizeof key)) return room;
++	for (i = 0; i < bsp->cluster_portals.count; i++)
++	{
++		if (portals[i].vertices.count > 32767) return NULL;
++		room[i].plane = ((real_plane3d const *)tree->planes.address)[portals[i].plane_index]; room[i].vertices = (real_point3d const *)portals[i].vertices.address;
++		room[i].vertex_count = (short)portals[i].vertices.count; room[i].cluster_indices[0] = portals[i].cluster_indices[0]; room[i].cluster_indices[1] = portals[i].cluster_indices[1];
++	}
++	memcpy(port_seen_portals.key, key, sizeof key);
++	return room;
++}
++
++/* seen_portals_begin with these */
++static void port_seen_portals_begin(struct portal_memory *memory, struct structure_cluster const *cluster)
++{
++	struct port_seen_portal const *room = memory->portal_lines; short const *portal_indices = (short const *)cluster->portal_indices.address; long count = cluster->portal_indices.count, index, flip, cluster_count = memory->structure->clusters.count;
++	for (index = 0; index < count; index++) prefetch_line(&room[portal_indices[index]]);
++	for (index = 0; index < count; index++)
++	{
++		struct seen_portal *seen = &memory->portals[portal_indices[index]]; struct port_seen_portal const *portal = &room[portal_indices[index]]; real plane_distance;
++		if (seen->known) continue;
++		seen->known = FLAG(_seen_portal_known_bit);
++		seen->first_cluster_index = portal->cluster_indices[0];
++		plane_distance = plane3d_distance_to_point(&portal->plane, &render.camera.position);
++		for (flip = 0; flip < 2; flip++)
++		{
++			short next_cluster_index = portal->cluster_indices[flip];
++			real distance = plane_distance * (flip ? -1 : 1);
++
++			seen->next_cluster_indices[flip] = NONE;
++
++			if (next_cluster_index >= 0 && next_cluster_index < cluster_count && BIT_VECTOR_TEST_FLAG(memory->cluster_pvs, next_cluster_index))
++			{
++				if (fabs(distance) < PORTAL_DEGENERATE_DISTANCE)
++				{
++					seen->known |= FLAG(_seen_portal_degenerate_bit);
++					seen->next_cluster_indices[flip] = next_cluster_index;
++				}
++				else if (distance > 0.f)
++				{
++					seen->next_cluster_indices[flip] = next_cluster_index;
++					prefetch_line(portal->vertices);
++					if (portal->vertex_count > 2) prefetch_line((char const *)portal->vertices + 32);
++					if (portal->vertex_count > 5) prefetch_line((char const *)portal->vertices + 64);
++				}
++			}
++		}
++	}
++}
++
++/* looks at all portals of a cluster, fetching several from memory at the same time */
++static void seen_portals_begin(
++	struct portal_memory *memory,
++	struct structure_cluster const *cluster)
++{
++	struct structure_bsp *structure_bsp = memory->structure;
++	struct cluster_portal const *portals = (struct cluster_portal const *)structure_bsp->cluster_portals.address;
++	real_plane3d const *planes = (real_plane3d const *)TAG_BLOCK_GET_ELEMENT(&structure_bsp->collision_bsp, 0, struct collision_bsp)->bsp3d.planes.address;
++	short const *portal_indices = (short const *)cluster->portal_indices.address;
++	long count = cluster->portal_indices.count;
++	long first, index;
++
++	for (first = 0; first < count; first += 4)
++	{
++		long last = MIN(first + 4, count);
++
++		for (index = first; index < last; index++)
++		{
++			if (!memory->portals[portal_indices[index]].known)
++			{
++				prefetch_line(&portals[portal_indices[index]]);
++				prefetch_line(&portals[portal_indices[index]].vertices.address);
++			}
++		}
++
++		for (index = first; index < last; index++)
++		{
++			if (!memory->portals[portal_indices[index]].known)
++			{
++				prefetch_line(&planes[portals[portal_indices[index]].plane_index]);
++			}
++		}
++
++		for (index = first; index < last; index++)
++		{
++			struct seen_portal *seen = &memory->portals[portal_indices[index]];
++			struct cluster_portal const *portal = &portals[portal_indices[index]];
++			real plane_distance;
++			long flip;
++
++			if (seen->known)
++			{
++				continue;
++			}
++
++			seen->known = FLAG(_seen_portal_known_bit);
++			seen->first_cluster_index = portal->cluster_indices[0];
++			plane_distance = plane3d_distance_to_point(&planes[portal->plane_index], &render.camera.position);
++
++			for (flip = 0; flip < 2; flip++)
++			{
++				short next_cluster_index = portal->cluster_indices[flip];
++				real distance = plane_distance * (flip ? -1 : 1);
++
++				seen->next_cluster_indices[flip] = NONE;
++
++				if (next_cluster_index >= 0 && next_cluster_index < structure_bsp->clusters.count && BIT_VECTOR_TEST_FLAG(memory->cluster_pvs, next_cluster_index))
++				{
++					if (fabs(distance) < PORTAL_DEGENERATE_DISTANCE)
++					{
++						seen->known |= FLAG(_seen_portal_degenerate_bit);
++						seen->next_cluster_indices[flip] = next_cluster_index;
++					}
++					else if (distance > 0.f)
++					{
++						seen->next_cluster_indices[flip] = next_cluster_index;
++						prefetch_line(portal->vertices.address);
++						prefetch_line((char const *)portal->vertices.address + 32);
++						prefetch_line((char const *)portal->vertices.address + 64);
++					}
++				}
++			}
++		}
++	}
++
++	return;
++}
++
++/* portal_hull_from_points for a portal with nothing behind the screen plane, four corners at a time, x and y apart; FALSE: something is.
++   backwards: the corners the other way around */
++static __forceinline boolean portal_outline_in_front(
++	struct render_frustum const *frustum,
++	long count,
++	real_point3d const *vertices,
++	boolean backwards,
++	real *out_x,
++	real *out_y,
++	real_rectangle2d *box,
++	real *extent)
++{
++	real_matrix4x3 const *m = &frustum->world_to_view;
++	v4 scale = v4_all(m->scale), sign = v4_all(-0.f);
++	v4 low_x = v4_all(1e30f), low_y = low_x, high_x = v4_all(-1e30f), high_y = high_x;
++	long index, left = count;
++	real_point3d const *p = backwards ? vertices + count - 1 : vertices;
++	long step = backwards ? -1 : 1;
++
++	for (index = 0; index < count; index += 4, left -= 4)
++	{
++		v4 x, y, z, ooz, sx, sy;
++
++		if (left >= 4)
++		{
++			real_point3d const *q = backwards ? p - 3 : p;
++			v4 a = _mm_loadu_ps(&q[0].x), b = _mm_loadu_ps(&q[1].y), c = _mm_loadu_ps(&q[2].z);		/* x0 y0 z0 x1, y1 z1 x2 y2, z2 x3 y3 z3 */
++			v4 t = _mm_shuffle_ps(b, c, _MM_SHUFFLE(2, 1, 3, 2)), u = _mm_shuffle_ps(a, b, _MM_SHUFFLE(1, 0, 2, 1));	/* x2 y2 x3 y3, y0 z0 y1 z1 */
++
++			if (backwards)
++			{
++				x = _mm_shuffle_ps(t, a, _MM_SHUFFLE(0, 3, 0, 2));
++				y = _mm_shuffle_ps(t, u, _MM_SHUFFLE(0, 2, 1, 3));
++				z = _mm_shuffle_ps(c, u, _MM_SHUFFLE(1, 3, 0, 3));
++			}
++			else
++			{
++				x = _mm_shuffle_ps(a, t, _MM_SHUFFLE(2, 0, 3, 0));
++				y = _mm_shuffle_ps(u, t, _MM_SHUFFLE(3, 1, 2, 0));
++				z = _mm_shuffle_ps(u, c, _MM_SHUFFLE(3, 0, 3, 1));
++			}
++		}
++		else	/* filled up with the first */
++		{
++			real_point3d const *first = backwards ? vertices + count - 1 : vertices;
++			real_point3d const *p1 = left > 1 ? p + step : first, *p2 = left > 2 ? p + 2 * step : first;
++
++			x = v4_set(p->x, p1->x, p2->x, first->x);
++			y = v4_set(p->y, p1->y, p2->y, first->y);
++			z = v4_set(p->z, p1->z, p2->z, first->z);
++		}
++
++		p += 4 * step;
++
++		/* as matrix4x3_transform_point */
++		x = _mm_mul_ps(x, scale);
++		y = _mm_mul_ps(y, scale);
++		z = _mm_mul_ps(z, scale);
++		ooz = _mm_add_ps(_mm_add_ps(_mm_add_ps(_mm_mul_ps(v4_all(m->up.k), z), _mm_mul_ps(v4_all(m->left.k), y)), _mm_mul_ps(v4_all(m->forward.k), x)), v4_all(m->position.z));
++
++		if (_mm_movemask_ps(v4_less(_mm_sub_ps(v4_xor(ooz, sign), v4_all(0.01f)), v4_all(-PORTAL_HULL_EPSILON))))
++		{
++			return FALSE;
++		}
++
++		sx = _mm_add_ps(_mm_add_ps(_mm_add_ps(_mm_mul_ps(v4_all(m->up.i), z), _mm_mul_ps(v4_all(m->left.i), y)), _mm_mul_ps(v4_all(m->forward.i), x)), v4_all(m->position.x));
++		sy = _mm_add_ps(_mm_add_ps(_mm_add_ps(_mm_mul_ps(v4_all(m->up.j), z), _mm_mul_ps(v4_all(m->left.j), y)), _mm_mul_ps(v4_all(m->forward.j), x)), v4_all(m->position.y));
++		ooz = _mm_div_ps(v4_all(-1.f), ooz);
++		sx = _mm_mul_ps(sx, ooz);
++		sy = _mm_mul_ps(sy, ooz);
++		_mm_store_ps(out_x + index, sx);
++		_mm_store_ps(out_y + index, sy);
++		low_x = _mm_min_ps(low_x, sx);
++		low_y = _mm_min_ps(low_y, sy);
++		high_x = _mm_max_ps(high_x, sx);
++		high_y = _mm_max_ps(high_y, sy);
++	}
++
++	low_x = _mm_min_ps(_mm_unpacklo_ps(low_x, low_y), _mm_unpackhi_ps(low_x, low_y));
++	high_x = _mm_max_ps(_mm_unpacklo_ps(high_x, high_y), _mm_unpackhi_ps(high_x, high_y));
++	low_x = _mm_min_ps(low_x, _mm_movehl_ps(low_x, low_x));			/* x y */
++	high_x = _mm_max_ps(high_x, _mm_movehl_ps(high_x, high_x));
++	_mm_storeu_ps(&box->x0, _mm_unpacklo_ps(low_x, high_x));		/* x0 x1 y0 y1 */
++	low_x = _mm_max_ps(_mm_max_ps(v4_not_and(sign, low_x), v4_not_and(sign, high_x)), v4_all(1.f));
++	*extent = _mm_cvtss_f32(_mm_max_ss(low_x, _mm_shuffle_ps(low_x, low_x, 1)));
++
++	return TRUE;
++}
++
++static __declspec(noinline) void seen_portal_build_hull(
++	struct portal_memory *memory,
++	struct seen_portal *seen,
++	short portal_index,
++	boolean flip)
++{
++	struct portal_hull hull;
++	struct cluster_portal *portal = TAG_BLOCK_GET_ELEMENT(&memory->structure->cluster_portals, portal_index, struct cluster_portal);
+ 
+-	match_assert("c:\\halo\\SOURCE\\structures\\structure_visibility.c", 683, parent_bounds);
+-	match_assert("c:\\halo\\SOURCE\\structures\\structure_visibility.c", 684, cull_sphere_center);
+-	match_assert("c:\\halo\\SOURCE\\structures\\structure_visibility.c", 685, cull_bounds);
+-	match_assert("c:\\halo\\SOURCE\\structures\\structure_visibility.c", 686, intersection);
+-	dequantize_byte_to_real_rectangle3d(
+-		parent_bounds,
+-		&TAG_BLOCK_GET_ELEMENT(&structure_bsp->nodes, node_index, struct structure_node)->bounds,
+-		&bounds);
++	seen->known |= FLAG(_seen_portal_hull_bit);
+ 
+-	if (intersection != _intersection_in)
++	if (memory->portal_lines && render.visible_sky_model && !render.camera.mirrored)
+ 	{
+-		short rectangle_intersection = bounding_rectangles_intersect(&bounds, cull_bounds);
+-		short plane_intersection = rectangle_intersection ? planes_intersect_rectangle(&bounds, cull_plane_count, cull_planes) : _intersection_out;
++		struct port_seen_portal const *line = &memory->portal_lines[portal_index];
++		long count = line->vertex_count;
+ 
+-		if (plane_intersection == _intersection_in)
++		if (count >= NUMBER_OF_VERTICES_PER_TRIANGLE && count <= MAXIMUM_REGION_EDGES && memory->point_count + count <= MAXIMUM_SEEN_POINTS &&
++			portal_outline_in_front(&render.frustum, count, line->vertices, flip, &memory->x[memory->point_count], &memory->y[memory->point_count], &memory->boxes[portal_index], &seen->extent))
+ 		{
+-			cull_plane_count = 0;
++			seen->first_point = memory->point_count;
++			seen->point_count = (byte)count;
++			memory->point_count += (count + 3) & ~3;
++			return;
+ 		}
+-
+-		intersection = MIN(rectangle_intersection, plane_intersection);
++	}
++	else
++	/* the usual one, wholly in front of the camera; that it is seen from this side is known */
++	if (render.visible_sky_model && !render.camera.mirrored &&
++		portal->vertices.count >= NUMBER_OF_VERTICES_PER_TRIANGLE && portal->vertices.count <= MAXIMUM_REGION_EDGES && memory->point_count + portal->vertices.count <= MAXIMUM_SEEN_POINTS &&
++		portal_outline_in_front(&render.frustum, portal->vertices.count, (real_point3d const *)portal->vertices.address, flip, &memory->x[memory->point_count], &memory->y[memory->point_count], &memory->boxes[portal_index], &seen->extent))
++	{
++		seen->first_point = memory->point_count;
++		seen->point_count = portal->vertices.count;
++		memory->point_count += (portal->vertices.count + 3) & ~3;
++		return;
+ 	}
+ 
+-	if (intersection)
++	if (portal_hull_from_portal(portal_index, flip, &hull) != _portal_hull_from_portal_succeeded ||
++		!(render.visible_sky_model || points_within_distance((short)portal->vertices.count, (real_point3d const *)portal->vertices.address, render.camera.z_far)))
++	{
++		seen->known |= FLAG(_seen_portal_hidden_bit);
++	}
++	else if (hull.vertex_count > MAXIMUM_REGION_EDGES || memory->point_count + hull.vertex_count > MAXIMUM_SEEN_POINTS)
++	{
++		seen->known |= FLAG(_seen_portal_large_bit);
++	}
++	else
+ 	{
+-		struct bsp3d_node *node = TAG_BLOCK_GET_ELEMENT(&collision_bsp->bsp3d.nodes, node_index, struct bsp3d_node);
+-		real distance = plane3d_distance_to_point(
+-			TAG_BLOCK_GET_ELEMENT(&collision_bsp->bsp3d.planes, node->plane, real_plane3d),
+-			cull_sphere_center);
+-		boolean in[2];
+-		short child_index;
++		long index;
++		real *x = &memory->x[memory->point_count], *y = &memory->y[memory->point_count];
++		real_rectangle2d *box = &memory->boxes[portal_index];
++		real extent = 1.f;
++
++		box->x0 = box->x1 = hull.vertices[0].x;
++		box->y0 = box->y1 = hull.vertices[0].y;
+ 
+-		in[0] = distance < cull_sphere_radius;
+-		in[1] = distance > -cull_sphere_radius;
++		seen->first_point = memory->point_count;
++		seen->point_count = hull.vertex_count;
+ 
+-		for (child_index = 0; child_index < NUMBEROF(in); child_index++)
++		for (index = 0; index < hull.vertex_count; index++)
+ 		{
+-			if (in[child_index])
+-			{
+-				if (!(node->child_indices[child_index] & LONG_MIN))
+-				{
+-					surface_count += structure_visibility_build_surfaces_traverse_node(
+-						node->child_indices[child_index],
+-						&bounds,
+-						surface_flags,
+-						&surface_indices[surface_count],
+-						maximum_count - surface_count,
+-						cull_sphere_center,
+-						cull_sphere_radius,
+-						cull_bounds,
+-						cull_plane_count,
+-						cull_planes,
+-						intersection);
+-				}
+-				else if (node->child_indices[child_index] != NONE)
+-				{
+-					surface_count += structure_visibility_build_surfaces_traverse_leaf(
+-						node->child_indices[child_index],
+-						&bounds,
+-						surface_flags,
+-						&surface_indices[surface_count],
+-						maximum_count - surface_count,
+-						cull_sphere_center,
+-						cull_sphere_radius,
+-						cull_bounds,
+-						cull_plane_count,
+-						cull_planes,
+-						intersection);
+-				}
+-			}
++			x[index] = hull.vertices[index].x;
++			y[index] = hull.vertices[index].y;
++			extent = MAX(extent, (real)fabs(x[index]));
++			extent = MAX(extent, (real)fabs(y[index]));
++			box->x0 = MIN(box->x0, x[index]);
++			box->x1 = MAX(box->x1, x[index]);
++			box->y0 = MIN(box->y0, y[index]);
++			box->y1 = MAX(box->y1, y[index]);
+ 		}
++
++		for (; index & 3; index++)
++		{
++			x[index] = x[0];
++			y[index] = y[0];
++		}
++
++		memory->point_count += (hull.vertex_count + 3) & ~3;	/* read by fours */
++		seen->extent = extent;
+ 	}
+ 
+-	return surface_count;
++	return;
+ }
+ 
+-static short structure_visibility_build_surfaces_traverse_leaf(
+-	long leaf_index,
+-	real_rectangle3d const *parent_bounds,
+-	unsigned long *surface_flags,
+-	long *surface_indices,
+-	short maximum_count,
+-	real_point3d const *cull_sphere_center,
+-	real cull_sphere_radius,
+-	real_rectangle3d const *cull_bounds,
+-	short cull_plane_count,
+-	real_plane3d const *cull_planes,
+-	short intersection)
++/* the lines through the edges, as convex_hull2d_intersect makes them */
++static __forceinline boolean region_edges_build(
++	struct region_edges *edges,
++	long count,
++	real const *x,
++	real const *y)
+ {
+-	real_rectangle3d bounds;
+-	short surface_count = 0;
+-	struct structure_bsp *structure = global_structure_bsp_get();
+-	struct structure_leaf *leaf = TAG_BLOCK_GET_ELEMENT(&structure->leaves, leaf_index & LONG_MAX, struct structure_leaf);
++	v4 absolute = v4_all(1.f), sign = v4_all(-0.f);
++	v4 before_x, before_y;
++	long index;
+ 
+-	match_assert("c:\\halo\\SOURCE\\structures\\structure_visibility.c", 752, intersection);
+-	match_assert("c:\\halo\\SOURCE\\structures\\structure_visibility.c", 753, parent_bounds);
+-	match_assert("c:\\halo\\SOURCE\\structures\\structure_visibility.c", 754, cull_sphere_center);
+-	match_assert("c:\\halo\\SOURCE\\structures\\structure_visibility.c", 755, cull_bounds);
+-	match_assert("c:\\halo\\SOURCE\\structures\\structure_visibility.c", 756, leaf->cluster_index>=0 && leaf->cluster_index<structure->clusters.count);
+-	dequantize_byte_to_real_rectangle3d(parent_bounds, &leaf->bounds, &bounds);
++	if (count > MAXIMUM_REGION_EDGES)
++	{
++		return FALSE;
++	}
+ 
+-	if (intersection != _intersection_in)
++	before_x = _mm_load_ss(&x[count - 1]);
++	before_y = _mm_load_ss(&y[count - 1]);
++	edges->valid = 0;
++
++	for (index = 0; index < count; index += 4)		/* four times plane2d_from_points(edge, this point, the one before) */
+ 	{
+-		short rectangle_intersection = bounding_rectangles_intersect(&bounds, cull_bounds);
+-		short plane_intersection = planes_intersect_rectangle(&bounds, cull_plane_count, cull_planes);
++		v4 x0 = _mm_load_ps(&x[index]), y0 = _mm_load_ps(&y[index]);
++		v4 turned_x = _mm_shuffle_ps(x0, x0, _MM_SHUFFLE(2, 1, 0, 3)), turned_y = _mm_shuffle_ps(y0, y0, _MM_SHUFFLE(2, 1, 0, 3));
++		v4 i = _mm_sub_ps(_mm_move_ss(turned_y, before_y), y0), j = _mm_sub_ps(x0, _mm_move_ss(turned_x, before_x));
++		v4 magnitude = _mm_sqrt_ps(_mm_add_ps(_mm_mul_ps(i, i), _mm_mul_ps(j, j)));
++		v4 scale = _mm_div_ps(v4_all(1.f), magnitude);
++
++		before_x = turned_x;
++		before_y = turned_y;
++		i = _mm_mul_ps(i, scale);
++		j = _mm_mul_ps(j, scale);
++		edges->i.v[index >> 2] = i;
++		edges->j.v[index >> 2] = j;
++		edges->d.v[index >> 2] = _mm_add_ps(_mm_mul_ps(x0, i), _mm_mul_ps(y0, j));
++		edges->valid |= _mm_movemask_ps(v4_not_less(magnitude, v4_all(_real_epsilon))) << index;
++		absolute = _mm_max_ps(absolute, _mm_max_ps(v4_not_and(sign, x0), v4_not_and(sign, y0)));
++	}
+ 
+-		intersection = MIN(rectangle_intersection, plane_intersection);
++	if (count < 32)
++	{
++		edges->valid &= (1 << count) - 1;
+ 	}
+ 
+-	if (intersection)
++	absolute = _mm_max_ps(absolute, _mm_movehl_ps(absolute, absolute));
++	edges->extent = _mm_cvtss_f32(_mm_max_ss(absolute, _mm_shuffle_ps(absolute, absolute, 1)));
++	edges->count = count;
++
++	return TRUE;
++}
++
++/* convex_hull2d_intersect cuts at one line; with corners that fall together. Returns the number of corners */
++static __declspec(noinline) long region_cut_slowly(
++	real const *x,
++	real const *y,
++	long count,
++	unsigned long in,
++	unsigned long crossing,
++	real const *distances,
++	real normal_i,
++	real normal_j,
++	real *out_x,		/* room for twice the corners */
++	real *out_y)
++{
++	#define OUT_SAME(a, b) (realcmp_epsilon(out_x[a], out_x[b], PORTAL_HULL_EPSILON) && realcmp_epsilon(out_y[a], out_y[b], PORTAL_HULL_EPSILON))
++	unsigned long todo;
++	long index, out_count = 0;
++
++	for (todo = in | crossing; todo; todo &= todo - 1)
+ 	{
+-		long surface_reference_index;
++		index = __builtin_ctzl(todo);
+ 
+-		for (surface_reference_index = leaf->first_surface_reference_index;
+-			surface_reference_index < leaf->first_surface_reference_index + leaf->surface_reference_count;
+-			surface_reference_index++)
++		if (crossing >> index & 1)
+ 		{
+-			long surface_index = TAG_BLOCK_GET_ELEMENT(&structure->surface_references, surface_reference_index, struct structure_surface_reference)->surface_index;
++			long last = index ? index - 1 : count - 1;
++			real i = x[last] - x[index], j = y[last] - y[index];
++			real t = -(distances[index] / (i * normal_i + j * normal_j));
+ 
+-			if (BIT_VECTOR_TEST_FLAG(render.environment_surface_flags, surface_index) &&
+-				!BIT_VECTOR_TEST_FLAG(surface_flags, surface_index))
++			t = PIN(t, 0.f, 1.f);
++			out_x[out_count] = t * i + x[index];
++			out_y[out_count] = t * j + y[index];
++			out_count++;
++
++			if (out_count != 1 && (OUT_SAME(out_count - 1, 0) || OUT_SAME(out_count - 1, out_count - 2)))
+ 			{
+-				if (surface_count < maximum_count)
+-				{
+-					BIT_VECTOR_SET_FLAG(surface_flags, surface_index, TRUE);
+-					surface_indices[surface_count++] = surface_index;
+-				}
+-				else
+-				{
+-					break;
+-				}
++				out_count--;
++			}
++		}
++
++		if (in >> index & 1)
++		{
++			out_x[out_count] = x[index];
++			out_y[out_count] = y[index];
++			out_count++;
++
++			if (out_count != 1 && (OUT_SAME(out_count - 1, 0) || OUT_SAME(out_count - 1, out_count - 2)))
++			{
++				out_count--;
+ 			}
+@@ -801,300 +2444,307 @@ static short structure_visibility_build_surfaces_traverse_leaf(
+ 
+-	return surface_count;
++	#undef OUT_SAME
++
++	return out_count;
+ }
+ 
+-static short bounding_rectangles_intersect(
+-	real_rectangle3d const *test_rectangle,
+-	real_rectangle3d const *rectangle)
++static __forceinline void copy_fours(real *to, real const *from, long count)		/* may read and write up to three more */
+ {
+-	short result;
++	long index;
+ 
+-	if (rectangle->x1 < test_rectangle->x0 ||
+-		rectangle->x0 > test_rectangle->x1 ||
+-		rectangle->y1 < test_rectangle->y0 ||
+-		rectangle->y0 > test_rectangle->y1 ||
+-		rectangle->z1 < test_rectangle->z0 ||
+-		rectangle->z0 > test_rectangle->z1)
+-	{
+-		result = _intersection_out;
+-	}
+-	else if (test_rectangle->x0 < rectangle->x0 ||
+-		test_rectangle->x1 > rectangle->x1 ||
+-		test_rectangle->y0 < rectangle->y0 ||
+-		test_rectangle->y1 > rectangle->y1 ||
+-		test_rectangle->z0 < rectangle->z0 ||
+-		test_rectangle->z1 > rectangle->z1)
+-	{
+-		result = _intersection_spanning;
+-	}
+-	else
++	for (index = 0; index < count; index += 4)
+ 	{
+-		result = _intersection_in;
++		_mm_storeu_ps(to + index, _mm_loadu_ps(from + index));
+ 	}
+ 
+-	return result;
++	return;
+ }
+ 
+-static short planes_intersect_rectangle(
+-	real_rectangle3d const *bounds,
+-	short cull_plane_count,
+-	real_plane3d const *cull_planes)
++/* convex_hull2d_intersect(region, portal): the number of points, or NONE if it has to be done the original way. x, y: the portal's corners, then the result's */
++static long region_edges_clip(
++	struct region_edges const *edges,
++	struct seen_portal const *seen,
++	real_rectangle2d const *box,
++	real const **result_x,
++	real const **result_y,
++	struct region *storage)
+ {
+-	short plane_index;
+-	short outside = 0;
+-	short result = NONE;
+-	real_rectangle3d local_bounds = *bounds;
++	/* Clipping only takes away, but for rounding. So a line that all corners are behind ends it, whatever the other lines did before, and a line that all
++	   corners are well in front of changes nothing. Here the corners of a box around the portal stand for all: rounding never turns two results around, so
++	   no corner is farther in front or behind. What the box can't tell, the clipping itself finds out. */
++	struct region buffer;
++	union { v4 v[MAXIMUM_REGION_EDGES / 4 + 1]; real f[MAXIMUM_REGION_EDGES + 4]; } distances;
++	real const *x = *result_x, *y = *result_y;
++	long count = seen->point_count;
++	unsigned long edges_left = 0;
+ 
+-	for (plane_index = 0; plane_index < cull_plane_count; plane_index++)
+ 	{
+-		real_plane3d plane = cull_planes[plane_index];
+-		short corners_outside = 0;
++		real rounding = MAX(edges->extent, seen->extent) * CLIP_ROUNDING;
++		v4 far_in = v4_all(PORTAL_HULL_EPSILON + rounding), far_out = v4_all(-rounding);
++		v4 x0 = v4_all(box->x0), x1 = v4_all(box->x1), y0 = v4_all(box->y0), y1 = v4_all(box->y1);
++		long index;
+ 
+-		if (plane.n.i * local_bounds.x0 + plane.n.j * local_bounds.y0 + plane.n.k * local_bounds.z0 - plane.d < 0.f)
++		for (index = 0; index < edges->count; index += 4)		/* four lines at a time */
+ 		{
+-			SET_FLAG(corners_outside, 0, TRUE);
+-		}
++			v4 i = edges->i.v[index >> 2], j = edges->j.v[index >> 2], d = edges->d.v[index >> 2];
++			v4 i0 = _mm_mul_ps(x0, i), i1 = _mm_mul_ps(x1, i), j0 = _mm_mul_ps(y0, j), j1 = _mm_mul_ps(y1, j);
++			v4 farthest = _mm_sub_ps(_mm_add_ps(_mm_max_ps(i0, i1), _mm_max_ps(j0, j1)), d);
++			v4 nearest = _mm_sub_ps(_mm_add_ps(_mm_min_ps(i0, i1), _mm_min_ps(j0, j1)), d);
++			unsigned long valid = edges->valid >> index & 15;
+ 
+-		if (plane.n.i * local_bounds.x1 + plane.n.j * local_bounds.y0 + plane.n.k * local_bounds.z0 - plane.d < 0.f)
+-		{
+-			SET_FLAG(corners_outside, 1, TRUE);
+-		}
++			if (valid & ~_mm_movemask_ps(v4_less(far_out, farthest)))		/* all corners behind one of them */
++			{
++				return 0;
++			}
+ 
+-		if (plane.n.i * local_bounds.x0 + plane.n.j * local_bounds.y1 + plane.n.k * local_bounds.z0 - plane.d < 0.f)
+-		{
+-			SET_FLAG(corners_outside, 2, TRUE);
++			edges_left |= (valid & _mm_movemask_ps(v4_not_less(far_in, nearest))) << index;
+ 		}
++	}
+ 
+-		if (plane.n.i * local_bounds.x1 + plane.n.j * local_bounds.y1 + plane.n.k * local_bounds.z0 - plane.d < 0.f)
++	for (; edges_left; edges_left &= edges_left - 1)
++	{
++		long edge_index = __builtin_ctzl(edges_left);
++		v4 i = v4_all(edges->i.f[edge_index]), j = v4_all(edges->j.f[edge_index]), d = v4_all(edges->d.f[edge_index]);
++		v4 most = v4_all(-1.f), least = v4_all(1.f);
++		unsigned long in = 0, all = count == 32 ? 0xffffffff : (1 << count) - 1;
++		unsigned long crossing;
++		struct region *out;
++		long index, out_count;
++
++		for (index = 0; index < count; index += 4)
+ 		{
+-			SET_FLAG(corners_outside, 3, TRUE);
+-		}
++			v4 distance = _mm_sub_ps(_mm_add_ps(_mm_mul_ps(i, _mm_load_ps(x + index)), _mm_mul_ps(j, _mm_load_ps(y + index))), d);
+ 
+-		if (plane.n.i * local_bounds.x0 + plane.n.j * local_bounds.y0 + plane.n.k * local_bounds.z1 - plane.d < 0.f)
+-		{
+-			SET_FLAG(corners_outside, 4, TRUE);
++			distances.v[index >> 2] = distance;
++			most = _mm_max_ps(most, distance);			/* the corners it is filled up with are in the outline too */
++			least = _mm_min_ps(least, distance);
++			in |= _mm_movemask_ps(v4_less_or_equal(_mm_setzero_ps(), distance)) << index;
+ 		}
+ 
+-		if (plane.n.i * local_bounds.x1 + plane.n.j * local_bounds.y0 + plane.n.k * local_bounds.z1 - plane.d < 0.f)
++		if (!_mm_movemask_ps(v4_less(v4_all(PORTAL_HULL_EPSILON), most)))
+ 		{
+-			SET_FLAG(corners_outside, 5, TRUE);
++			return 0;
+ 		}
+ 
+-		if (plane.n.i * local_bounds.x0 + plane.n.j * local_bounds.y1 + plane.n.k * local_bounds.z1 - plane.d < 0.f)
++		if (!_mm_movemask_ps(v4_less(least, v4_all(-PORTAL_HULL_EPSILON))))
+ 		{
+-			SET_FLAG(corners_outside, 6, TRUE);
++			continue;
+ 		}
+ 
+-		if (plane.n.i * local_bounds.x1 + plane.n.j * local_bounds.y1 + plane.n.k * local_bounds.z1 - plane.d < 0.f)
+-		{
+-			SET_FLAG(corners_outside, 7, TRUE);
+-		}
++		in &= all;
++		crossing = in ^ ((in << 1 | in >> (count - 1)) & all);		/* corners on another side than the one before */
++		out = x == storage->x.f ? &buffer : storage;
++		out_count = NONE;
+ 
+-		if (corners_outside == MASK(NUMBER_OF_VERTICES_PER_CUBE))
++		if (count <= MAXIMUM_REGION_EDGES - 2 && crossing & (crossing - 1))		/* the outline goes out at one place and comes in at another: at least two */
+ 		{
+-			result = _intersection_out;
+-			break;
+-		}
++			long first = __builtin_ctzl(crossing), second = 31 - __builtin_clzl(crossing);
+ 
+-		outside |= corners_outside;
+-	}
++			if (crossing == (1ul << first | 1ul << second))
++			{
++				long before_first = first ? first - 1 : count - 1;
++				real i1 = x[before_first] - x[first], j1 = y[before_first] - y[first];
++				real i2 = x[second - 1] - x[second], j2 = y[second - 1] - y[second];
++				real normal_i = edges->i.f[edge_index], normal_j = edges->j.f[edge_index];
++				real t1 = -(distances.f[first] / (i1 * normal_i + j1 * normal_j));
++				real t2 = -(distances.f[second] / (i2 * normal_i + j2 * normal_j));
++				real x1, y1, x2, y2;
++				unsigned long same = 0;
++				v4 first_x, first_y, before_x, before_y;
++
++				t1 = PIN(t1, 0.f, 1.f);
++				t2 = PIN(t2, 0.f, 1.f);
++				x1 = t1 * i1 + x[first];
++				y1 = t1 * j1 + y[first];
++				x2 = t2 * i2 + x[second];
++				y2 = t2 * j2 + y[second];
++
++				if (in >> first & 1)		/* comes in at the first, goes out at the second */
++				{
++					copy_fours(out->x.f + 1, x + first, second - first);
++					copy_fours(out->y.f + 1, y + first, second - first);
++					out_count = second - first + 2;
++					out->x.f[0] = x1;
++					out->y.f[0] = y1;
++					out->x.f[out_count - 1] = x2;
++					out->y.f[out_count - 1] = y2;
++				}
++				else
++				{
++					copy_fours(out->x.f, x, first);
++					copy_fours(out->y.f, y, first);
++					copy_fours(out->x.f + first + 2, x + second, count - second);
++					copy_fours(out->y.f + first + 2, y + second, count - second);
++					out->x.f[first] = x1;
++					out->y.f[first] = y1;
++					out->x.f[first + 1] = x2;
++					out->y.f[first + 1] = y2;
++					out_count = first + 2 + count - second;
++				}
+ 
+-	if (result == NONE)
+-	{
+-		if (outside)
+-		{
+-			result = _intersection_spanning;
+-		}
+-		else
+-		{
+-			result = _intersection_in;
++				/* fill up with the first, and see whether a corner is at the same place as the first or the one before */
++				first_x = _mm_load1_ps(&out->x.f[0]);
++				first_y = _mm_load1_ps(&out->y.f[0]);
++				_mm_storeu_ps(&out->x.f[out_count], first_x);
++				_mm_storeu_ps(&out->y.f[out_count], first_y);
++				before_x = before_y = _mm_setzero_ps();
++
++				for (index = 0; index < out_count; index += 4)
++				{
++					v4 now_x = _mm_load_ps(&out->x.f[index]), now_y = _mm_load_ps(&out->y.f[index]);
++					v4 turned_x = _mm_shuffle_ps(now_x, now_x, _MM_SHUFFLE(2, 1, 0, 3)), turned_y = _mm_shuffle_ps(now_y, now_y, _MM_SHUFFLE(2, 1, 0, 3));
++					v4 epsilon = v4_all(PORTAL_HULL_EPSILON), sign = v4_all(-0.f), a, b;
++
++					a = _mm_max_ps(v4_not_and(sign, _mm_sub_ps(now_x, first_x)), v4_not_and(sign, _mm_sub_ps(now_y, first_y)));
++					b = _mm_max_ps(v4_not_and(sign, _mm_sub_ps(now_x, _mm_move_ss(turned_x, before_x))), v4_not_and(sign, _mm_sub_ps(now_y, _mm_move_ss(turned_y, before_y))));
++					same |= _mm_movemask_ps(v4_less(_mm_min_ps(a, b), epsilon)) << index;
++					before_x = turned_x;
++					before_y = turned_y;
++				}
++
++				if (same & ((1ul << (out_count - 1)) - 1) << 1)		/* not the first itself, nor what was filled up */
++				{
++					out_count = NONE;
++				}
++			}
+ 		}
+-	}
+ 
+-	return result;
+-}
++		if (out_count == NONE)
++		{
++			real slow_x[2 * MAXIMUM_REGION_EDGES], slow_y[2 * MAXIMUM_REGION_EDGES];
+ 
+-short structure_visibility_find_objects(
+-	long *result_indices,
+-	short maximum_count,
+-	long (*cluster_get_first)(long *, short),
+-	long (*cluster_get_next)(long *),
+-	void (*get_bounding_sphere)(long, real_point3d *, real *),
+-	boolean (*unmarked)(long),
+-	boolean (*mark)(long))
+-{
+-	short rendered_cluster_index;
+-	struct structure_bsp *structure_bsp = global_structure_bsp_get();
+-	short result_count = 0;
++			out_count = region_cut_slowly(x, y, count, in, crossing, distances.f, edges->i.f[edge_index], edges->j.f[edge_index], slow_x, slow_y);
+ 
+-	for (rendered_cluster_index = 0; rendered_cluster_index < render.rendered_cluster_count; rendered_cluster_index++)
+-	{
+-		long state;
+-		long object_index;
+-		struct rendered_cluster *rendered_cluster = rendered_cluster_get(rendered_cluster_index);
++			if (out_count < NUMBER_OF_VERTICES_PER_TRIANGLE)
++			{
++				return 0;
++			}
+ 
+-		for (object_index = cluster_get_first(&state, rendered_cluster->cluster_index); object_index != NONE; object_index = cluster_get_next(&state))
+-		{
+-			if (unmarked(object_index))
++			if (out_count > MAXIMUM_REGION_EDGES)
+ 			{
+-				real_point3d bounding_sphere_center;
+-				real bounding_sphere_radius;
++				return NONE;
++			}
+ 
+-				get_bounding_sphere(object_index, &bounding_sphere_center, &bounding_sphere_radius);
++			for (index = 0; index < out_count; index++)
++			{
++				out->x.f[index] = slow_x[index];
++				out->y.f[index] = slow_y[index];
++			}
+ 
+-				if (result_count < maximum_count &&
+-					(render.cluster_index == NONE || render_frustum_sphere_visible(
+-					&rendered_cluster->frustum,
+-					&bounding_sphere_center,
+-					bounding_sphere_radius)))
+-				{
+-					result_indices[result_count++] = object_index;
+-					mark(object_index);
+-				}
++			for (; index & 3; index++)
++			{
++				out->x.f[index] = slow_x[0];
++				out->y.f[index] = slow_y[0];
+ 			}
+ 		}
+-	}
+-
+-	return result_count;
+-}
+ 
+-static void structure_visibility_find_clusters(
+-	void)
+-{
+-	struct structure_bsp *structure_bsp = global_structure_bsp_get();
++		x = out->x.f;
++		y = out->y.f;
++		count = out_count;
++	}
+ 
+-	if (render.cluster_index != NONE)
++	if (x == buffer.x.f)
+ 	{
+-		real_rectangle2d screen_clip_bounds;
+-		struct portal_hull screen;
+-		unsigned long visited_cluster_flags[BIT_VECTOR_SIZE_IN_LONGS(MAXIMUM_CLUSTERS_PER_STRUCTURE)];
+-		short rendered_cluster_index;
+-
+-		render_frustum_get_projection_bounds(&render.frustum, &screen_clip_bounds);
+-		screen.vertex_count = NUMBER_OF_POINTS_PER_RECTANGLE;
+-		screen.vertices[0].x = screen_clip_bounds.x0;
+-		screen.vertices[0].y = screen_clip_bounds.y0;
+-		screen.vertices[1].x = screen_clip_bounds.x1;
+-		screen.vertices[1].y = screen_clip_bounds.y0;
+-		screen.vertices[2].x = screen_clip_bounds.x1;
+-		screen.vertices[2].y = screen_clip_bounds.y1;
+-		screen.vertices[3].x = screen_clip_bounds.x0;
+-		screen.vertices[3].y = screen_clip_bounds.y1;
+-		structure_visibility_globals.visited_cluster_flags = visited_cluster_flags;
+-		memset(visited_cluster_flags, 0, sizeof(visited_cluster_flags));
+-		structure_visibility_traverse_cluster((short)render.cluster_index, &screen);
++		long index;
+ 
+-		for (rendered_cluster_index = 0; rendered_cluster_index < render.rendered_cluster_count; rendered_cluster_index++)
++		for (index = 0; index < count; index += 4)
+ 		{
+-			real_rectangle2d frustum_bounds;
+-			struct rendered_cluster *rendered_cluster = rendered_cluster_get(rendered_cluster_index);
+-			struct structure_cluster *cluster = TAG_BLOCK_GET_ELEMENT(&structure_bsp->clusters, rendered_cluster->cluster_index, struct structure_cluster);
+-
+-			render_camera_build_clipped_frustum_bounds(&render.camera, &rendered_cluster->clip_bounds, &frustum_bounds);
+-#ifdef DEBUG
+-			render_camera_build_frustum(&render.camera, &frustum_bounds, &rendered_cluster->frustum, TRUE);
+-#else
+-			render_camera_build_frustum(&render.camera, &frustum_bounds, &rendered_cluster->frustum, FALSE);
+-#endif
++			_mm_store_ps(&storage->x.f[index], _mm_load_ps(x + index));
++			_mm_store_ps(&storage->y.f[index], _mm_load_ps(y + index));
+ 		}
++
++		x = storage->x.f;
++		y = storage->y.f;
+ 	}
+ 
+-	return;
++	*result_x = x;
++	*result_y = y;
++
++	return count;
+ }
+ 
+-static void structure_visibility_traverse_cluster(
+-	short cluster_index,
+-	struct portal_hull const *visible_region)
++/* portal_hull_from_points for the usual portal with nothing behind the screen plane, four corners at a time; FALSE: something is */
++static boolean portal_hull_from_points_in_front(
++	struct render_frustum const *frustum,
++	long count,
++	real_point3d const *vertices,
++	short winding,
++	struct portal_hull *result)
+ {
+-	struct rendered_cluster *rendered_cluster;
+-	short portal_reference_index;
+-	struct structure_bsp *structure_bsp = global_structure_bsp_get();
+-	struct structure_cluster *cluster = TAG_BLOCK_GET_ELEMENT(&structure_bsp->clusters, cluster_index, struct structure_cluster);
+-	unsigned long *cluster_pvs = structure_bsp_get_cluster_pvs(structure_bsp, (short)render.cluster_index);
+-
+-	match_assert("c:\\halo\\SOURCE\\structures\\structure_visibility.c", 1006, valid_portal_hull(visible_region));
+-	BIT_VECTOR_SET_FLAG(structure_visibility_globals.visited_cluster_flags, cluster_index, TRUE);
+-
+-	if (!BIT_VECTOR_TEST_FLAG(render.visible_cluster_flags, cluster_index))
+-	{
+-		match_vassert("c:\\halo\\SOURCE\\structures\\structure_visibility.c", 1013, render.rendered_cluster_count<MAXIMUM_RENDERED_CLUSTERS, "raise MAXIMUM_RENDERED_CLUSTERS");
+-		match_assert("c:\\halo\\SOURCE\\structures\\structure_visibility.c", 1016, cluster_index>=0 && cluster_index<MAXIMUM_CLUSTERS_PER_STRUCTURE);
+-		structure_visibility_globals.rendered_cluster_indices[cluster_index] = render.rendered_cluster_count++;
+-		rendered_cluster = rendered_cluster_get(structure_visibility_globals.rendered_cluster_indices[cluster_index]);
+-		rendered_cluster->cluster_index = cluster_index;
+-		rendered_cluster->clip_bounds = *global_null_rectangle2d;
+-	}
+-	else
+-	{
+-		rendered_cluster = rendered_cluster_get(structure_visibility_globals.rendered_cluster_indices[cluster_index]);
+-		match_assert("c:\\halo\\SOURCE\\structures\\structure_visibility.c", 1027, rendered_cluster->cluster_index==cluster_index);
+-	}
+-
+-	BIT_VECTOR_SET_FLAG(render.visible_cluster_flags, cluster_index, TRUE);
+-	grow_clipping_rectangle_by_portal_hull(&rendered_cluster->clip_bounds, visible_region);
+-
++	real_matrix4x3 const *m = &frustum->world_to_view;
++	v4 scale = v4_all(m->scale);
++	v4 fx = v4_all(m->forward.i), fy = v4_all(m->forward.j), fz = v4_all(m->forward.k);
++	v4 lx = v4_all(m->left.i), ly = v4_all(m->left.j), lz = v4_all(m->left.k);
++	v4 ux = v4_all(m->up.i), uy = v4_all(m->up.j), uz = v4_all(m->up.k);
++	v4 px = v4_all(m->position.x), py = v4_all(m->position.y), pz = v4_all(m->position.z);
++	long index;
++
++	for (index = 0; index < count; index += 4)
+ 	{
+-		real_argb_color const *render_color;
++		real_point3d const *p = &vertices[index];
++		long left = MIN(count - index, 4), i;
++		v4 x, y, z, ooz, low, high;
++		real_point2d *out;
+ 
+-		if (debug_portals)
++		if (left == 4)
+ 		{
+-#ifdef DEBUG
+-			render_debug_hull(visible_region, DEBUG_HULL_OFFSET, global_real_argb_red);
+-#endif
++			v4 a = _mm_loadu_ps(&p[0].x), b = _mm_loadu_ps(&p[1].y), c = _mm_loadu_ps(&p[2].z);		/* x0 y0 z0 x1, y1 z1 x2 y2, z2 x3 y3 z3 */
++			v4 t = _mm_shuffle_ps(b, c, _MM_SHUFFLE(2, 1, 3, 2)), u = _mm_shuffle_ps(a, b, _MM_SHUFFLE(1, 0, 2, 1));	/* x2 y2 x3 y3, y0 z0 y1 z1 */
++
++			x = _mm_shuffle_ps(a, t, _MM_SHUFFLE(2, 0, 3, 0));
++			y = _mm_shuffle_ps(u, t, _MM_SHUFFLE(3, 1, 2, 0));
++			z = _mm_shuffle_ps(u, c, _MM_SHUFFLE(3, 0, 3, 1));
+ 		}
+-#ifdef DEBUG
+-		else if (ai_debug_highlight_cluster(cluster_index, &render_color))
++		else
+ 		{
+-			render_debug_hull(visible_region, DEBUG_HULL_OFFSET, render_color);
++			real_point3d const *p1 = p + (left > 1), *p2 = p + (left > 2 ? 2 : 0);
++
++			x = v4_set(p->x, p1->x, p2->x, p->x);
++			y = v4_set(p->y, p1->y, p2->y, p->y);
++			z = v4_set(p->z, p1->z, p2->z, p->z);
+ 		}
+-#endif
+-	}
+ 
+-	for (portal_reference_index = 0; portal_reference_index < cluster->portal_indices.count; portal_reference_index++)
+-	{
+-		short portal_index = *TAG_BLOCK_GET_ELEMENT(&cluster->portal_indices, portal_reference_index, short);
+-		struct cluster_portal *portal = TAG_BLOCK_GET_ELEMENT(&structure_bsp->cluster_portals, portal_index, struct cluster_portal);
+-		boolean flip = portal->cluster_indices[0] == cluster_index;
+-		short next_cluster_index = portal->cluster_indices[flip];
++		/* as matrix4x3_transform_point */
++		x = _mm_mul_ps(x, scale);
++		y = _mm_mul_ps(y, scale);
++		z = _mm_mul_ps(z, scale);
++		ooz = _mm_add_ps(_mm_add_ps(_mm_add_ps(_mm_mul_ps(uz, z), _mm_mul_ps(lz, y)), _mm_mul_ps(fz, x)), pz);
++		low = _mm_add_ps(_mm_add_ps(_mm_add_ps(_mm_mul_ps(ux, z), _mm_mul_ps(lx, y)), _mm_mul_ps(fx, x)), px);
++		high = _mm_add_ps(_mm_add_ps(_mm_add_ps(_mm_mul_ps(uy, z), _mm_mul_ps(ly, y)), _mm_mul_ps(fy, x)), py);
+ 
+-		if (next_cluster_index >= 0 &&
+-			next_cluster_index < structure_bsp->clusters.count &&
+-			!BIT_VECTOR_TEST_FLAG(structure_visibility_globals.visited_cluster_flags, next_cluster_index) &&
+-			BIT_VECTOR_TEST_FLAG(cluster_pvs, next_cluster_index))
++		if (_mm_movemask_ps(v4_less(_mm_sub_ps(v4_xor(ooz, v4_all(-0.f)), v4_all(0.01f)), v4_all(-PORTAL_HULL_EPSILON))))
+ 		{
+-			struct portal_hull portal_hull;
+-			short hull_result = portal_hull_from_portal(portal_index, flip, &portal_hull);
++			return FALSE;
++		}
++
++		ooz = _mm_div_ps(v4_all(-1.f), ooz);
++		x = _mm_mul_ps(low, ooz);
++		y = _mm_mul_ps(high, ooz);
++		low = _mm_unpacklo_ps(x, y);
++		high = _mm_unpackhi_ps(x, y);
+ 
+-			if (hull_result == _portal_hull_from_portal_degenerate)
++		if (left == 4)
++		{
++			if (winding == 1)
++			{
++				out = &result->vertices[index];
++				_mm_storeu_ps(&out[0].x, low);
++				_mm_storeu_ps(&out[2].x, high);
++			}
++			else
+ 			{
+-				structure_visibility_traverse_cluster(next_cluster_index, visible_region);
++				out = &result->vertices[count - 4 - index];
++				_mm_storeu_ps(&out[2].x, _mm_shuffle_ps(low, low, _MM_SHUFFLE(1, 0, 3, 2)));
++				_mm_storeu_ps(&out[0].x, _mm_shuffle_ps(high, high, _MM_SHUFFLE(1, 0, 3, 2)));
+ 			}
+-			else if (hull_result == _portal_hull_from_portal_succeeded)
++		}
++		else
++		{
++			real_point2d four[4];
++
++			_mm_storeu_ps(&four[0].x, low);
++			_mm_storeu_ps(&four[2].x, high);
++
++			for (i = 0; i < left; i++)
+ 			{
+-				if (render.visible_sky_model ||
+-					points_within_distance(
+-					(short)portal->vertices.count,
+-					(real_point3d const *)portal->vertices.address,
+-					render.camera.z_far))
+-				{
+-					struct portal_hull intersection_hull;
+-
+-					intersection_hull.vertex_count = convex_hull2d_intersect(
+-						visible_region->vertex_count,
+-						visible_region->vertices,
+-						portal_hull.vertex_count,
+-						portal_hull.vertices,
+-						MAXIMUM_PORTAL_HULL_VERTICES,
+-						intersection_hull.vertices,
+-						PORTAL_HULL_EPSILON);
+-
+-					if (intersection_hull.vertex_count > 0)
+-					{
+-						structure_visibility_traverse_cluster(next_cluster_index, &intersection_hull);
+-					}
+-					else if (intersection_hull.vertex_count == NONE)
+-					{
+-						error(_error_silent, "portal intersection failed.");
+-						structure_visibility_traverse_cluster(next_cluster_index, visible_region);
+-					}
+-				}
++				result->vertices[winding == 1 ? index + i : count - 1 - index - i] = four[i];
+ 			}
+@@ -1103,5 +2753,5 @@ static void structure_visibility_traverse_cluster(
+ 
+-	BIT_VECTOR_SET_FLAG(structure_visibility_globals.visited_cluster_flags, cluster_index, FALSE);
++	result->vertex_count = (short)count;
+ 
+-	return;
++	return TRUE;
+ }
+@@ -1142,2 +2792,7 @@ static short portal_hull_from_points(
+ 
++		if (vertex_count >= NUMBER_OF_VERTICES_PER_TRIANGLE && portal_hull_from_points_in_front(frustum, vertex_count, vertices, winding, result))
++		{
++			return _portal_hull_from_portal_succeeded;
++		}
++
+ 		for (vertex_index = 0; vertex_index < vertex_count; vertex_index++)
+@@ -1147,3 +2802,11 @@ static short portal_hull_from_points(
+ 
+-		result->vertex_count = convex_polygon3d_clip_to_plane(
++		for (vertex_index = 0; vertex_index < vertex_count; vertex_index++)
++		{
++			if (plane3d_distance_to_point(&screen_plane, &viewer_points[vertex_index]) < -PORTAL_HULL_EPSILON)
++			{
++				break;
++			}
++		}
++
++		result->vertex_count = vertex_index == vertex_count ? vertex_count : convex_polygon3d_clip_to_plane(	/* with nothing behind the plane it stays as it is */
+ 			vertex_count,
+@@ -1233,42 +2896,2 @@ static boolean points_within_distance(
+ 
+-static void grow_clipping_rectangle_by_portal_hull(
+-	real_rectangle2d *rectangle,
+-	struct portal_hull const *hull)
+-{
+-	real_point2d const *vertex;
+-	short vertex_index;
+-
+-	match_assert("c:\\halo\\SOURCE\\structures\\structure_visibility.c", 1231, rectangle);
+-	match_assert("c:\\halo\\SOURCE\\structures\\structure_visibility.c", 1232, valid_portal_hull(hull));
+-
+-	vertex = hull->vertices;
+-
+-	for (vertex_index = 0; vertex_index < hull->vertex_count; vertex_index++)
+-	{
+-		if (rectangle->x0 > vertex->x)
+-		{
+-			rectangle->x0 = vertex->x;
+-		}
+-
+-		if (rectangle->x1 < vertex->x)
+-		{
+-			rectangle->x1 = vertex->x;
+-		}
+-
+-		if (rectangle->y0 > vertex->y)
+-		{
+-			rectangle->y0 = vertex->y;
+-		}
+-
+-		if (rectangle->y1 < vertex->y)
+-		{
+-			rectangle->y1 = vertex->y;
+-		}
+-
+-		vertex++;
+-	}
+-
+-	return;
+-}
+-
+ #ifdef DEBUG
+diff --git a/source/structures/structures.c b/source/structures/structures.c
+index d3ec7a7f2b6bdfbe06bf4b268eb23b46bc082beb..b3511bb2268370f3e180ff976085d6dac80f1367 100644
+--- a/source/structures/structures.c
++++ b/source/structures/structures.c
+@@ -8,2 +8,3 @@ STRUCTURES.C
+ #include "structures.h"
++#include <xmmintrin.h>
+ #include "objects.h"
+@@ -50,2 +51,7 @@ static struct
+ 
++boolean sphere_intersects_cluster_portal(struct structure_bsp *structure, short portal_index, real_point3d const *point, real radius);
++#include "port/collision/cluster_ways.h"
++#define MOVING_WAYS
++#include "port/simulation/moving_relink.h"
++
+ /* ---------- public code */
+@@ -66,2 +72,3 @@ void structures_initialize_for_new_map(
+ 	structure_decals_initialize_for_new_map();
++	{ extern void port_model_boxes_level(void), port_tree_make_level(void); port_model_boxes_level(); port_tree_make_level(); }
+ 
+@@ -74,2 +81,3 @@ void structures_dispose_from_old_map(
+ 	structure_decals_dispose_from_old_map();
++	{ extern void port_model_boxes_forget(void), port_tree_forget(void); port_model_boxes_forget(); port_tree_forget(); port_ways_forget(); }
+ 	structure_detail_objects_dispose_from_old_map();
+@@ -95,3 +103,10 @@ boolean sphere_intersects_cluster_portal(
+ 	struct cluster_portal *portal = TAG_BLOCK_GET_ELEMENT(&structure->cluster_portals, portal_index, struct cluster_portal);
+-	real distance = plane3d_distance_to_point(
++	real distance;
++
++	if (!(distance_squared3d(point, &portal->centroid) < (radius + portal->bounding_radius) * (radius + portal->bounding_radius)))	/* first what needs no other memory */
++	{
++		return FALSE;
++	}
++
++	distance = plane3d_distance_to_point(
+ 		TAG_BLOCK_GET_ELEMENT(
+@@ -104,8 +119,4 @@ boolean sphere_intersects_cluster_portal(
+ 	{
+-		if (distance_squared3d(point, &portal->centroid) < (radius + portal->bounding_radius) * (radius + portal->bounding_radius))
+ 		{
+-			real_point2d projected_points[MAXIMUM_VERTICES_PER_CLUSTER_PORTAL];
+ 			real_point3d projected_centroid3d;
+-			real_point2d projected_centroid2d;
+-			short vertex_index;
+ 			real_plane3d *plane = TAG_BLOCK_GET_ELEMENT(&global_bsp3d_get()->planes, portal->plane_index, real_plane3d);
+@@ -113,22 +124,59 @@ boolean sphere_intersects_cluster_portal(
+ 			short sign = projection_sign_from_vector3d(&plane->n, projection);
++			short x = global_projection3d_mappings[projection][sign][0];
++			short y = global_projection3d_mappings[projection][sign][1];
++			real_point3d const *vertex = (real_point3d const *)portal->vertices.address;
++			short vertices_left = (short)portal->vertices.count;
++			real circle_radius = square_root(radius * radius - distance * distance);
++			real circle_radius_squared = circle_radius * circle_radius;
++			real_point2d center, p0, p1, first;
++
++			if (vertices_left <= 0)
++			{
++				return TRUE;
++			}
+ 
++			/* convex_hull2d_test_circle, with the corners projected only as far as they are needed */
+ 			vector_from_line3d(point, &plane->n, -distance, &projected_centroid3d);
+-			project_point3d(&projected_centroid3d, projection, sign, &projected_centroid2d);
++			center.x = projected_centroid3d.n[x];
++			center.y = projected_centroid3d.n[y];
++			first.x = p0.x = vertex->n[x];
++			first.y = p0.y = vertex->n[y];
+ 
+-			for (vertex_index = 0; vertex_index < portal->vertices.count; vertex_index++)
++			for (;;)
+ 			{
+-				project_point3d(
+-					TAG_BLOCK_GET_ELEMENT(&portal->vertices, vertex_index, real_point3d),
+-					projection,
+-					sign,
+-					&projected_points[vertex_index]);
+-			}
++				real_vector2d p0p1;
++				real_vector2d p0p;
++				real cross;
+ 
+-			if (convex_hull2d_test_circle(
+-				(short)portal->vertices.count,
+-				projected_points,
+-				&projected_centroid2d,
+-				square_root(radius * radius - distance * distance)))
+-			{
+-				return TRUE;
++				if (--vertices_left)
++				{
++					vertex++;
++					p1.x = vertex->n[x];
++					p1.y = vertex->n[y];
++				}
++				else
++				{
++					p1 = first;
++				}
++
++				vector_from_points2d(&p0, &p1, &p0p1);
++				vector_from_points2d(&p0, &center, &p0p);
++				cross = cross_product2d(&p0p, &p0p1);
++
++				if (cross > 0.f)
++				{
++					real magnitude_squared = magnitude_squared2d(&p0p1);
++
++					if (magnitude_squared != 0.f && cross * cross > magnitude_squared * circle_radius_squared)
++					{
++						return FALSE;
++					}
++				}
++
++				if (!vertices_left)
++				{
++					return TRUE;
++				}
++
++				p0 = p1;
+ 			}
+@@ -159,3 +207,3 @@ short structure_clusters_in_sphere(
+ 			structure_cluster_marker_begin();
+-			intersected_count = structure_clusters_in_sphere_recursive(
++			intersected_count = (PORT_OFFCHECK || port_opt[O_fast_tree_walk]) && port_ways_use() ? port_ways_in_sphere(global_structure_bsp_get(), cluster_index, position, radius, maximum_count, intersected_indices) : structure_clusters_in_sphere_recursive(
+ 				cluster_index,
+@@ -177,2 +225,18 @@ short structure_clusters_in_sphere(
+ 
++static __forceinline void structure_cluster_prefetch_portal(
++	struct structure_bsp const *structure,
++	struct structure_cluster const *cluster,
++	long portal_reference_index)
++{
++	if (portal_reference_index < cluster->portal_indices.count)
++	{
++		struct cluster_portal const *portal = (struct cluster_portal const *)structure->cluster_portals.address + ((short const *)cluster->portal_indices.address)[portal_reference_index];
++
++		_mm_prefetch((char const *)portal, _MM_HINT_T0);
++		_mm_prefetch((char const *)&portal->bounding_radius, _MM_HINT_T0);
++	}
++
++	return;
++}
++
+ static short structure_clusters_in_sphere_recursive(
+@@ -252,2 +316,5 @@ short structure_clusters_in_cone(
+ 
++		structure_cluster_prefetch_portal(structure_bsp, cluster, 0);
++		structure_cluster_prefetch_portal(structure_bsp, cluster, 1);
++
+ 		for (portal_reference_index = 0; portal_reference_index < cluster->portal_indices.count; portal_reference_index++)
+@@ -258,2 +325,4 @@ short structure_clusters_in_cone(
+ 
++			structure_cluster_prefetch_portal(structure_bsp, cluster, portal_reference_index + 2);
++
+ 			if (structure_cluster_unmarked(next_cluster_index) &&
+@@ -351,8 +420,5 @@ boolean structure_render_surface_from_point_and_leaf(
+ 		{
+-			struct bsp3d_node *node = TAG_BLOCK_GET_ELEMENT(
+-				&TAG_BLOCK_GET_ELEMENT(&structure_bsp->collision_bsp, 0, struct collision_bsp)->bsp3d.nodes,
+-				surface_reference->bsp3d_node_index,
+-				struct bsp3d_node);
++			struct bsp3d_node *node = COL_NODE(&TAG_BLOCK_GET_ELEMENT(&structure_bsp->collision_bsp, 0, struct collision_bsp)->bsp3d.nodes, surface_reference->bsp3d_node_index);
+ 
+-			if (node->plane == plane_index)
++			if (COL_NODE_PLANE(node) == plane_index)
+ 			{

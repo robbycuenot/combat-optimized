@@ -1,0 +1,66 @@
+diff --git a/source/math/periodic_functions.c b/source/math/periodic_functions.c
+index cf98237be72d486133ee4f1e41d426418d08f785..966240659283d4d60ce889c26e6bb5c697d13968 100644
+--- a/source/math/periodic_functions.c
++++ b/source/math/periodic_functions.c
+@@ -76,2 +76,14 @@ static boolean function_tables_initialized;
+ 
++/* (real)fmod(value, 1.0) without the call: below 2^23 the whole part fits a long and the difference is exact */
++static __forceinline real fraction_of_real(
++	real value)
++{
++	if (fabs(value) < 8388608.f)
++	{
++		return value - (real)(long)value;
++	}
++
++	return (real)fmod(value, 1.0);
++}
++
+ void periodic_functions_initialize(
+@@ -165,3 +177,3 @@ real periodic_function_evaluate(
+ 
+-			fractional_time = (real)fmod(time, 1.0);
++			fractional_time = fraction_of_real(time);
+ 			integer_time = fast_ftol(time-fractional_time)&(FUNCTION_TABLE_SIZE-1);
+@@ -233,3 +245,3 @@ real transition_function_evaluate(
+ 			real index = value*(FUNCTION_TABLE_SIZE-1);
+-			real fractional_index = (real)fmod(index, 1.0);
++			real fractional_index = fraction_of_real(index);
+ 			short integer_index = (short)fast_ftol(index-0.5f);
+diff --git a/source/math/real_math.h b/source/math/real_math.h
+index e648709e6920eaf06f779dab29852101cfbd6a3c..7e629f06ee04be76bce6bbddcae532cd481645f5 100644
+--- a/source/math/real_math.h
++++ b/source/math/real_math.h
+@@ -645,30 +645,4 @@ __inline long __cdecl fast_ftol_C(
+ {
+-	long result;
+-
+-	__asm
+-	{
+-		mov ecx, x				// keep the sign of x
+-		fld x
+-		fist result				// result = x rounded to nearest
+-		fisub result
+-		fstp x					// x = x - result, the rounding error
+-		test ecx, ecx
+-		js negative
+-		add x, 0x7FFFFFFF		// carry if the error is below zero (rounded up)...
+-		sbb result, 0			// ...then step back down
+-		jmp done
+-	}
+-
+-negative:
+-	__asm
+-	{
+-		mov edx, x
+-		xor ecx, ecx
+-		test edx, edx
+-		setg cl					// error above zero (rounded down)...
+-		add result, ecx			// ...then step back up
+-	}
+-
+-done:
+-	return result;
++	/* xbox-clang: the original is inline assembly that MSVC 7 accepts; a C cast truncates the same way */
++	return (long)x;
+ }

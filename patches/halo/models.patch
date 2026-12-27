@@ -1,0 +1,752 @@
+diff --git a/source/models/model_animation_definitions.c b/source/models/model_animation_definitions.c
+index d6510ec3527a1eaf75e01880012a1cba527c7c78..e72cfedc88e53322782616d7bc5b2c8cf698b2f8 100644
+--- a/source/models/model_animation_definitions.c
++++ b/source/models/model_animation_definitions.c
+@@ -10,2 +10,4 @@ MODEL_ANIMATION_DEFINITIONS.C
+ #include "sound_definitions.h"
++#include "port/system/port.h"
++extern void port_probe_use(int kind, unsigned long key);		/* port/test/level_data_probe.h */
+ 
+@@ -239,2 +241,3 @@ void *animation_get_frame_data(
+ 
++	port_probe_use(1, (unsigned long)animation);
+ 	match_assert("c:\\halo\\SOURCE\\models\\model_animation_definitions.c", MATCH_LINE_NTSC(1146, 1147), frame_index>=0 && frame_index<animation->frame_count);
+diff --git a/source/models/model_animations.c b/source/models/model_animations.c
+index 5d4e330837707e6ea84eace12ec68e2c2c5777b0..5831cc53137b84c6b4cf5f33ae17126e845ab4cc 100644
+--- a/source/models/model_animations.c
++++ b/source/models/model_animations.c
+@@ -30,2 +30,40 @@ struct animation_compressed_data_header /* fake name */
+ 
++#define PORT_FETCH(p) __builtin_prefetch((char const *)(p), 0, 3)
++
++/* quaternions_interpolate_and_normalize with the four numbers at once: the same operations in the same order, so the same results to the last bit */
++typedef float port_v4 __attribute__((vector_size(16))); typedef float port_u4 __attribute__((vector_size(16), aligned(4), may_alias));
++#include "port/simulation/unpack_rotations.h"
++static __inline port_v4 port_blend_vectors(port_v4 a, port_v4 b, real t)
++{
++	port_v4 d = a * b, r;
++	real v = 1.f - t, m;
++	if (d[0] + d[1] + d[2] + d[3] < 0.f) t = -t;
++	r = a * (port_v4){ v, v, v, v } + b * (port_v4){ t, t, t, t };
++	d = r * r; m = d[0] + d[1] + d[2] + d[3];
++	if (m > 0.f)
++	{
++		m = 1.f / __builtin_sqrtf(m);
++		r = r * (port_v4){ m, m, m, m };
++	}
++	else r = (port_v4){ 0.f, 0.f, 0.f, 1.f };
++	return r;
++}
++static __inline void port_blend_rotations(real_quaternion const *q0, real_quaternion const *q1, real t, real_quaternion *result)
++{
++	*(port_u4 *)result = port_blend_vectors(*(port_u4 const *)q0, *(port_u4 const *)q1, t);
++}
++
++/* port_blend_vectors(q, anything, 0): q times 1 plus something times 0 is q itself (as long as q has no -0 in it: unpacked shorts never have), made one long */
++static __inline port_v4 port_unit_vector(port_v4 r)
++{
++	port_v4 d = r * r; real m = d[0] + d[1] + d[2] + d[3];
++	if (m > 0.f)
++	{
++		m = 1.f / __builtin_sqrtf(m);
++		r = r * (port_v4){ m, m, m, m };
++	}
++	else r = (port_v4){ 0.f, 0.f, 0.f, 1.f };
++	return r;
++}
++
+ /* ---------- prototypes */
+@@ -295,2 +333,3 @@ void animation_get_node_orientations(
+ 
++			PORT_FETCH(orientation + 5); if (!compressed) { PORT_FETCH(data + 96); PORT_FETCH(default_data + 96); }
+ 			if (!(node_index&MASK(LONG_BITS_BITS)))
+@@ -514,3 +553,3 @@ void overlay_animation_apply(
+ 				{
+-					quaternion_decompress_8byte((struct compressed_quaternion_8byte *)data, &rotation);
++					*(port_u4 *)&rotation = unit_unpack1(data);
+ 					data += sizeof(struct compressed_quaternion_8byte);
+@@ -604,3 +643,3 @@ void overlay_animation_apply_scaled(
+ 				{
+-					quaternion_decompress_8byte((struct compressed_quaternion_8byte *)data, &rotation);
++					*(port_u4 *)&rotation = unit_unpack1(data);
+ 					data += sizeof(struct compressed_quaternion_8byte);
+@@ -709,10 +748,16 @@ void overlay_animation_apply_continuous(
+ 				{
+-					real_quaternion this_rotation;
+-					real_quaternion next_rotation;
++					if (fraction==0.f)
++					{
++						*(port_u4 *)&rotation = port_unit_vector(unit_unpack1(data));
++					}
++					else
++					{
++						port_v4 this_rotation;
++						port_v4 next_rotation;
+ 
+-					quaternion_decompress_8byte((struct compressed_quaternion_8byte *)data, &this_rotation);
+-					quaternion_decompress_8byte((struct compressed_quaternion_8byte *)next_data, &next_rotation);
++						unit_unpack2(data, next_data, &this_rotation, &next_rotation);
++						*(port_u4 *)&rotation = port_blend_vectors(this_rotation, next_rotation, fraction);
++					}
+ 					data += sizeof(struct compressed_quaternion_8byte);
+ 					next_data += sizeof(struct compressed_quaternion_8byte);
+-					quaternions_interpolate_and_normalize(&this_rotation, &next_rotation, fraction, &rotation);
+ 				}
+@@ -841,5 +886,5 @@ void overlay_animation_apply_continuous_scaled(
+ 					next_data += sizeof(struct compressed_quaternion_8byte);
+-					quaternions_interpolate_and_normalize(&this_rotation, &next_rotation, fraction, &rotation);
++					port_blend_rotations(&this_rotation, &next_rotation, fraction, &rotation);
+ 				}
+-				quaternions_interpolate_and_normalize(global_identity_quaternion, &rotation, animation_scale, &rotation);
++				port_blend_rotations(global_identity_quaternion, &rotation, animation_scale, &rotation);
+ 				quaternions_multiply(&rotation, &orientation->rotation, &orientation->rotation);
+@@ -1003,2 +1048,32 @@ void aiming_screen_apply(
+ 
++					/* exactly on a row or a column of the screen (looking where one aims is both): the frames that count for nothing are not read */
++					if (!compressed && (d_fraction==0.f || (e_fraction==0.f && d_fraction<1.f)))
++					{
++						port_v4 e0_rotation = unit_unpack1(d0_e0_data);
++
++						PORT_FETCH(d0_e0_data + 40);
++						if (d_fraction==0.f)
++						{
++							e0_rotation = port_unit_vector(e0_rotation);
++						}
++						else
++						{
++							PORT_FETCH(d1_e0_data + 40);
++							e0_rotation = port_blend_vectors(e0_rotation, unit_unpack1(d1_e0_data), d_fraction);
++						}
++						if (e_fraction==0.f)
++						{
++							*(port_u4 *)&interpolated_quaternion = port_unit_vector(e0_rotation);
++						}
++						else
++						{
++							PORT_FETCH(d0_e1_data + 40);
++							*(port_u4 *)&interpolated_quaternion = port_blend_vectors(e0_rotation, port_unit_vector(unit_unpack1(d0_e1_data)), e_fraction);
++						}
++						d0_e0_data += sizeof(struct compressed_quaternion_8byte);
++						d1_e0_data += sizeof(struct compressed_quaternion_8byte);
++						d0_e1_data += sizeof(struct compressed_quaternion_8byte);
++						d1_e1_data += sizeof(struct compressed_quaternion_8byte);
++						goto port_blended;
++					}
+ 					if (compressed)
+@@ -1013,15 +1088,20 @@ void aiming_screen_apply(
+ 					{
+-						quaternion_decompress_8byte((struct compressed_quaternion_8byte *)d0_e0_data, &d0_e0_quaternion);
++						PORT_FETCH(d0_e0_data + 40); PORT_FETCH(d1_e0_data + 40); PORT_FETCH(d0_e1_data + 40); PORT_FETCH(d1_e1_data + 40);
++						{
++							port_v4 corner[4];
++
++							unit_unpack4(d0_e0_data, d1_e0_data, d0_e1_data, d1_e1_data, corner);
++							*(port_u4 *)&interpolated_quaternion = port_blend_vectors(port_blend_vectors(corner[0], corner[1], d_fraction), port_blend_vectors(corner[2], corner[3], d_fraction), e_fraction);
++						}
+ 						d0_e0_data += sizeof(struct compressed_quaternion_8byte);
+-						quaternion_decompress_8byte((struct compressed_quaternion_8byte *)d1_e0_data, &d1_e0_quaternion);
+ 						d1_e0_data += sizeof(struct compressed_quaternion_8byte);
+-						quaternion_decompress_8byte((struct compressed_quaternion_8byte *)d0_e1_data, &d0_e1_quaternion);
+ 						d0_e1_data += sizeof(struct compressed_quaternion_8byte);
+-						quaternion_decompress_8byte((struct compressed_quaternion_8byte *)d1_e1_data, &d1_e1_quaternion);
+ 						d1_e1_data += sizeof(struct compressed_quaternion_8byte);
++						goto port_blended;
+ 					}
+ 
+-					quaternions_interpolate_and_normalize(&d0_e0_quaternion, &d1_e0_quaternion, d_fraction, &e0_quaternion);
+-					quaternions_interpolate_and_normalize(&d0_e1_quaternion, &d1_e1_quaternion, d_fraction, &e1_quaternion);
+-					quaternions_interpolate_and_normalize(&e0_quaternion, &e1_quaternion, e_fraction, &interpolated_quaternion);
++					port_blend_rotations(&d0_e0_quaternion, &d1_e0_quaternion, d_fraction, &e0_quaternion);
++					port_blend_rotations(&d0_e1_quaternion, &d1_e1_quaternion, d_fraction, &e1_quaternion);
++					port_blend_rotations(&e0_quaternion, &e1_quaternion, e_fraction, &interpolated_quaternion);
++				port_blended:
+ 					quaternions_multiply(&interpolated_quaternion, &orientation->rotation, &orientation->rotation);
+@@ -1319,3 +1399,3 @@ void interpolate_node_orientations(
+ 		target->scale = inverse_fraction*original->scale + fraction*target->scale;
+-		quaternions_interpolate_and_normalize(&original->rotation, &target->rotation, fraction, &target->rotation);
++		port_blend_rotations(&original->rotation, &target->rotation, fraction, &target->rotation);
+ 		target->translation.x = inverse_fraction*original->translation.x + fraction*target->translation.x;
+@@ -1465,3 +1545,3 @@ static void animation_get_keyframe_rotation(
+ 			quaternion_decompress_6byte(next_data, &next_rotation);
+-			quaternions_interpolate_and_normalize(&this_rotation, &next_rotation, fraction, result);
++			port_blend_rotations(&this_rotation, &next_rotation, fraction, result);
+ 		}
+diff --git a/source/models/models.c b/source/models/models.c
+index d0ff489baf3c45eea5df4a70052a35fe92299f89..e5f326469a2e2ed4b6aa5cdd889ce6360866d766 100644
+--- a/source/models/models.c
++++ b/source/models/models.c
+@@ -17,2 +17,13 @@ MODELS.C
+ #include "triangle_strips.h"
++#include "bitmaps.h"
++#include "bitmap_group.h"
++#include "rasterizer/common/rasterizer_common.h"
++#include "port/models/part_heads.h"
++#include "port/models/model_send_options.h"
++#include "port/system/port.h"
++extern void port_probe_use(int kind, unsigned long key);		/* port/test/level_data_probe.h */
++#include <xmmintrin.h>
++#include "port/models/bone_constants.h"
++#include "port/models/part_look.h"
++__declspec(dllimport) void *__stdcall MmAllocateContiguousMemoryEx(unsigned long, unsigned long, unsigned long, unsigned long, unsigned long);
+ 
+@@ -34,4 +45,8 @@ enum
+ 
+-static void render_model_parts(struct model const *model, char const *region_permutation_indices, struct render_skinning const *skinning, long object_index, short geometry_detail_level_index, short forced_shader_permutation_index, unsigned long flags);
++static void render_model_parts(struct port_parts const *parts, struct render_skinning const *skinning, long object_index, short forced_shader_permutation_index, unsigned long flags, int behind);
++static int hidden_hidden(long object_index, struct port_parts const *parts, struct model const *model, real_matrix4x3 const *nodes, struct render_model_effect const *effect, unsigned long flags);
++static void hidden_new_list(int list);
+ static void model_geometry_part_build_tangent_matrices(struct model_geometry_part *part);
++static inline void port_part_ahead(struct port_part const *p, struct port_part const *before, boolean shadow);
++static inline void port_part_ahead_second(struct port_part const *p, struct port_part const *before, boolean shadow);
+ 
+@@ -45,2 +60,15 @@ boolean render_model_nodes;
+ 
++float port_bone_constants[RASTERIZER_MAXIMUM_NODES_PER_MODEL][3][4] __attribute__((aligned(32)));
++real_matrix4x3 const *port_bone_matrices;
++static float const *port_bones_get(struct port_parts const *list, struct model const *model);
++
++/* for a number of words known to the compiler: "rep movs" takes 20 cycles to start */
++static inline __attribute__((always_inline)) void port_copy_words(void *to, void const *from, int words)
++{
++	long *d = to; long const *s = from;
++
++	for (; words>=4; words -= 4, d += 4, s += 4) _mm_storeu_ps((float *)d, _mm_loadu_ps((float const *)s));
++	for (; words>0; words--) *d++ = *s++;
++}
++
+ static struct profile_section render_model_section = {"render_model", NONE, TRUE};
+@@ -81,2 +109,4 @@ void render_model(
+ 		short geometry_detail_level_index;
++		struct port_parts const *parts;
++		int hidden_behind;
+ 
+@@ -107,2 +137,42 @@ void render_model(
+ 
++		geometry_detail_level_index = NUMBER_OF_DETAIL_LEVELS_PER_MODEL-1;
++		while (geometry_detail_level_index>0 && level_of_detail_pixels<model->detail_cutoff_pixels[geometry_detail_level_index])
++		{
++			geometry_detail_level_index--;
++		}
++
++		if (rasterizer_debug_options.debug_model_lod!=NONE)
++		{
++			geometry_detail_level_index = PIN(rasterizer_debug_options.debug_model_lod, 0, NUMBER_OF_DETAIL_LEVELS_PER_MODEL-1);
++		}
++		match_assert("c:\\halo\\SOURCE\\models\\models.c", 169, geometry_detail_level_index>=0 && geometry_detail_level_index<NUMBER_OF_DETAIL_LEVELS_PER_MODEL);
++
++		if (node_matrices && model->nodes.count>0)
++		{
++			TOUCH(node_matrices);
++			AHEAD((char const *)node_matrices + 32);
++			if (model->nodes.count>1)
++			{
++				AHEAD((char const *)node_matrices + 64);
++				AHEAD((char const *)node_matrices + 96);
++				AHEAD((char const *)node_matrices + 128);
++			}
++		}
++		port_probe_use(2, (unsigned long)model + geometry_detail_level_index);
++		parts = port_parts_get(model, region_permutation_indices, geometry_detail_level_index);
++		hidden_behind = HIDDEN_ON && hidden_hidden(object_index, parts, model, node_matrices, model_effect, flags);
++		if (hidden_behind && !parts->count[_render_model_pass_transparent])
++		{	/* wholly behind the level */
++			rasterizer_model_cortana_hack = FALSE;
++			profile_exit(render_model_section);
++			return;
++		}
++		{
++			struct port_part const *first = parts->first;
++			short count = TEST_FLAG(flags, _render_model_shadow_bit) ? parts->count[0] : parts->count[0] + parts->count[1];
++
++			if (count>0) port_part_ahead(first, NULL, TEST_FLAG(flags, _render_model_shadow_bit));
++			if (count>1) port_part_ahead(first + 1, first, TEST_FLAG(flags, _render_model_shadow_bit));
++		}
++
+ 		if (node_matrices)
+@@ -110,4 +180,16 @@ void render_model(
+ 			short node_index;
++			float const *bones;
+ 
+-			for (node_index = 0; node_index<model->nodes.count; node_index++)
++			if (port_opt[O_test_models_off] & 2 || model->nodes.count<=0 || model->nodes.count>=RASTERIZER_MAXIMUM_NODES_PER_MODEL) ;
++			else if ((bones = port_bones_get(parts, model))!=NULL)
++			{
++				part_bones(node_matrices, bones, 48, FALSE, relative_node_matrices, model->nodes.count);
++				port_bone_matrices = relative_node_matrices;
++			}
++			else
++			{
++				part_bones(node_matrices, &((struct model_node const *)model->nodes.address)->runtime_default_inverse_matrix.n[0][0], sizeof(struct model_node), TRUE, relative_node_matrices, model->nodes.count);
++				port_bone_matrices = relative_node_matrices;
++			}
++			if (!port_bone_matrices) for (node_index = 0; node_index<model->nodes.count; node_index++)
+ 			{
+@@ -115,2 +197,6 @@ void render_model(
+ 
++				AHEAD((char const *)&node[2].runtime_default_inverse_matrix);
++				AHEAD((char const *)&node[2].runtime_default_inverse_matrix + 32);
++				AHEAD((char const *)&node_matrices[node_index + 3]);
++
+ 				matrix4x3_multiply(&node_matrices[node_index], &node->runtime_default_inverse_matrix, &relative_node_matrices[node_index]);
+@@ -128,14 +214,2 @@ void render_model(
+ 
+-		geometry_detail_level_index = NUMBER_OF_DETAIL_LEVELS_PER_MODEL-1;
+-		while (geometry_detail_level_index>0 && level_of_detail_pixels<model->detail_cutoff_pixels[geometry_detail_level_index])
+-		{
+-			geometry_detail_level_index--;
+-		}
+-
+-		if (rasterizer_debug_options.debug_model_lod!=NONE)
+-		{
+-			geometry_detail_level_index = PIN(rasterizer_debug_options.debug_model_lod, 0, NUMBER_OF_DETAIL_LEVELS_PER_MODEL-1);
+-		}
+-		match_assert("c:\\halo\\SOURCE\\models\\models.c", 169, geometry_detail_level_index>=0 && geometry_detail_level_index<NUMBER_OF_DETAIL_LEVELS_PER_MODEL);
+-
+ #ifdef DEBUG
+@@ -285,7 +359,17 @@ void render_model(
+ 
++		if (parts->count[0] + parts->count[1]>0) port_part_ahead_second(parts->first, NULL, TEST_FLAG(flags, _render_model_shadow_bit));
+ 		model_parameters.unique_id = object_index;
+-		model_parameters.lighting = *lighting;
+-		model_parameters.centroid = *centroid;
+-		model_parameters.radius = radius;
+-		model_parameters.effect = *model_effect;
++		if (!TEST_FLAG(flags, _render_model_shadow_bit))	/* a shadow needs none of these */
++		{
++			{	/* clang makes a call of memcpy out of port_copy_words, and that a "rep movs" */
++				float *d = (float *)&model_parameters.lighting; float const *l = (float const *)lighting;
++
++				typedef char model_send_lighting_size[sizeof(model_parameters.lighting)==0x74 ? 1 : -1];
++				_mm_storeu_ps(d, _mm_loadu_ps(l)); _mm_storeu_ps(d + 4, _mm_loadu_ps(l + 4)); _mm_storeu_ps(d + 8, _mm_loadu_ps(l + 8)); _mm_storeu_ps(d + 12, _mm_loadu_ps(l + 12));
++				_mm_storeu_ps(d + 16, _mm_loadu_ps(l + 16)); _mm_storeu_ps(d + 20, _mm_loadu_ps(l + 20)); _mm_storeu_ps(d + 24, _mm_loadu_ps(l + 24)); ((long *)d)[28] = ((long const *)l)[28];
++			}
++			model_parameters.centroid = *centroid;
++			model_parameters.radius = radius;
++			port_copy_words(&model_parameters.effect, model_effect, sizeof(model_parameters.effect)/4);
++		}
+ 		model_parameters.animation.colors = change_colors;
+@@ -312,3 +396,3 @@ void render_model(
+ 
+-		render_model_parts(model, region_permutation_indices, &model_parameters.skinning, object_index, geometry_detail_level_index, forced_shader_permutation_index, flags);
++		render_model_parts(parts, &model_parameters.skinning, object_index, forced_shader_permutation_index, flags, hidden_behind);
+ 
+@@ -322,2 +406,3 @@ void render_model(
+ 		}
++		port_bone_matrices = NULL;
+ 	}
+@@ -331,21 +416,101 @@ void render_model(
+ 
+-static void render_model_parts(
+-	struct model const *model,
+-	char const *region_permutation_indices,
+-	struct render_skinning const *skinning,
+-	long object_index,
+-	short geometry_detail_level_index,
+-	short forced_shader_permutation_index,
+-	unsigned long flags)
++/* the parts a model draws at one level of detail with one choice of variants, found once per map */
++enum { PORT_LISTS = 192 };
++#ifndef PORT_PART_HEADS
++#define PORT_PART_HEADS 256	/* the offline check keeps the 64 of the frozen game */
++#endif
++static struct port_parts port_part_lists[PORT_LISTS], *port_part_heads[PORT_PART_HEADS];
++unsigned short port_part_bounds[PORT_PARTS]; int port_bounds_used = 1;
++struct port_part port_part_pool[PORT_PARTS] __attribute__((aligned(32)));
++static int port_part_list_count, port_part_count, port_part_tags;
++
++/* the inverse default matrices of the models drawn on this map (bone_constants.h). At 720 lines there is no room to spare: there they are read where they stand */
++enum { PORT_BONES = 1024 };	/* 48 KB; b30 has 474 in all its models */
++static float const *port_part_bones[PORT_LISTS];	/* for each list: its model's; 0 not looked for yet */
++static float (*port_bone_pool)[12]; static int port_bones_used, port_bones_failed;
++static float const port_no_bones[1];
++
++static __attribute__((noinline)) float const *port_bones_find(int list, struct model const *model)
+ {
++	int i, k, n = model->nodes.count; struct model_node const *node = (struct model_node const *)model->nodes.address; float *to;
++
++	for (i = 0; i<PORT_LISTS; i++) if (port_part_bones[i] && port_part_lists[i].model==model) return port_part_bones[list] = port_part_bones[i];
++	port_part_bones[list] = port_no_bones;
++#ifdef PART_UNPACKED	/* to try the other way */
++	return port_no_bones;
++#endif
++	if (PORT_OUT_H>540 || port_bones_failed) return port_no_bones;
++#if PORT_OFFCHECK	/* the frozen game cannot give memory */
++	{ static float pool[PORT_BONES][12] __attribute__((aligned(32))); port_bone_pool = pool; }
++#endif
++	if (!port_bone_pool && !(port_bone_pool = MmAllocateContiguousMemoryEx(sizeof(*port_bone_pool)*PORT_BONES, 0, 0x3ffb000, 0x1000, 4))) { port_bones_failed = 1; return port_no_bones; }
++	if (port_bones_used + n>PORT_BONES) return port_no_bones;
++	to = port_bone_pool[port_bones_used];
++	for (i = 0; i<n; i++)
++	{
++		if (node[i].runtime_default_inverse_matrix.scale!=1.f) return port_no_bones;
++		for (k = 0; k<12; k++) ((long *)to)[12*i + k] = ((long const *)&node[i].runtime_default_inverse_matrix.n[0][0])[k];
++	}
++	port_bones_used += n;
++	return port_part_bones[list] = to;
++}
++
++static float const *port_bones_get(struct port_parts const *list, struct model const *model)
++{
++	int k = list - port_part_lists; float const *bones = port_part_bones[k];
++
++	if (!bones) bones = port_bones_find(k, model);
++	return bones==port_no_bones ? NULL : bones;
++}
++struct port_part const *port_part_now;
++#include "port/models/slim_corners.h"
++#include "port/models/hidden_models.h"
++
++/* what rasterizer_set_texture would choose, or nothing if it is not that simple */
++static struct bitmap_data *port_part_map(short type, short usage, long group_index, short index)
++{
++	struct bitmap_data *bitmap = NULL;
++
++	if (group_index!=NONE && bitmap_group_get(group_index)->bitmaps.count>0)
++	{
++		bitmap = bitmap_group_try_and_get_bitmap(group_index, (short)(index%bitmap_group_get(group_index)->bitmaps.count));
++		if (!bitmap || bitmap->type!=type) return NULL;
++	}
++	else if (global_rasterizer_data->default_textures[type].index!=NONE)
++	{
++		bitmap = bitmap_group_try_and_get_bitmap(global_rasterizer_data->default_textures[type].index, usage);
++	}
++
++	return bitmap;
++}
++
++static __attribute__((noinline)) struct port_parts *port_parts_find(struct model const *model, char const *region_permutation_indices, short level, unsigned long low, unsigned long high, struct port_parts **head)
++{
++	struct port_parts *list;
+ 	short pass;
+-	boolean immediate = TEST_FLAG(flags, _render_model_immediate_bit);
+-	short last_pass = TEST_FLAG(flags, _render_model_shadow_bit) ? _render_model_pass_solid : _render_model_pass_transparent;
+ 
+-	for (pass = _render_model_pass_solid; pass<=last_pass; pass++)
++	if (port_part_tags!=port_tags_changed || port_part_list_count==PORT_LISTS)
++	{
++start_again:
++		memset(port_part_heads, 0, sizeof(port_part_heads));
++		port_part_list_count = port_part_count = 0;
++		memset(port_part_bones, 0, sizeof(port_part_bones));
++		port_bones_used = 0;
++		port_bounds_used = 1;
++		port_part_tags = port_tags_changed;
++	}
++
++	list = &port_part_lists[port_part_list_count];
++	port_part_bones[port_part_list_count] = NULL; hidden_new_list(port_part_list_count);
++	list->model = model;
++	list->permutations[0] = low;
++	list->permutations[1] = high;
++	list->level = level;
++	list->first = &port_part_pool[port_part_count];
++
++	for (pass = _render_model_pass_solid; pass<NUMBER_OF_RENDER_MODEL_PASSES; pass++)
+ 	{
+-		struct render_sort_filth sort_filth[32];
+ 		short region_index;
+-		short sort_filth_count = 0;
+ 
++		list->count[pass] = 0;
+ 		for (region_index = 0; region_index<model->regions.count; region_index++)
+@@ -357,9 +522,5 @@ static void render_model_parts(
+ 				struct model_region_permutation *permutation = TAG_BLOCK_GET_ELEMENT(&region->permutations, region_permutation_indices[region_index], struct model_region_permutation);
+-				short geometry_index = permutation->geometry_indices[geometry_detail_level_index];
++				short geometry_index = permutation->geometry_indices[level];
+ 
+-#ifdef DEBUG
+-				if (!render_model_no_geometry && geometry_index!=NONE)
+-#else
+ 				if (geometry_index!=NONE)
+-#endif
+ 				{
+@@ -376,26 +537,7 @@ static void render_model_parts(
+ 						{
++							short kind = _render_model_pass_solid;
++
+ 							if (shader_type_is_transparent(shader->base.type))
+ 							{
+-								if (pass==_render_model_pass_transparent)
+-								{
+-									real_point3d centroid;
+-
+-									match_assert("c:\\halo\\SOURCE\\models\\models.c", 442, !TEST_FLAG(flags, _render_model_shadow_bit));
+-
+-
+-									match_assert("c:\\halo\\SOURCE\\models\\models.c", 445, part->centroid_primary_node_index>=0 && part->centroid_primary_node_index<model->nodes.count);
+-									match_assert("c:\\halo\\SOURCE\\models\\models.c", 446, part->centroid_secondary_node_index>=0 && part->centroid_secondary_node_index<model->nodes.count);
+-									matrix4x3_transform_point(&skinning->node_matrices[part->centroid_primary_node_index], &part->centroid, &centroid);
+-									rasterizer_model_transparent_geometry_submit(shader,
+-										forced_shader_permutation_index ? forced_shader_permutation_index : shader_reference->permutation_index,
+-										&part->triangle_buffer, NONE, part->triangle_buffer.count, &part->vertex_buffer, NONE, &centroid, &sort_filth[sort_filth_count]);
+-
+-									if (sort_filth_count<32 && sort_filth[sort_filth_count].group_index!=NONE && !immediate &&
+-										(part->next_part_index>0 || part->prev_part_index>0))
+-									{
+-										sort_filth[sort_filth_count].part_index = part_index;
+-										sort_filth[sort_filth_count].next_part_index = part->next_part_index;
+-										sort_filth_count++;
+-									}
+-								}
++								kind = _render_model_pass_transparent;
+ 							}
+@@ -404,25 +546,29 @@ static void render_model_parts(
+ 							{
+-								if (pass==_render_model_pass_decal)
+-								{
+-									match_assert("c:\\halo\\SOURCE\\models\\models.c", 491, !TEST_FLAG(flags, _render_model_shadow_bit));
+-									rasterizer_model_draw(shader,
+-										forced_shader_permutation_index ? forced_shader_permutation_index : shader_reference->permutation_index,
+-										&part->triangle_buffer, NONE, part->triangle_buffer.count, &part->vertex_buffer, NONE);
+-								}
++								kind = _render_model_pass_decal;
+ 							}
+-							else if (pass==_render_model_pass_solid)
++
++							if (kind==pass)
+ 							{
+-								if (TEST_FLAG(flags, _render_model_shadow_bit))
++								struct port_part *p;
++
++								if (port_part_count==PORT_PARTS) { if (port_part_list_count) goto start_again; continue; }
++								port_part_bounds[port_part_count] = 0;
++								p = &port_part_pool[port_part_count++];
++								p->part = part;
++								p->shader = shader;
++								p->permutation = shader_reference->permutation_index;
++								p->kind = kind;
++								p->index = part_index;
++								memset(p->map, 0, sizeof(p->map));
++								p->list = NULL;
++								if (shader->base.type==_shader_type_model)
+ 								{
+-									rasterizer_environment_shadow_model_draw(shader,
+-										forced_shader_permutation_index ? forced_shader_permutation_index : shader_reference->permutation_index,
+-										&part->triangle_buffer, &part->vertex_buffer);
+-								}
+-								else
+-								{
+-									rasterizer_model_draw(shader,
+-										forced_shader_permutation_index ? forced_shader_permutation_index : shader_reference->permutation_index,
+-										&part->triangle_buffer, NONE, part->triangle_buffer.count, &part->vertex_buffer, NONE);
+-									rasterizer_debug_model_vertices(object_index, skinning, part);
++									struct _shader_model const *properties = &((struct shader_model *)shader)->model;
++
++									p->map[0] = port_part_map(_bitmap_type_2d, _bitmap_usage_multiplicative, properties->base_map.index, p->permutation);
++									p->map[1] = port_part_map(_bitmap_type_2d, _bitmap_usage_detail, properties->detail_map.index, p->permutation);
++									p->map[2] = port_part_map(_bitmap_type_2d, _bitmap_usage_multiplicative, properties->multipurpose_map.index, p->permutation);
++									p->map[3] = port_part_map(_bitmap_type_cube_map, _bitmap_usage_additive, properties->reflection_map.index, p->permutation);
+ 								}
++								list->count[pass]++;
+ 							}
+@@ -433,18 +579,166 @@ static void render_model_parts(
+ 		}
++	}
+ 
+-		{
+-			short sort_filth_index;
++	if (head)
++	{
++		port_part_list_count++;
++		list->next = *head;
++		*head = list;
++	}
++	else
++	{	/* too many variants to remember: this list is good until the next one is made */
++		port_part_count = list->first - port_part_pool;
++	}
+ 
+-			for (sort_filth_index = 0; sort_filth_index<sort_filth_count; sort_filth_index++)
++	return list;
++}
++
++struct port_parts *port_parts_get(struct model const *model, char const *region_permutation_indices, short level)
++{
++	unsigned long low = ((unsigned long const *)region_permutation_indices)[0], high = ((unsigned long const *)region_permutation_indices)[1];
++	struct port_parts **head, *list;
++
++	if (model->regions.count>8) return port_parts_find(model, region_permutation_indices, level, 0, 0, NULL);
++	if (model->regions.count<=4) { high = 0; if (model->regions.count<4) low &= (1ul << 8*model->regions.count) - 1; }
++	else if (model->regions.count<8) high &= (1ul << 8*(model->regions.count - 4)) - 1;
++	head = &port_part_heads[(((unsigned long)model>>4) ^ ((unsigned long)model>>12) ^ low ^ (low>>8) ^ (low>>16) ^ high ^ level*11) & (PORT_PART_HEADS - 1)];
++
++	if (port_part_tags==port_tags_changed)
++	{
++		for (list = *head; list; list = list->next)
++		{
++			if (list->model==model && list->permutations[0]==low && list->permutations[1]==high && list->level==level)
+ 			{
+-				short other_sort_filth_index;
++				AHEAD(list->first);
++				AHEAD(list->first + 1);
++				return list;
++			}
++		}
++	}
++
++	return port_parts_find(model, region_permutation_indices, level, low, high, head);
++}
++
++/* a part soon to be drawn: first what the list points at, later what those point at */
++static inline void port_part_ahead(struct port_part const *p, struct port_part const *before, boolean shadow)
++{
++	TOUCH_TAG(&p->part->triangle_buffer.count);
++	if (!before || before->shader!=p->shader) part_look_ahead(p->shader);
++	AHEAD(&p[2]);
++	if (p->list) AHEAD(p->list);
++	AHEAD(&p->part->vertex_buffer.hardware_format);
++	if (!shadow)
++	{
++		short k;
++
++		for (k = 0; k<4; k++)
++		{
++			if (p->map[k] && (!before || before->map[k]!=p->map[k])) { TOUCH_TAG(&p->map[k]->cache_block_index); AHEAD(&p->map[k]->flags); }
++		}
++	}
++}
++
++static inline void port_part_ahead_second(struct port_part const *p, struct port_part const *before, boolean shadow)
++{
++	AHEAD(p->part->triangle_buffer.hardware_format);
++	AHEAD(p->part->vertex_buffer.hardware_format);
++	if (p->list) port_list_ahead(p->list);
++	if (!shadow) AHEAD(&part_balls[port_part_bounds[p - port_part_pool] & 1023]);
++	if (!shadow && port_texture_base)
++	{
++		short k;
++
++		for (k = 0; k<4; k++)
++		{
++			if (p->map[k] && (!before || before->map[k]!=p->map[k])) { char *t = port_texture_base + 32*(p->map[k]->cache_block_index & 0xffff); AHEAD(t - 8); AHEAD(t + 16); }
++		}
++	}
++}
++
++static void render_model_parts(
++	struct port_parts const *parts,
++	struct render_skinning const *skinning,
++	long object_index,
++	short forced_shader_permutation_index,
++	unsigned long flags,
++	int behind)	/* behind the level: only what is sorted, as equals in that list change places with its length */
++{
++	struct port_part const *p = parts->first, *end = p + parts->count[_render_model_pass_solid];
++	struct port_part const *last = p + parts->count[0] + parts->count[1] + parts->count[2];
++	boolean immediate = TEST_FLAG(flags, _render_model_immediate_bit);
++	struct render_sort_filth sort_filth[33];
++	short sort_filth_count = 0;
++
++	if (TEST_FLAG(flags, _render_model_shadow_bit))
++	{
++		for (; p<end; p++)
++		{
++			struct model_geometry_part *part = p->part;
++
++			if (p + 1<end) port_part_ahead_second(p + 1, p, TRUE);
++			if (p + 2<end) port_part_ahead(p + 2, p + 1, TRUE);
++			if (p->list) port_list_ahead_second(p->list);
++			port_part_now = p;
++			rasterizer_environment_shadow_model_draw(p->shader,
++				forced_shader_permutation_index ? forced_shader_permutation_index : p->permutation,
++				&part->triangle_buffer, &part->vertex_buffer);
++			((struct port_part *)p)->list = port_list_head;
++		}
++		port_part_now = NULL;
++		return;
++	}
+ 
+-				for (other_sort_filth_index = 0; other_sort_filth_index<sort_filth_count; other_sort_filth_index++)
++	if (behind) p = end + parts->count[_render_model_pass_decal];
++	/* first the solid parts, then the decals: they stand in this order */
++	for (end += parts->count[_render_model_pass_decal]; p<end; p++)
++	{
++		struct model_geometry_part *part = p->part;
++
++		if (p + 1<end) port_part_ahead_second(p + 1, p, FALSE);
++		if (p + 2<end) port_part_ahead(p + 2, p + 1, FALSE);
++		if (p->list) port_list_ahead_second(p->list);
++		port_part_now = p;
++		rasterizer_model_draw(p->shader,
++			forced_shader_permutation_index ? forced_shader_permutation_index : p->permutation,
++			&part->triangle_buffer, NONE, part->triangle_buffer.count, &part->vertex_buffer, NONE);
++		((struct port_part *)p)->list = port_list_head;
++#ifdef DEBUG
++		if (p->kind==_render_model_pass_solid) rasterizer_debug_model_vertices(object_index, skinning, part);
++#endif
++	}
++	port_part_now = NULL;
++
++	for (; p<last; p++)
++	{
++		struct model_geometry_part *part = p->part;
++		real_point3d centroid;
++
++		matrix4x3_transform_point(&skinning->node_matrices[part->centroid_primary_node_index], &part->centroid, &centroid);
++		rasterizer_model_transparent_geometry_submit(p->shader,
++			forced_shader_permutation_index ? forced_shader_permutation_index : p->permutation,
++			&part->triangle_buffer, NONE, part->triangle_buffer.count, &part->vertex_buffer, NONE, &centroid, &sort_filth[sort_filth_count]);
++
++		if (sort_filth_count<32 && sort_filth[sort_filth_count].group_index!=NONE && !immediate &&
++			(part->next_part_index>0 || part->prev_part_index>0))
++		{
++			sort_filth[sort_filth_count].part_index = p->index;
++			sort_filth[sort_filth_count].next_part_index = part->next_part_index;
++			sort_filth_count++;
++		}
++	}
++
++	{
++		short sort_filth_index;
++
++		for (sort_filth_index = 0; sort_filth_index<sort_filth_count; sort_filth_index++)
++		{
++			short other_sort_filth_index;
++
++			for (other_sort_filth_index = 0; other_sort_filth_index<sort_filth_count; other_sort_filth_index++)
++			{
++				if (sort_filth[sort_filth_index].next_part_index==sort_filth[other_sort_filth_index].part_index && sort_filth[sort_filth_index].next_part_index>0)
+ 				{
+-					if (sort_filth[sort_filth_index].next_part_index==sort_filth[other_sort_filth_index].part_index && sort_filth[sort_filth_index].next_part_index>0)
+-					{
+-						*sort_filth[sort_filth_index].next_group_presorted_index_reference = sort_filth[other_sort_filth_index].group_index;
+-						*sort_filth[other_sort_filth_index].prev_group_presorted_index_reference = sort_filth[sort_filth_index].group_index;
+-						break;
+-					}
++					*sort_filth[sort_filth_index].next_group_presorted_index_reference = sort_filth[other_sort_filth_index].group_index;
++					*sort_filth[other_sort_filth_index].prev_group_presorted_index_reference = sort_filth[sort_filth_index].group_index;
++					break;
+ 				}
+@@ -606,2 +900,28 @@ short model_find_marker(
+ 		short high = model->markers.count-1;
++		/* what was asked for last time, one line each; the text is the caller's name as it was then: the same letters in the same map give the same answer. Longer names are looked up each time */
++		static struct port_known_marker { struct model *model; char const *name; int tags; short index; char text[18]; } port_known_markers[128] __attribute__((aligned(32)));
++		struct port_known_marker *known = &port_known_markers[((unsigned long)model >> 5 ^ (unsigned long)name >> 2 ^ (unsigned long)name >> 9) & 127];
++		short length;
++
++		if (known->model==model && known->name==name && known->tags==port_tags_changed)
++		{
++			for (length = 0; known->text[length]==name[length]; length++)
++			{
++				if (!name[length]) return known->index;
++			}
++		}
++		for (length = 0; length<(short)sizeof(known->text) && name[length]; length++) known->text[length] = name[length];
++		if (length<(short)sizeof(known->text))
++		{
++			known->text[length] = 0;
++			known->model = model;
++			known->name = name;
++			known->tags = port_tags_changed;
++			known->index = NONE;
++		}
++		else
++		{
++			known->model = NULL;
++			known = NULL;
++		}
+ 
+@@ -626,2 +946,3 @@ short model_find_marker(
+ 			{
++				if (known) known->index = middle;
+ 				return middle;

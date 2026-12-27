@@ -1,0 +1,618 @@
+diff --git a/source/effects/contrails.c b/source/effects/contrails.c
+index df02c8ccb72431fc03bfd1d3797c0e0e125a0519..e14d92aacc70527d2190a8116ac5a39a64543345 100644
+--- a/source/effects/contrails.c
++++ b/source/effects/contrails.c
+@@ -516,2 +516,11 @@ static void contrail_update_points(
+ 
++			if (point->next_contrail_point_index != NONE)
++			{
++				byte const *next = (byte const *)contrail_point_get(point->next_contrail_point_index);
++
++				__builtin_prefetch(next, 0, 3);
++				__builtin_prefetch(next + 0x20, 0, 3);
++				__builtin_prefetch(next + sizeof(struct contrail_point_datum) - 1, 0, 3);
++			}
++
+ 			if (!TEST_FLAG(point->flags, _contrail_point_living_dead_bit))
+diff --git a/source/effects/decals.c b/source/effects/decals.c
+index 39373ea323fbd09a8752f5f750be0b27666d9a44..12775e001ea797280951d96ff6e8ff95f32819c9 100644
+--- a/source/effects/decals.c
++++ b/source/effects/decals.c
+@@ -205,2 +205,6 @@ static real_rectangle2d *decal_sprite_get_bounds(
+ 
++/* the game time for which every decal is up to date (their opacity only follows the game time, and two pictures are drawn for each step of it); NONE: some may not
++   be. Set to NONE where a decal comes in, in a new map and in a loaded game. */
++long port_decals_time = NONE;
++
+ static void decal_update(
+@@ -293,2 +297,4 @@ static long decal_insert(
+ 
++	port_decals_time = NONE;
++
+ 	match_assert("c:\\halo\\SOURCE\\effects\\decals.c", 479, cluster_index>=0 && cluster_index<MAXIMUM_CLUSTERS_PER_STRUCTURE);
+@@ -419,2 +425,3 @@ void decals_initialize_for_new_map(
+ 
++	port_decals_time = NONE;
+ 	memset(decal_globals, NONE, sizeof(decal_globals->first_decal_indices));
+@@ -653,11 +660,30 @@ void decals_update(
+ {
+-	if (global_decal_data->valid)
++	if (global_decal_data->valid && port_decals_time != game_time_get())
+ 	{
+-		struct data_iterator iterator;
++		short slot;
+ 
+-		data_iterator_new(&iterator, global_decal_data);
++		port_decals_time = game_time_get();
+ 
+-		while (data_iterator_next(&iterator))
++		for (slot = 0; slot < global_decal_data->count; slot++)
+ 		{
+-			decal_update(iterator.index);
++			struct decal_datum *decal = &((struct decal_datum *)global_decal_data->data)[slot];
++
++			__builtin_prefetch((byte const *)decal + 6 * sizeof(struct decal_datum), 0, 3);
++			__builtin_prefetch((byte const *)decal + 6 * sizeof(struct decal_datum) + 0x20, 0, 3);
++
++			if (decal->identifier)
++			{
++				/* most are permanent or far from fading: nothing changes, and nothing is written */
++				if (TEST_FLAG(decal->flags, _decal_permanent_bit) || decal->lifetime == 0.f)
++				{
++					if (decal->intensity != UNSIGNED_CHAR_MAX)
++					{
++						decal->intensity = UNSIGNED_CHAR_MAX;
++					}
++				}
++				else
++				{
++					decal_update(DATUM_INDEX_NEW(slot, decal->identifier));
++				}
++			}
+ 		}
+@@ -850,3 +876,3 @@ static void decal_clip_to_surface(
+ 		struct collision_bsp const *bsp = global_collision_bsp_get();
+-		struct collision_surface const *surface = TAG_BLOCK_GET_ELEMENT(&bsp->surfaces, surface_index, struct collision_surface);
++		struct collision_surface const *surface = COL_SURF(&bsp->surfaces, surface_index);
+ 
+@@ -866,3 +892,3 @@ static void decal_clip_to_surface(
+ 
+-		bsp3d_get_plane_from_designator(&bsp->bsp3d, surface->plane_designator, &surface_plane);
++		bsp3d_get_plane_from_designator(&bsp->bsp3d, COL_SURF_PLANE(surface), &surface_plane);
+ 		surface_angle = angle_between_normals3d(&surface_plane.n, &projection->plane.n);
+@@ -876,3 +902,3 @@ static void decal_clip_to_surface(
+ 			real_point2d *clipped_points;
+-			long edge_index = surface->first_edge_index;
++			long edge_index = COL_SURF_EDGE(surface);
+ 			short edge_count = 0;
+@@ -885,5 +911,5 @@ static void decal_clip_to_surface(
+ 				boolean clipped;
+-				struct collision_edge const *edge = TAG_BLOCK_GET_ELEMENT(&bsp->edges, edge_index, struct collision_edge);
+-				boolean forward = edge->surface_indices[1] == surface_index;
+-				struct collision_vertex const *vertex = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, edge->vertex_indices[!forward], struct collision_vertex);
++				struct collision_edge const *edge = COL_EDGE(&bsp->edges, edge_index);
++				boolean forward = COL_EDGE_SURFACE(edge, 1) == surface_index;
++				struct collision_vertex const *vertex = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, !forward), struct collision_vertex);
+ 
+@@ -893,3 +919,3 @@ static void decal_clip_to_surface(
+ 				{
+-					struct collision_vertex const *previous_vertex = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, edge->vertex_indices[forward], struct collision_vertex);
++					struct collision_vertex const *previous_vertex = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, forward), struct collision_vertex);
+ 
+@@ -919,3 +945,3 @@ static void decal_clip_to_surface(
+ 						real_vector3d surface_edge_vector;
+-						struct collision_vertex const *next_vertex = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, edge->vertex_indices[forward], struct collision_vertex);
++						struct collision_vertex const *next_vertex = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, forward), struct collision_vertex);
+ 
+@@ -926,3 +952,3 @@ static void decal_clip_to_surface(
+ 							short queue_index;
+-							long adjacent_surface_index = edge->surface_indices[!forward];
++							long adjacent_surface_index = COL_EDGE_SURFACE_OR_NONE(edge, !forward);
+ 
+@@ -949,3 +975,3 @@ static void decal_clip_to_surface(
+ 				points = clipped_points;
+-				edge_index = edge->edge_indices[forward];
++				edge_index = COL_EDGE_EDGE(edge, forward);
+ 				edge_count++;
+@@ -953,3 +979,3 @@ static void decal_clip_to_surface(
+ 			}
+-			while (edge_index != surface->first_edge_index && point_count > 0);
++			while (edge_index != COL_SURF_EDGE(surface) && point_count > 0);
+ 
+@@ -957,5 +983,5 @@ static void decal_clip_to_surface(
+ 				point_count <= MAXIMUM_TOTAL_VERTICES_PER_DECAL - geometry->decal_vertex_count &&
+-				!TEST_FLAG(surface->flags, _collision_surface_two_sided_bit) &&
+-				!TEST_FLAG(surface->flags, _collision_surface_invisible_bit) &&
+-				!TEST_FLAG(surface->flags, _collision_surface_breakable_bit))
++				!TEST_FLAG(COL_SURF_FLAGS(surface), _collision_surface_two_sided_bit) &&
++				!TEST_FLAG(COL_SURF_FLAGS(surface), _collision_surface_invisible_bit) &&
++				!TEST_FLAG(COL_SURF_FLAGS(surface), _collision_surface_breakable_bit))
+ 			{
+@@ -1005,3 +1031,3 @@ static void decal_clip_to_surface(
+ 		{
+-			long edge_index = surface->first_edge_index;
++			long edge_index = COL_SURF_EDGE(surface);
+ 
+@@ -1009,5 +1035,5 @@ static void decal_clip_to_surface(
+ 			{
+-				struct collision_edge const *edge = TAG_BLOCK_GET_ELEMENT(&bsp->edges, edge_index, struct collision_edge);
+-				boolean forward = edge->surface_indices[1] == surface_index;
+-				struct collision_vertex const *vertex = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, edge->vertex_indices[!forward], struct collision_vertex);
++				struct collision_edge const *edge = COL_EDGE(&bsp->edges, edge_index);
++				boolean forward = COL_EDGE_SURFACE(edge, 1) == surface_index;
++				struct collision_vertex const *vertex = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, !forward), struct collision_vertex);
+ 
+@@ -1016,3 +1042,3 @@ static void decal_clip_to_surface(
+ 					real_vector3d surface_edge_vector;
+-					struct collision_vertex const *next_vertex = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, edge->vertex_indices[forward], struct collision_vertex);
++					struct collision_vertex const *next_vertex = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, forward), struct collision_vertex);
+ 
+@@ -1023,3 +1049,3 @@ static void decal_clip_to_surface(
+ 						short queue_index;
+-						long adjacent_surface_index = edge->surface_indices[!forward];
++						long adjacent_surface_index = COL_EDGE_SURFACE_OR_NONE(edge, !forward);
+ 
+@@ -1040,5 +1066,5 @@ static void decal_clip_to_surface(
+ 
+-				edge_index = edge->edge_indices[forward];
++				edge_index = COL_EDGE_EDGE(edge, forward);
+ 			}
+-			while (edge_index != surface->first_edge_index);
++			while (edge_index != COL_SURF_EDGE(surface));
+ 
+@@ -1439,5 +1465,5 @@ void decal_new_from_collision(
+ 						real wrap_angle;
+-						struct collision_surface const *surface = TAG_BLOCK_GET_ELEMENT(&bsp->surfaces, surface_index, struct collision_surface);
++						struct collision_surface const *surface = COL_SURF(&bsp->surfaces, surface_index);
+ 
+-						bsp3d_get_plane_from_designator(&bsp->bsp3d, surface->plane_designator, &surface_plane1);
++						bsp3d_get_plane_from_designator(&bsp->bsp3d, COL_SURF_PLANE(surface), &surface_plane1);
+ 						match_assert("c:\\halo\\SOURCE\\effects\\decals.c", 2399, deviant_surface_bunch_size<MAXIMUM_DECAL_SURFACE_QUEUE_SIZE);
+@@ -1452,6 +1478,6 @@ void decal_new_from_collision(
+ 							{
+-								other_surface = TAG_BLOCK_GET_ELEMENT(&bsp->surfaces, other_surface_index, struct collision_surface);
++								other_surface = COL_SURF(&bsp->surfaces, other_surface_index);
+ 								bsp3d_get_plane_from_designator(
+ 									&bsp->bsp3d,
+-									other_surface->plane_designator,
++									COL_SURF_PLANE(other_surface),
+ 									&surface_plane2);
+@@ -1473,4 +1499,4 @@ void decal_new_from_collision(
+ 							bunch_surface_index = deviant_surface_bunch[bunch_index];
+-							bunch_surface = TAG_BLOCK_GET_ELEMENT(&bsp->surfaces, bunch_surface_index, struct collision_surface);
+-							edge_index = bunch_surface->first_edge_index;
++							bunch_surface = COL_SURF(&bsp->surfaces, bunch_surface_index);
++							edge_index = COL_SURF_EDGE(bunch_surface);
+ 
+@@ -1478,6 +1504,6 @@ void decal_new_from_collision(
+ 							{
+-								edge = TAG_BLOCK_GET_ELEMENT(&bsp->edges, edge_index, struct collision_edge);
+-								forward_edge = edge->surface_indices[1] == bunch_surface_index;
+-								vertex0 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, edge->vertex_indices[!forward_edge], struct collision_vertex);
+-								vertex1 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, edge->vertex_indices[forward_edge], struct collision_vertex);
++								edge = COL_EDGE(&bsp->edges, edge_index);
++								forward_edge = COL_EDGE_SURFACE(edge, 1) == bunch_surface_index;
++								vertex0 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, !forward_edge), struct collision_vertex);
++								vertex1 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, forward_edge), struct collision_vertex);
+ 								distance0 = fabs(plane3d_distance_to_point(&projection.plane, &vertex0->point));
+@@ -1496,3 +1522,3 @@ void decal_new_from_collision(
+ 										&bsp->bsp3d,
+-										bunch_surface->plane_designator,
++										COL_SURF_PLANE(bunch_surface),
+ 										&closest_plane);
+@@ -1505,5 +1531,5 @@ void decal_new_from_collision(
+ 
+-								edge_index = edge->edge_indices[forward_edge];
++								edge_index = COL_EDGE_EDGE(edge, forward_edge);
+ 							}
+-							while (edge_index != bunch_surface->first_edge_index);
++							while (edge_index != COL_SURF_EDGE(bunch_surface));
+ 						}
+diff --git a/source/effects/particles.c b/source/effects/particles.c
+index b8c9420fe26176eba319c3b7a376a4576ba202bc..2b4ac7684c3692fe5a220576a090dfdeeac3836e 100644
+--- a/source/effects/particles.c
++++ b/source/effects/particles.c
+@@ -28,2 +28,6 @@ PARTICLES.C
+ #include "point_physics.h"
++#include "fog_definitions.h"
++#include "structure_bsp_definitions.h"
++#include "wind_definitions.h"
++#include "port/effects/wind_batch.h"
+ 
+@@ -78,2 +82,21 @@ struct data_array *particle_data;
+ 
++/* Which leaf of the level a particle is in: found by a walk down the tree, 15 to 30 planes. The walk also tells how far the nearest of those planes was; as long as
++   the particle stays closer than that to where it was then, no answer on the way can change, and the leaf is the one it has. (Kept per slot; the leaf's number is
++   checked, so another particle in the slot, or a loaded game, does no harm. Emptied when the level or its part changes.) */
++struct port_near_place { real x, y, z; word clearance, leaf; };
++/* The two nearest planes themselves (number, and the side in the top bit) and how far the second and the third nearest were: a particle that has moved further than
++   the nearest plane was, but not as far as the next one, only has to be tested against those. next[0] = 0: not known. */
++struct port_near_plane { word next[2], plane[2]; };
++#include "port/effects/particle_update.h"
++#define PORT_NEAR_UNIT 1024.f
++
++static void port_near_clear(
++	void)
++{
++	particle_step_clear();
++	port_near_bsp = NULL;
++
++	return;
++}
++
+ /* ---------- public code */
+@@ -100,2 +123,4 @@ void particles_initialize_for_new_map(
+ 	data_make_valid(particle_data);
++	{ extern int smoke_new_map; smoke_new_map = 1; }		/* port/effects/smoke_depth.h: other models from now on */
++	port_near_clear();
+ 
+@@ -108,2 +133,3 @@ void particles_dispose_from_old_map(
+ 	data_make_invalid(particle_data);
++	port_near_clear();
+ 
+@@ -287,2 +313,139 @@ void particle_delete(
+ 
++/* scenario_location_from_point for a particle that keeps its place in the array; the location stays as it is outside of the level */
++static __inline __attribute__((always_inline)) void port_particle_locate(
++	struct particle_datum *particle,
++	short slot,
++	struct bsp3d const *bsp)
++{
++	real_point3d const *point = &particle->position;
++	real dx = point->x - port_near[slot].x;
++	real dy = point->y - port_near[slot].y;
++	real dz = point->z - port_near[slot].z;
++	real clearance = (long)port_near[slot].clearance * (1.f / PORT_NEAR_UNIT);
++	real moved = dx * dx + dy * dy + dz * dz;
++	boolean same_leaf = port_near[slot].leaf == particle->location.leaf_index;
++
++	if (moved < clearance * clearance && same_leaf)
++	{
++		return;
++	}
++	else
++	{
++		struct bsp3d_node const *nodes = (struct bsp3d_node const *)bsp->nodes.address;
++		real_plane3d const *planes = (real_plane3d const *)bsp->planes.address;
++		long node_index = 0;
++		real nearest = 60.f;
++		real second = 60.f;
++		real third = 60.f;
++		long nearest_plane = LONG_MAX;
++		long second_plane = LONG_MAX;
++
++		if (same_leaf)
++		{
++			real next0 = (long)port_near_side[slot].next[0] * (1.f / PORT_NEAR_UNIT);
++			real next1 = (long)port_near_side[slot].next[1] * (1.f / PORT_NEAR_UNIT);
++
++			if (moved < next1 * next1 || moved < next0 * next0)
++			{
++				word plane = port_near_side[slot].plane[0];
++
++				if ((plane3d_distance_to_point(&planes[plane & SHORT_MAX], point) >= 0.0f) == plane >> 15)
++				{
++					if (moved < next0 * next0)
++					{
++						return;
++					}
++
++					plane = port_near_side[slot].plane[1];
++
++					if ((plane3d_distance_to_point(&planes[plane & SHORT_MAX], point) >= 0.0f) == plane >> 15)
++					{
++						return;
++					}
++				}
++			}
++		}
++
++		do
++		{
++			struct bsp3d_node const *node = COL_NODE_AT(nodes, node_index);
++			real distance = plane3d_distance_to_point(&planes[COL_NODE_PLANE(node)], point);
++			real size = __builtin_fabsf(distance);
++
++			node_index = COL_NODE_CHILD(node, distance >= 0.0f);
++
++			if (size < third)
++			{
++				long plane = COL_NODE_PLANE(node) | (distance >= 0.0f) << 15;
++
++				if (COL_NODE_PLANE(node) > SHORT_MAX)
++				{
++					plane = LONG_MAX;
++				}
++
++				if (size < second)
++				{
++					third = second;
++
++					if (size < nearest)
++					{
++						second = nearest;
++						second_plane = nearest_plane;
++						nearest = size;
++						nearest_plane = plane;
++					}
++					else
++					{
++						second = size;
++						second_plane = plane;
++					}
++				}
++				else
++				{
++					third = size;
++				}
++			}
++		}
++		while (!(node_index & LONG_MIN));
++
++		port_near[slot].clearance = 0;
++		port_near_side[slot].next[0] = 0;
++		port_near_side[slot].next[1] = 0;
++
++		if (node_index != NONE)
++		{
++			long leaf_index = node_index & LONG_MAX;
++
++			particle->location.leaf_index = leaf_index;
++			particle->location.cluster_index = TAG_BLOCK_GET_ELEMENT(&global_structure_bsp_get()->leaves, leaf_index, struct structure_leaf)->cluster_index;
++			nearest = (nearest - 1.f / 256.f) * 0.98f;		/* rounding, and normals that are not exactly 1 long */
++			second = (second - 1.f / 256.f) * 0.98f;
++			third = (third - 1.f / 256.f) * 0.98f;
++
++			if (third > 0.f && leaf_index <= UNSIGNED_SHORT_MAX)
++			{
++				port_near[slot].x = point->x;
++				port_near[slot].y = point->y;
++				port_near[slot].z = point->z;
++				port_near[slot].clearance = nearest > 0.f ? (word)(long)(nearest * PORT_NEAR_UNIT) : 0;
++				port_near[slot].leaf = (word)leaf_index;
++
++				if (nearest_plane != LONG_MAX)
++				{
++					port_near_side[slot].plane[0] = (word)nearest_plane;
++					port_near_side[slot].plane[1] = (word)second_plane;
++					port_near_side[slot].next[0] = second > 0.f ? (word)(long)(second * PORT_NEAR_UNIT) : 0;
++					port_near_side[slot].next[1] = second_plane != LONG_MAX ? (word)(long)(third * PORT_NEAR_UNIT) : 0;
++				}
++			}
++		}
++	}
++
++	return;
++}
++
++#include "port/effects/particle_update_step.h"
++
++/* what particle_update_frame_time and particle_update_physics do, in one pass, for the usual particle: loose, not at rest, not testing for walls. The others
++   go through those functions. */
+ void particles_update(
+@@ -290,11 +453,56 @@ void particles_update(
+ {
+-	long particle_index;
++	short slot;
++	struct particle_datum *particles = (struct particle_datum *)particle_data->data;
++	struct bsp3d const *bsp = global_bsp3d_get();
++	long definition_index = NONE;
++	struct particle_definition const *definition = NULL;
++	struct point_physics_definition const *physics = NULL;
++	unsigned long wind_flags = 0;
++	boolean simple = FALSE;
++	/* as point_physics_initialize_for_new_map */
++	real air_mass_over_radius_cubed = global_air_density * ((4.f/3.f*_pi)*(METERS_PER_UNIT*METERS_PER_UNIT*METERS_PER_UNIT)*1000.f);
++	real water_mass_over_radius_cubed = global_water_density * ((4.f/3.f*_pi)*(METERS_PER_UNIT*METERS_PER_UNIT*METERS_PER_UNIT)*1000.f);
++
++	struct port_wind wind;
+ 
+ 	profile_enter(particles_update_section);
++	particle_step_mode(PARTICLE_STEP_UPDATE);
++	if (PARTICLE_STEP_UPDATE)
++	{
++		particle_step_update(dt);
++		profile_exit(particles_update_section);
++		return;
++	}
++	port_wind_begin(&wind);
+ 
+-	for (particle_index = data_next_index(particle_data, NONE); particle_index != NONE; particle_index = data_next_index(particle_data, particle_index))
++	if (bsp && (port_near_bsp != bsp || port_near_nodes != bsp->nodes.address))
+ 	{
+-		struct particle_datum *particle = particle_get(particle_index);
+-		struct particle_definition const *definition = particle_definition_get(particle->definition_index);
+-		boolean first_update = particle->life_time == 0.f;
++		port_near_clear();
++		port_near_bsp = bsp;
++		port_near_nodes = bsp->nodes.address;
++	}
++
++	for (slot = 0; slot < particle_data->count; slot++)
++	{
++		struct particle_datum *particle = &particles[slot];
++		long particle_index;
++		boolean first_update;
++
++		/* the first line of a slot tells whether there is anything in it (a third of them are empty): the rest only if so */
++		__builtin_prefetch((byte const *)particle + 5 * sizeof(struct particle_datum) + 0x00, 0, 3);
++
++		if (slot + 2 < particle_data->count && particle[2].identifier)
++		{
++			__builtin_prefetch((byte const *)particle + 2 * sizeof(struct particle_datum) + 0x20, 0, 3);
++			__builtin_prefetch((byte const *)particle + 2 * sizeof(struct particle_datum) + 0x40, 0, 3);
++			__builtin_prefetch((byte const *)particle + 2 * sizeof(struct particle_datum) + 0x60, 0, 3);
++			__builtin_prefetch(&port_near[slot + 2], 0, 3);
++		}
++
++		if (!particle->identifier)
++		{
++			continue;
++		}
++
++		particle_index = DATUM_INDEX_NEW(slot, particle->identifier);
+ 
+@@ -306,2 +514,21 @@ void particles_update(
+ 
++		if (particle->definition_index != definition_index || !definition)
++		{
++			definition_index = particle->definition_index;
++			definition = particle_definition_get(definition_index);
++			simple = FALSE;
++
++			if (definition->physics.index != NONE)
++			{
++				physics = point_physics_definition_get(definition->physics.index);
++				simple = dt > 0.f &&
++					!TEST_FLAG(physics->flags, _point_physics_structure_collisions_bit) &&
++					!TEST_FLAG(physics->flags, _point_physics_water_collisions_bit);
++				wind_flags = 0;
++				SET_FLAG(wind_flags, _scenario_current_simple_bit, TEST_FLAG(physics->flags, _point_physics_simple_wind_bit));
++				SET_FLAG(wind_flags, _scenario_current_damped_bit, TEST_FLAG(physics->flags, _point_physics_damped_wind_bit));
++			}
++		}
++
++		first_update = particle->life_time == 0.f;
+ 		particle->life_time += dt;
+@@ -314,3 +541,11 @@ void particles_update(
+ 
+-		if (!particle_update_frame_time(particle_index, dt))
++		if (dt > 0.f &&
++			!TEST_FLAG(definition->flags, _particle_animates_at_frame_time_bit) &&
++			!TEST_FLAG(particle->flags, _particle_at_rest_bit) &&
++			particle->frame_time != -1.f &&
++			!(particle->frame_span - particle->frame_time <= dt))
++		{
++			particle->frame_time += dt;
++		}
++		else if (!particle_update_frame_time(particle_index, dt))
+ 		{
+@@ -319,5 +554,84 @@ void particles_update(
+ 
+-		if (!particle_update_physics(particle_index, dt))
++		if (simple && particle->object_index == NONE && !TEST_FLAG(particle->flags, _particle_at_rest_bit))
+ 		{
+-			continue;
++			/* point_physics_update, for a point that nothing can stop */
++			real_vector3d *velocity = &particle->translational_velocity;
++			real radius = ((definition->final_radius_modifier - definition->initial_radius_modifier) * (particle->life_time / particle->life_span) + definition->initial_radius_modifier) * particle->radius;
++			real radius_squared = radius * radius;
++			real radius_cubed = radius_squared * radius;
++			real mass = physics->runtime_mass_over_radius_cubed;
++			real buoyancy_scale;
++			real friction;
++			real dt_over_mass;
++			real t;
++			real i;
++			real j;
++			real k;
++			real_vector3d wind_vector;
++			boolean underwater = port_wind_get(&wind, &particle->location, &particle->position, &wind_vector, wind_flags);
++
++			if (underwater)
++			{
++				mass += water_mass_over_radius_cubed;
++				buoyancy_scale = physics->runtime_water_buoyancy_scale;
++				friction = physics->water_friction * radius_squared;
++			}
++			else
++			{
++				mass += air_mass_over_radius_cubed;
++				buoyancy_scale = physics->runtime_air_buoyancy_scale;
++				friction = physics->air_friction * radius_squared;
++			}
++
++			mass = mass * radius_cubed;
++			dt_over_mass = dt / mass;
++
++			if (TEST_FLAG(physics->flags, _point_physics_no_gravity_bit))
++			{
++				buoyancy_scale = 0.0f;
++			}
++
++			i = velocity->i;
++			j = velocity->j;
++			k = ((global_gravity * TICKS_PER_SECOND) * TICKS_PER_SECOND) * buoyancy_scale * dt + velocity->k;
++
++			if (mass == 0.0f)
++			{
++				t = (friction == 0.0f) ? 0.0f : 1.0f;
++			}
++			else
++			{
++				t = dt_over_mass * friction;
++				t = PIN(t, 0.0f, 1.0f);
++			}
++
++			i += (wind_vector.i - i) * t;
++			j += (wind_vector.j - j) * t;
++			k += (wind_vector.k - k) * t;
++			velocity->i = i;
++			velocity->j = j;
++			velocity->k = k;
++			particle->position.x = i * dt + particle->position.x;
++			particle->position.y = j * dt + particle->position.y;
++			particle->position.z = k * dt + particle->position.z;
++			port_particle_locate(particle, slot, bsp);
++
++			if (TEST_FLAG(definition->flags, underwater ? _particle_dies_on_contact_with_water_bit : _particle_dies_on_contact_with_air_bit))
++			{
++				particle_die(particle_index);
++				continue;
++			}
++
++			if (!(i * i + j * j + k * k < PARTICLE_AT_REST_VELOCITY_SQUARED))
++			{
++				particle->direction.i = i;
++				particle->direction.j = j;
++				particle->direction.k = k;
++			}
++
++			particle->rotation += dt * particle->angular_velocity;
++		}
++		else
++		{
++			particle_update_physics(particle_index, dt);
+ 		}
+@@ -353,2 +667,4 @@ void particles_disconnect_from_structure_bsp(
+ {
++	port_near_clear();
++
+ 	return;
+@@ -361,2 +677,4 @@ void particles_reconnect_to_structure_bsp(
+ 
++	port_near_clear();
++
+ 	for (particle_index = data_next_index(particle_data, NONE); particle_index != NONE; particle_index = data_next_index(particle_data, particle_index))
+diff --git a/source/effects/weather_particle_systems.c b/source/effects/weather_particle_systems.c
+index f135845cbbcd59212ec94eacfe82b24597095024..f4aa5a47cc368a0921d446925db242da1225f135 100644
+--- a/source/effects/weather_particle_systems.c
++++ b/source/effects/weather_particle_systems.c
+@@ -116,2 +116,10 @@ static struct
+ 
++/* (real)fmod(x, y): nearly always x already lies within, and then it is the answer */
++static __inline real port_fmod(
++	real x,
++	real y)
++{
++	return x < y && x > -y ? x : (real)fmod(x, y);
++}
++
+ /* ---------- public code */
+@@ -411,5 +419,5 @@ static void weather_particle_system_update(
+ 			particle->sprite_index += particle->animation_rate*system->time_delta_sec;
+-			particle->sprite_index = (real)fmod(
++			particle->sprite_index = port_fmod(
+ 				particle->sprite_index,
+-				TAG_BLOCK_GET_ELEMENT(&bitmap_group->sequences, particle->sequence_index, struct bitmap_group_sequence)->sprites.count);
++				(real)TAG_BLOCK_GET_ELEMENT(&bitmap_group->sequences, particle->sequence_index, struct bitmap_group_sequence)->sprites.count);
+ 			particle->rotation += particle->rotation_rate*system->time_delta_sec*(particle_index & 1 ? -1 : 1);
+@@ -490,5 +498,5 @@ static void weather_particle_system_wrap_point(
+ {
+-	result->x = (point->x < 0.f ? box_width : 0.f) + (real)fmod(point->x, box_width);
+-	result->y = (point->y < 0.f ? box_width : 0.f) + (real)fmod(point->y, box_width);
+-	result->z = (point->z < 0.f ? box_width : 0.f) + (real)fmod(point->z, box_width);
++	result->x = (point->x < 0.f ? box_width : 0.f) + port_fmod(point->x, box_width);
++	result->y = (point->y < 0.f ? box_width : 0.f) + port_fmod(point->y, box_width);
++	result->z = (point->z < 0.f ? box_width : 0.f) + port_fmod(point->z, box_width);
+ 

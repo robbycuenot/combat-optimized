@@ -1,0 +1,9 @@
+diff --git a/source/bungie_net/network/transport_endpoint_winsock.c b/source/bungie_net/network/transport_endpoint_winsock.c
+index 492e1f9e04ebc161c4b446ae79b6e957ca059ecf..e4b21236a8a0477af1c4d4705aa7773c9308e59a 100644
+--- a/source/bungie_net/network/transport_endpoint_winsock.c
++++ b/source/bungie_net/network/transport_endpoint_winsock.c
+@@ -1023,3 +1023,3 @@ char const *winsock_error_to_string(
+ 		break;
+-	case WSA_INVALID_EVENT:
++	case 0: /* WSA_INVALID_EVENT */
+ 		result = "WSA_INVALID_EVENT";
