@@ -126,7 +126,7 @@ int port_mode_wide(u32 caps, int w, int h)
 	{
 		__asm__ volatile("pushfl; popl %0; cli; movl %%cr0, %1" : "=r"(eflags), "=r"(cr0));              /* the table is write-protected */
 		__asm__ volatile("movl %0, %%cr0" : : "r"(cr0 & ~0x10000u));
-		*(unsigned short volatile *)&r->w = w; *(unsigned short volatile *)&r->h = h + 15 & ~15; *(u32 volatile *)&r->mode = mode;
+		*(unsigned short volatile *)&r->w = w; *(unsigned short volatile *)&r->h = h + 15 & ~15; *(u32 volatile *)&r->mode = mode | (w * 3 > h * 4 ? 0x10000000 : 0);   /* this bit says 16:9; without it a television squeezes the picture to 4:3 */
 		__asm__ volatile("movl %0, %%cr0; pushl %1; popfl" : : "r"(cr0), "r"(eflags) : "memory", "cc");
 		port_log("%dx%d: mode %08X", w, h, mode);
 		return 1;

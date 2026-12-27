@@ -42,7 +42,7 @@ In the main menu under SETTINGS, DISPLAY SETTINGS. In the campaign, SETTINGS in 
 
 **No picture after a change?** Hold BACK and press both sticks in for 5 seconds. All settings are reset and the game starts again in 480p 4:3, the picture of the original game. This works anywhere in the game, also when you cannot see anything.
 
-**Picture too narrow or too wide?** Some televisions show 480p and 540p in the wrong shape. Set the picture size of the television to "Stretch" (or "Full", "Wide") for 16:9 and 4:3 BARS. 720p does not have this problem.
+**4:3 picture too wide?** With 4:3 DIRECT at 480P the shape follows the widescreen setting of the console. Use 4:3 BARS, or the picture size setting of the television.
 
 **Recommended: 480P, 16:9, 60 FPS.** This is also what the game starts with.
 
