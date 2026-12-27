@@ -97,13 +97,13 @@ void port_flush_file(void *h) { u32 io[2]; NtFlushBuffersFile(h, io); }
    for nothing. 480 lines in 4:3 is what the original sends to every television; 16:9 may be a mode only some know (854x480). Called whenever the controllers are read */
 void port_settings_rescue(int held)
 {
-	static int const safe[PORT_SETTINGS] = { 1, 1, 0, 1, 0, 0, 0, 0, 0 }; static u32 since, last; u32 now = GetTickCount(); int i, other = 0;
+	static int const safe[PORT_SETTINGS] = { 1, 2, 0, 1, 0, 0, 0, 0, 0 }; static u32 since, last; u32 now = GetTickCount(); int i, other = 0;
 	if (!held || now - last > 1000) since = now;		/* let go, or nobody looked for a while */
 	last = now;
 	if (!held || now - since < 5000) return;
 	since = now;
 	for (i = 0; i < PORT_SETTINGS; i++) other |= port_set[i] != safe[i];
-	if (!other && port_running[0] == 1 && port_running[1] == 1) return;		/* nothing safer to go to */
+	if (!other && port_running[0] == 1 && port_running[1] == 2) return;		/* nothing safer to go to */
 	for (i = 0; i < PORT_SETTINGS; i++) port_set[i] = safe[i];
 	port_log("display settings: back to the safest, asked for with the buttons"); port_settings_restart();
 }

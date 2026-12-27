@@ -30,7 +30,7 @@ The settings are in the main menu under SETTINGS, DISPLAY SETTINGS. In the campa
 - A restart starts the same program file again. Before that the chip's clock is put back, a level copy that is under way is ended, and a checkpoint that is still being written is finished.
 - **A restart from inside a level** first stores the last checkpoint in the player's profile, exactly as SAVE AND QUIT does, so CAMPAIGN goes on from there. A level played by two is never stored, in the original either; the question says so.
 - **The pause menu's page** cannot use the main menu's pieces, because a level's file has none of them. It is made in memory from the pause menu's own box, bar and letters. In split screen it is laid out for half the height.
-- **Resetting with the buttons** (`port_settings_rescue`): BACK and both sticks pressed in, held for 5 seconds. The game uses the three together for nothing. It is looked for whenever the controllers are read, so it also works during the intro film. Everything goes back: 480P, 4:3 BARS, 60 FPS, full detail, the original chip speed, the original film. 4:3 rather than the usual 16:9, because 16:9 can be the 854x480 mode, which not every television knows. In a level the progress since the last SAVE AND QUIT is lost.
+- **Resetting with the buttons** (`port_settings_rescue`): BACK and both sticks pressed in, held for 5 seconds. The game uses the three together for nothing. It is looked for whenever the controllers are read, so it also works during the intro film. Everything goes back: 480P, 4:3 DIRECT, 60 FPS, full detail, the original chip speed, the original film. 4:3 rather than the usual 16:9, because 16:9 can be the 854x480 mode, which not every television knows. In a level the progress since the last SAVE AND QUIT is lost.
 
 Files: `port/menu/display_settings.c`, `port/menu/settings_screens.h` (menu pages), `port/menu/settings_panel.h` (pause menu), `port/system/port.h` (names of the settings).
 
@@ -42,7 +42,8 @@ The original draws and shows 640x480. We draw every dot of the chosen mode direc
 | RESOLUTION, SHAPE | With Stellar | Without Stellar | Screen buffers |
 |---|---|---|---|
 | 480P, 16:9 | 854x480 | 640x480, squeezed; the television must stretch it to 16:9 | 3 |
-| 480P, 4:3 (both) | 640x480 | 640x480 | 3 |
+| 480P, 4:3 BARS | 640x480 inside 854x480 | 640x480 | 3 |
+| 480P, 4:3 DIRECT | 640x480 | 640x480 | 3 |
 | 540P, 16:9 | 960x540 | 1280x720 | 3 (720 lines: 2, or 3) |
 | 540P, 4:3 BARS | 720x540 inside 960x540 | 960x720 inside 1280x720 | 3 (720 lines: 2, or 3) |
 | 540P, 4:3 DIRECT | 720x540 | 960x720 inside 1280x720 | 3 (720 lines: 2, or 3) |
@@ -58,6 +59,8 @@ All modes but the original one need an HD (component) cable, and the matching mo
 **4:3 DIRECT and its trial.** A television may not know 960x720 or 720x540. The first start after "Restart" is a trial. It counts as passed after three seconds of play (90 game steps). Opening the settings in the main menu counts too, because the player must see the picture for that. If the game is started again before either happens, it goes back to bars.
 
 **4:3 bars.** The picture is drawn in the middle of the wide screen buffers. The distance on the left is rounded, because the chip only accepts certain starting places; it once stopped with another value. The black sides are cleared in the first eight pictures only.
+
+**Televisions and the shape.** The HDMI signal has a label for the shape. It was read with a capture device behind a Stellar XboxHD+: 1280x720 says 16:9, 960x540 says 16:9 with the number of another mode, 960x720 says 16:9 although it is 4:3, 854x480 says nothing, 640x480 says 4:3. The adapter chooses this; the game cannot. One television (TCL 65S41R, picture size "Direct") showed every size it had no name for as 4:3, and stretched 640x480 to 16:9. Only 1280x720 was always right. With "Stretch", 854x480 is right in 16:9 and with 4:3 bars.
 
 **Memory.** One screen buffer takes 1680 KB at 854x480, 2176 KB at 960x540 and 3600 KB at 1280x720 (computed from the code). The depth buffer has about the same size. The texture cache gives up the room.
 

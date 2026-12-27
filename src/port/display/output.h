@@ -22,12 +22,12 @@ static void port_choose_mode(D3DPRESENT_PARAMETERS *p)
 	if (port_set[S_shape] == 2 && (port_set[S_size] == 0 || port_set[S_size] == 2) && port_mode_wide(caps, port_set[S_size] ? 720 : 960, port_set[S_size] ? 540 : 720)) { port_screen_w = port_set[S_size] ? 720 : 960; port_out_h = port_set[S_size] ? 540 : 720; }
 	else if (port_set[S_size] == 2 && port_mode_wide(caps, 960, 540)) { port_screen_w = 960; port_out_h = 540; }
 	else if (port_set[S_size] == 3 && (caps & 0xff) == 4 && caps & 0x40000) { port_screen_w = 1920; port_out_h = 1080; port_refresh = 30; }
-	else if (port_set[S_size] == 1) { port_screen_w = !port_set[S_shape] && port_mode_wide(caps, 854, 480) ? 854 : 640; port_out_h = 480; if (port_screen_w == 854) port_wide = 854 / 640.f;	/* 4/3 would be 853.33 dots: letters a third of a dot off, with the edge of their neighbour on the sheet */ }
+	else if (port_set[S_size] == 1) { port_screen_w = port_set[S_shape] != 2 && port_mode_wide(caps, 854, 480) ? 854 : 640; port_out_h = 480; if (port_screen_w == 854 && !port_set[S_shape]) port_wide = 854 / 640.f;	/* 4/3 would be 853.33 dots: letters a third of a dot off, with the edge of their neighbour on the sheet */ }
 	port_narrow = port_out_h == 1080 && port_opt[O_narrow_1080] >= 960 && port_opt[O_narrow_1080] < 1920 ? (port_set[S_shape] ? port_opt[O_narrow_1080] * 3 / 4 : port_opt[O_narrow_1080]) & ~31 : 0;
 	port_color16 = port_out_h == 1080 && port_opt[O_narrow_1080] == 16;		/* for tests: 1920 dots in 16 bits */
 	port_narrow_side = port_set[S_shape] ? 240 : 0;	/* 4:3: 1440 dots in the middle, black beside them */
 	port_out_w = port_narrow ? port_narrow : port_screen_w;
-	if (!port_narrow && port_set[S_shape] && port_out_h > 480 && port_screen_w * 3 > port_out_h * 4) { port_out_w = port_out_h * 4 / 3; port_side = PORT_1080 ? (port_screen_w - port_out_w) / 2 + 32 & ~63 : (port_screen_w - port_out_w) / 2 + 16 & ~31; }
+	if (!port_narrow && port_set[S_shape] && port_out_h >= 480 && port_screen_w * 3 > port_out_h * 4) { port_out_w = port_out_h * 4 / 3; port_side = PORT_1080 ? (port_screen_w - port_out_w) / 2 + 32 & ~63 : (port_screen_w - port_out_w) / 2 + 16 & ~31; }
 #ifdef WIDE
 	port_hd = (caps & 0xff) == 4 && (caps & (PORT_OUT_H == 1080 ? 0x40000 : PORT_OUT_H <= 540 ? 0x80000 : 0x20000));
 	if (!port_hd)			/* the size chosen cannot be sent: 480 progressive lines if those can, else the original output */
