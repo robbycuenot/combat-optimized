@@ -71,7 +71,7 @@ void port_mem(char const *);
 #endif
 /* clip-space x = PORT_CLIP_SCALE * pixel + PORT_CLIP_BIAS */
 #define PORT_CLIP_SCALE(w, k) (2.f/(w)*(k))
-#define PORT_CLIP_BIAS(w, offset, k, anchor) ((k)*((offset) - 1.f) + (1.f - (k))*(anchor) - 1.f/(w))
+#define PORT_CLIP_BIAS(w, offset, k, anchor) ((k)*((offset) - 1.f) + (1.f - (k))*(anchor) - (PORT_SCREEN_W == 854 ? PORT_SQUEEZE : 1.f)/(w))
 #include "prof.h"
 #ifdef BENCH_TRACE
 #define PORT_TRACE(n) port_bench_mark(n)

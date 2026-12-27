@@ -22,7 +22,7 @@ static void port_choose_mode(D3DPRESENT_PARAMETERS *p)
 	if (port_set[S_shape] == 2 && (port_set[S_size] == 0 || port_set[S_size] == 2) && port_mode_wide(caps, port_set[S_size] ? 720 : 960, port_set[S_size] ? 540 : 720)) { port_screen_w = port_set[S_size] ? 720 : 960; port_out_h = port_set[S_size] ? 540 : 720; }
 	else if (port_set[S_size] == 2 && port_mode_wide(caps, 960, 540)) { port_screen_w = 960; port_out_h = 540; }
 	else if (port_set[S_size] == 3 && (caps & 0xff) == 4 && caps & 0x40000) { port_screen_w = 1920; port_out_h = 1080; port_refresh = 30; }
-	else if (port_set[S_size] == 1) { port_screen_w = !port_set[S_shape] && port_mode_wide(caps, 854, 480) ? 854 : 640; port_out_h = 480; }
+	else if (port_set[S_size] == 1) { port_screen_w = !port_set[S_shape] && port_mode_wide(caps, 854, 480) ? 854 : 640; port_out_h = 480; if (port_screen_w == 854) port_wide = 854 / 640.f;	/* 4/3 would be 853.33 dots: letters a third of a dot off, with the edge of their neighbour on the sheet */ }
 	port_narrow = port_out_h == 1080 && port_opt[O_narrow] >= 960 && port_opt[O_narrow] < 1920 ? (port_set[S_shape] ? port_opt[O_narrow] * 3 / 4 : port_opt[O_narrow]) & ~31 : 0;
 	port_color16 = port_out_h == 1080 && port_opt[O_narrow] == 16;		/* for tests: 1920 dots in 16 bits */
 	port_narrow_side = port_set[S_shape] ? 240 : 0;	/* 4:3: 1440 dots in the middle, black beside them */

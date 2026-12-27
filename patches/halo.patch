@@ -978,7 +978,7 @@ index 71ddd9a..dfaca4f 100644
 +
  #endif // __PROPS_H
 diff --git a/source/bink/bink_playback.c b/source/bink/bink_playback.c
-index 20635fd..b95000b 100644
+index 20635fd..7b7bfd3 100644
 --- a/source/bink/bink_playback.c
 +++ b/source/bink/bink_playback.c
 @@ -7,2 +7,3 @@ BINK_PLAYBACK.C
@@ -1014,7 +1014,13 @@ index 20635fd..b95000b 100644
 +			;
 +		else if (global_frame_rate_throttle)
  		{
-@@ -225,3 +238,14 @@ void bink_playback_render(
+@@ -207,2 +220,5 @@ static void bink_playback_update__internal(
+ 			{
++				struct gamepad_state const *pad; short pad_index, pad_button;
++				for (pad_index = 0; pad_index < MAXIMUM_GAMEPADS; pad_index++) if ((pad = input_get_gamepad_state(pad_index)) != NULL) for (pad_button = 0; pad_button < NUMBEROF(pad->buttons); pad_button++) if (pad->buttons[pad_button])
++					port_log("film: stopped at picture %d, controller %d button %d (%d)", (int)bink_globals.bink->FrameNum, pad_index + 1, pad_button, pad->buttons[pad_button]);
+ 				stop_playback = TRUE;
+@@ -225,3 +241,14 @@ void bink_playback_render(
  {
 -	if (bink_globals.initialized && bink_globals.bink)
 +	if (bink_globals.initialized && bink_globals.bink && port_film17)
@@ -1030,15 +1036,20 @@ index 20635fd..b95000b 100644
 +	}
 +	else if (bink_globals.initialized && bink_globals.bink)
  	{
-@@ -257,2 +281,4 @@ void bink_playback_start(
+@@ -253,2 +280,3 @@ void bink_playback_render(
+ 
++int port_intro_film;	/* the film being shown is the one at the start */
+ void bink_playback_start(
+@@ -257,2 +285,4 @@ void bink_playback_start(
  {
 +	unsigned disk9_start;
 +	boolean port_film;
  	long surface_types[] = {BINKSURFACE32, BINKSURFACE32A, BINKSURFACE555, BINKSURFACE565, BINKSURFACE5551, BINKSURFACE4444};
-@@ -267,9 +293,16 @@ void bink_playback_start(
+@@ -267,9 +297,17 @@ void bink_playback_start(
  
 -		bink_globals.memory_pool_size = BINK_MEMORY_POOL_SIZE + (TEST_FLAG(flags, _bink_playback_eat_up_memory_like_a_goddamn_beaver_bit) ? BINK_MEMORY_POOL_EXTRA_SIZE : 0);
 +		bink_globals.memory_pool_size = BINK_MEMORY_POOL_SIZE + (TEST_FLAG(flags, _bink_playback_eat_up_memory_like_a_goddamn_beaver_bit) ? PORT_BINK_AHEAD : 0);
++		port_intro_film = strstr(full_pathname, "\\intro.") != NULL;
 +		port_film = strstr(full_pathname, "\\intro.") && port_set[S_film] && !port_running[1] && port_film14_there();
 +		if (port_film) bink_globals.memory_pool_size = ((long)port_texture_pages - 172) * 0x4000;		/* all but 40 pages: 131 lie around what is lent. Nothing else needs textures now, and what is read ahead covers a slow drive */
  		bink_globals.memory_pool_offset = 0;
@@ -1056,20 +1067,20 @@ index 20635fd..b95000b 100644
 -		if (bink_globals.memory_pool_base)
 +		if (bink_globals.memory_pool_base && port_state8_films(1))
  		{
-@@ -278,2 +311,3 @@ void bink_playback_start(
+@@ -278,2 +316,3 @@ void bink_playback_start(
  
 +			disk9_start = PACE6_NOW();
  			bink_get_memory_available("begin BinkOpen");
-@@ -297,3 +331,3 @@ void bink_playback_start(
+@@ -297,3 +336,3 @@ void bink_playback_start(
  			{
 -				BinkSetIOSize(BINK_IO_BUFFER_SIZE);
 +				BinkSetIOSize(port_film ? 0x100000 : PORT_BINK_AHEAD);
  				bink_globals.bink = BinkOpen(full_pathname, BINKIOSIZE);
-@@ -305,2 +339,3 @@ void bink_playback_start(
+@@ -305,2 +344,3 @@ void bink_playback_start(
  			bink_get_memory_available("end BinkOpen");
 +			port_wait_note(DISK9_FILM, disk9_start, 0, 0);
  
-@@ -308,3 +343,15 @@ void bink_playback_start(
+@@ -308,3 +348,15 @@ void bink_playback_start(
  			{
 -				long frame_memory_size = (bink_globals.bink->Width * bink_globals.bink->Height * 4 + (CPU_PAGE_SIZE - 1)) & ~(CPU_PAGE_SIZE - 1);
 +				if (port_film)
@@ -1086,7 +1097,7 @@ index 20635fd..b95000b 100644
 +				{
 +				long frame_memory_size = port_film17 ? 0x1000 : (bink_globals.bink->Width * bink_globals.bink->Height * 4 + (CPU_PAGE_SIZE - 1)) & ~(CPU_PAGE_SIZE - 1);
  				char *frame_memory = bink_alloc_permanent(frame_memory_size, BINK_FRAME_BUFFER_ALIGNMENT);
-@@ -364,2 +411,11 @@ void bink_playback_start(
+@@ -364,2 +416,11 @@ void bink_playback_start(
  				bink_globals.screen_geometry_parameters.map[0] = &bink_bitmap;
 +				if (port_film17) for (byte_index = 0; byte_index < 3; byte_index++)
 +				{
@@ -1098,7 +1109,7 @@ index 20635fd..b95000b 100644
 +					*b = bink_bitmap; b->width = 2048; b->height = 1024; b->format = _bitmap_format_dxt1; b->flags = 0; b->hardware_format = t;
 +				}
  
-@@ -374,2 +430,8 @@ void bink_playback_start(
+@@ -374,2 +435,8 @@ void bink_playback_start(
  
 +				if (port_film17)
 +				{
@@ -1107,27 +1118,27 @@ index 20635fd..b95000b 100644
 +				}
 +				else
  				bink_decompress_video_frame();
-@@ -386,2 +448,3 @@ void bink_playback_start(
+@@ -386,2 +453,3 @@ void bink_playback_start(
  				global_frame_rate_throttle = FALSE;
 +				}
  			}
-@@ -389,2 +452,3 @@ void bink_playback_start(
+@@ -389,2 +457,3 @@ void bink_playback_start(
  			{
 +				port_state8_films(0);
  				error(_error_silent, "### ERROR failed to open bink file '%s'", full_pathname);
-@@ -575,3 +639,3 @@ static void bink_draw_frame(
+@@ -575,3 +644,3 @@ static void bink_draw_frame(
  
 -	if (TEST_FLAG(bink_globals.playback_flags, _bink_playback_full_screen_bit))
 +	if (port_film17 || TEST_FLAG(bink_globals.playback_flags, _bink_playback_full_screen_bit))
  	{
-@@ -592,4 +656,4 @@ static void bink_draw_frame(
+@@ -592,4 +661,4 @@ static void bink_draw_frame(
  	{
 -		real u = ((vertex_index + 1) & 2) ? (real)bink_globals.bink_frame_width : 0.0f;
 -		real v = vertex_index > 1 ? (real)bink_globals.bink_frame_height : 0.0f;
 +		real u = ((vertex_index + 1) & 2) ? port_film17 ? 1280.f / 2048.f : (real)bink_globals.bink_frame_width : 0.0f;
 +		real v = vertex_index > 1 ? port_film17 ? 720.f / 1024.f : (real)bink_globals.bink_frame_height : 0.0f;
  		real x = ((vertex_index + 1) & 2) ? (real)bounds.x1 : (real)bounds.x0;
-@@ -603,3 +667,5 @@ static void bink_draw_frame(
+@@ -603,3 +672,5 @@ static void bink_draw_frame(
  	}
 +	port_keep_shape = !port_film17;
  	rasterizer_psuedo_dynamic_screen_quad_draw(&bink_globals.screen_geometry_parameters, vertices);
@@ -3420,6 +3431,20 @@ index b6d7d95..ea970b1 100644
 +	PORT_HS_LOOK(thread_index);
 +
  	if (thread->sleep_until==HS_SLEEP_FINISHED)
+diff --git a/source/input/input_abstraction.c b/source/input/input_abstraction.c
+index ae37869..5d5a335 100644
+--- a/source/input/input_abstraction.c
++++ b/source/input/input_abstraction.c
+@@ -105,2 +105,4 @@ struct game_input_state *input_abstraction_get_input_state(
+ 
++extern int port_intro_film;
++
+ void input_abstraction_update_device_changes(
+@@ -112,3 +114,3 @@ void input_abstraction_update_device_changes(
+ 	{
+-		if (device_change_flags &&
++		if (device_change_flags && !(port_intro_film && bink_playback_active()) &&
+ 			(system_milliseconds() - input_abstraction_globals.device_enumeration_startup_timer >= 2*MILLISECONDS_PER_SECOND ||
 diff --git a/source/interface/first_person_weapons.c b/source/interface/first_person_weapons.c
 index 52e0b6c..db8d5bf 100644
 --- a/source/interface/first_person_weapons.c
