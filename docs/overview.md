@@ -147,7 +147,7 @@ One line for each change. The last column leads to the full description.
 
 | Subject | What the original did | What we do | Same result? | Gain | Option | Files | Details |
 |---|---|---|---|---|---|---|---|
-| Widescreen intro | 640x480 with bars | If wanted, made again on the console: 1280x720 at 30 or 60 | Agreed, off by default | – | menu | `port/film/film_make.c`, `port/film/film_play.c` | [details](display.md#10-the-widescreen-intro-film) |
+| Enhanced intro | 640x480 at 30 a second | If wanted, made again on the console: 1280x960 at 60 | Agreed, off by default | – | menu | `port/film/film_make.c`, `port/film/film_play.c` | [details](display.md#10-the-widescreen-intro-film) |
 | Late controller | Connecting one stopped the film | The film goes on | Agreed | – | – | `source/bink/bink_playback.c` | [details](display.md#playing-it) |
 
 ## Agreed differences
@@ -158,7 +158,7 @@ These differ from the original on purpose:
 - HUD, letters, menu pictures and logo are sharper;
 - the loading screen runs at 60 and starts to move earlier;
 - when texture memory is full, a texture is soft for a moment instead of striped;
-- the intro film is not stopped by a controller that connects late, and can be replaced by a widescreen version;
+- the intro film is not stopped by a controller that connects late, and can be replaced by an enhanced version;
 - the level that is replaced in the disk's cache is the one not played for the longest time;
 - the settings DETAIL and SMOKE lower the picture's quality if the player wants that.
 
@@ -173,7 +173,7 @@ Small differences that come from optimizations: [Known limits of world drawing](
 - **One version of the game.** The patcher and the build accept one `default.xbe` only. [Details](build-and-patcher.md#safety)
 - **Short jumps.** An object moved by less than 5 units in one step is drawn once halfway. [Details](simulation-and-timing.md#known-limits)
 - **Hidden models.** A wall that is solid but not drawn would hide the models behind it. None is known. [Details](world-drawing.md#leaving-out-hidden-models)
-- **The film file stays** when INTRO FILM goes back to ORIGINAL. [Details](display.md#11-known-limits)
+- **The film file stays** when ENHANCED INTRO goes back to OFF. [Details](display.md#11-known-limits)
 - **1280x720 does not hold 60** in heavy scenes. 854x480 is the recommended resolution, and even there heavy battles fall below 60.
 - **1080 lines** exist only in the test build. There is too little memory for textures, and a change of level can hang.
 

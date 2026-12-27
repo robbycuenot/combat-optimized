@@ -6,8 +6,8 @@
 #include <sys/mman.h>
 #include <sys/wait.h>
 typedef unsigned char u8; int i61_init(void); void i61(u8*,int,const int*,u8*); void clk(int n){} extern u8 GC[2][640],GP[]; extern int GN_; enum{HH=480,Y0=0,VH=384,FS=640*480*3,CS=640*HH*3,P=12,MX=120000};
-static u8*F; static double worst(int a,int b){double w=0;for(int y=48;y<48+VH;y+=8)for(int x=0;x<640;x+=8){int s=0;for(int j=0;j<8;j++){u8*p=F+(size_t)a*FS+((y+j)*640+x)*3,*q=p+((long)b-a)*FS;for(int i=0;i<24;i++)s+=abs(p[i]-q[i]);}if(s>w)w=s;}return w/192;}
-static double mean(int a,int b){double s=0;for(int i=48*1920;i<(48+VH)*1920;i++)s+=abs(F[(size_t)a*FS+i]-F[(size_t)b*FS+i]);return s/(1920*384);}
+static u8*F; static double worst(int a,int b){double w=0;for(int y=0;y<480;y+=8)for(int x=0;x<640;x+=8){int s=0;for(int j=0;j<8;j++){u8*p=F+(size_t)a*FS+((y+j)*640+x)*3,*q=p+((long)b-a)*FS;for(int i=0;i<24;i++)s+=abs(p[i]-q[i]);}if(s>w)w=s;}return w/192;}
+static double mean(int a,int b){double s=0;for(int i=0;i<480*1920;i++)s+=abs(F[(size_t)a*FS+i]-F[(size_t)b*FS+i]);return s/(1920*480);}
 typedef struct{u8 fa,fb;short ty,sy,sb;}ent;
 int main(int c,char**v){FILE*f=fopen(v[1],"rb");F=malloc((size_t)FS*481);int n=fread(F,FS,481,f),i,k,(*R)[3]=malloc(481*12);f=fopen(v[2],"r");for(i=0;i<n;i++)if(fscanf(f,"%d %d %d",R[i],R[i]+1,R[i]+2)!=3)return 1;
  ent*E=calloc(n,8);int last=-1,nr=0,na=0,nm=0;for(i=0;i<n;i++){if(last<0||worst(i,last)>=1){E[i].fa=1;last=i;nr++;}

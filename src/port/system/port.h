@@ -25,7 +25,7 @@ void port_frame_end(void);
 void port_xdk_forget(void);          /* d3d_fast.c: nothing is known about the state of the chip any more */
 void port_xdk_forget_textures(void);
 void port_phase(int phase);          /* output.h: sets the shading rate */
-enum { S_size, S_shape, S_fps, S_smooth, S_detail, S_smoke, S_clock, S_trial, S_film /* the intro film: 0 the original, 1 widescreen, 2 with 60 pictures a second */, PORT_SETTINGS };	/* display_settings.c, the player's display settings */
+enum { S_size, S_shape, S_fps, S_smooth, S_detail, S_smoke, S_clock, S_trial, S_film /* the intro film: 0 the original, 1 enhanced */, PORT_SETTINGS };	/* display_settings.c, the player's display settings */
 #ifdef __cplusplus
 extern "C" {
 #endif

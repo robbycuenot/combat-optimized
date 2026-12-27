@@ -12,7 +12,7 @@ This is an unofficial project. It is not affiliated with or endorsed by Microsof
 - **Up to 60 pictures a second.** The game itself still runs its original 30 steps a second. Its rules, maps and balance are unchanged.
 - **Sharper displays:** HUD, letters, menu pictures and the menu's logo are redrawn on the console, from your own game files.
 - **Checkpoints without a stop, and faster loading.** Levels are unpacked in about half the time, and each campaign level only once if the drive has room. The loading screen runs smoothly.
-- **If you want it, a widescreen intro film**, made on the console from your own copy.
+- **If you want it, an enhanced intro film**: sharp and at 60 pictures a second, made on the console from your own copy.
 
 [docs/overview.md](docs/overview.md) lists every change, what it gains and what it alters. It also has the [known limits](docs/overview.md#known-limits).
 
@@ -53,7 +53,7 @@ In the main menu under SETTINGS, DISPLAY SETTINGS. In the campaign, SETTINGS in 
 | DETAIL | FULL, DYNAMIC, REDUCED | FULL | DYNAMIC is coarser for a moment when a picture would be late |
 | SMOKE | FULL, LIGHT | FULL | |
 | GRAPHICS CHIP | 233 MHZ, 266 MHZ | 233 MHZ | 233 is the original speed. The faster one makes the chip warmer and is your own risk |
-| INTRO FILM | ORIGINAL, WIDE 30 FPS, WIDE 60 FPS | ORIGINAL | Making it takes about 3 or 9 minutes, once, and 70 or 135 MB |
+| ENHANCED INTRO | OFF, ON | OFF | Making it takes about 10 minutes, once, and 180 MB |
 
 [docs/display.md](docs/display.md) explains them in full.
 
@@ -62,7 +62,7 @@ In the main menu under SETTINGS, DISPLAY SETTINGS. In the campaign, SETTINGS in 
 | File | What it is |
 |---|---|
 | `E:\halo-display.cfg` | your display settings |
-| `E:\combat-optimized\` | the redrawn logo, and the widescreen film if you want it |
+| `E:\combat-optimized\` | the redrawn logo, and the enhanced intro film if you want it |
 | `cache` in the game's folder | the campaign's levels, unpacked: up to about 2.3 GB, and only while 2 GB stay free. Not when the game runs from a disc |
 | `E:\halodbg.txt` | a log of the last start, with a report if the game crashed |
 

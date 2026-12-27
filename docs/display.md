@@ -1,6 +1,6 @@
 # Display: modes, flat drawing, setup and film
 
-This part decides how large the picture is, how the flat things (HUD, text, menus) are fitted to it, and how the finished picture reaches the television. It also holds the settings, the setup before the first menu and the widescreen intro film.
+This part decides how large the picture is, how the flat things (HUD, text, menus) are fitted to it, and how the finished picture reaches the television. It also holds the settings, the setup before the first menu and the enhanced intro film.
 
 Paths beginning with `port/` are our own code, in `src/port/` of this repository. Paths beginning with `source/` are the decompiled game with our changes, see [Our code and the game's](architecture.md#6-how-our-code-is-included). Options are explained in [options.md](options.md).
 
@@ -22,7 +22,7 @@ The settings are in the main menu under SETTINGS, DISPLAY SETTINGS. In the campa
 | DETAIL | FULL, DYNAMIC, REDUCED | FULL | at once |
 | SMOKE | FULL, LIGHT | FULL | at once |
 | GRAPHICS CHIP | 233 MHZ, 266 MHZ | 233 MHZ, the original speed | at once |
-| INTRO FILM | ORIGINAL, WIDE 30 FPS, WIDE 60 FPS | ORIGINAL | at the next start; made first if needed |
+| ENHANCED INTRO | OFF, ON | OFF | at the next start; made first if needed |
 
 - DYNAMIC lowers the shading detail for a moment when the frame rate would be missed. REDUCED does so always for a fixed set of drawing steps. "Coarser" means that 2x2 dots share one shading result, while edges and depth keep every dot.
 - At 1080 lines the rate is always 30.
@@ -132,9 +132,9 @@ The counter is a slanted blue plate with digits like those of the HUD, in the co
 ## 9. Setup before the first menu
 The console redraws some pictures from the player's own game and keeps them on the drive. Nothing of the game is supplied by us.
 
-**When.** Each time the menu's level loads, `port_first_start_level` looks for the logo for the current resolution, and for the film if a wide one is chosen. If something is missing, setup runs before the menu. In the original output nothing is made. The player chooses for which resolutions the logo is made; the current one is always made. If only the film is missing, work starts without questions.
+**When.** Each time the menu's level loads, `port_first_start_level` looks for the logo for the current resolution, and for the film if ENHANCED INTRO is on. If something is missing, setup runs before the menu. In the original output nothing is made. The player chooses for which resolutions the logo is made; the current one is always made. If only the film is missing, work starts without questions.
 
-**Where the memory comes from.** The menu's level leaves about 20 MB unused. While setup is needed this is not lent to textures and sounds. Setup needs at least 18 MB, or it is left out. The film borrows another 6 MB from the texture cache. A thread of low priority does the work, and the menu shows its progress.
+**Where the memory comes from.** The menu's level leaves about 20 MB unused. While setup is needed this is not lent to textures and sounds. Setup needs at least 18 MB, or it is left out. The film borrows another 9 MB from the texture cache. A thread of low priority does the work, and the menu shows its progress.
 
 **The logo** (`port/menu/logo_shapes.h`). The left 640x256 dots of the menu's logo are unpacked. The outlines of the letters are traced, corners are kept and the rest is smoothed. The logo is drawn again from the outlines at twice the wanted size and then shrunk. Surface and glow are handled apart from the edge. The result is corrected until shrinking it gives the original again. Work goes in tiles of 64x64 dots with a border of 24, to save memory. The menu says about a minute for each resolution.
 
@@ -143,58 +143,74 @@ The console redraws some pictures from the player's own game and keeps them on t
 | File | Content |
 |---|---|
 | `logo-480.img`, `logo-540.img`, `logo-720.img` | size, a mark for the map it came from, then the picture |
-| `intro.film` | the widescreen film, see below |
+| `intro.film` | the enhanced intro film, see below |
 
 The first word of a logo file is written last. A file that was cut off by a power loss does not count and is made again. The same happens when the map is another one.
 
-**If it fails.** A full drive, too little memory or another version of the film gives a message, and the game goes on with its original pictures. A film that failed or was stopped with B sets INTRO FILM to ORIGINAL, so that it is not tried at every start.
+**If it fails.** A full drive, too little memory or another version of the film gives a message, and the game goes on with its original pictures. A film that failed or was stopped with B before its first half was done sets ENHANCED INTRO to OFF, so that it is not tried at every start.
 
 Files: `port/menu/first_start.c`, `port/menu/settings_screens.h`, `port/menu/sharp_pictures_draw.h` (loads the logo in the menu).
 
-## 10. The widescreen intro film
-The original film is 640x480 with 481 pictures at 30 a second, and black bars above and below. If the player wants it, the console makes a 1280x720 version from the player's own `intro.bik`. In 4:3 the original always plays.
+## 10. The enhanced intro film
+The original film is 640x480 with 481 pictures at 30 a second. It fills the whole 4:3 picture. If the player wants it, the console makes a 1280x960 version with 60 pictures a second from the player's own `intro.bik`.
 
-| | WIDE 30 FPS | WIDE 60 FPS |
-|---|---|---|
-| Time to make, as the menu says | about 3 minutes | about 9 minutes |
-| Room on the drive | about 70 MB | about 135 MB |
-| Reserved while it is made | 74,000,000 bytes | 142,000,000 bytes |
+One film serves every setting:
 
-By calculation the 60 version needs a drive that reads about 25 MB a second. An original drive has not been tried.
+| Setting | What is shown |
+|---|---|
+| 4:3 | the whole picture, scaled to the size of the mode |
+| 16:9 | the middle 1280x720, scaled to the size of the mode; dot for dot at 720p |
+| 60 pictures a second | the film's own pictures and the ones made in between |
+| 30 pictures a second | the film's own pictures only |
+
+It plays at 30 at 1080p, when the drive is too slow, or while the pictures in between are not made yet.
+
+1280x960 is never enlarged in 480p, 540p or 720p. A film of 1920x1440 was compared: at these sizes the two differ by about 1 step of 255 on average, for more than twice the room, time and drive speed.
+
+| | |
+|---|---|
+| Time to make | about 9½ minutes; the first 3½ give the film of 30 a second |
+| Room on the drive | 181 MB; 200,000,000 bytes are reserved while it is made |
+| Drive speed for 60 a second, by calculation | about 26 MB a second |
+| Drive speed for 30 a second, by calculation | about 10 MB a second |
+
+An original drive has not been tried.
 
 ### Making it
 1. **Check.** Every byte of `intro.bik` goes into a checksum. Only the version the motion table was made for is accepted (10,727,656 bytes).
 2. **Read.** The game's own film library decodes the pictures. The last 11 are kept.
-3. **Clean and enlarge** (`port/film/film_enlarge.h`). The middle 640x360 is used. Where nothing moves, a 4x4 block is averaged with the same block in up to five pictures before and after, which removes the film's block noise. Then it is doubled. Outlines are smoothed along their direction and made crisp, but never beyond the darkest and brightest dots around them.
-4. **Pictures in between**, 60 only (`port/film/film_between.h`). A table says how each 4x4 block moves from one picture to the next. The lines, symbols and time code drawn over the film are taken off first. Both neighbours are moved half the way and mixed. Then the overlay is put back, moved by its own amount.
+3. **Clean and enlarge** (`port/film/film_enlarge.h`). Where nothing moves, a 4x4 block is averaged with the same block in up to five pictures before and after, which removes the film's block noise. Then it is doubled. Outlines are smoothed along their direction and made crisp, but never beyond the darkest and brightest dots around them.
+4. **Pictures in between** (`port/film/film_between.h`). A table says how each 4x4 block moves from one picture to the next. The lines, symbols and time code drawn over the film are taken off first. Both neighbours are moved half the way and mixed. Then the overlay is put back, moved by its own amount.
 5. **Pack.** The result is DXT1, stored without further loss in about a third of its size.
 
-If another rate is chosen later, the film is made again at that rate.
+The film's own pictures are made first, about a third of the work. From then on it can be played with 30 pictures a second. B stops the work: before that point nothing is kept, after it the film stays one of 30, and the console does not go on by itself. Setting ENHANCED INTRO to OFF and to ON again makes the rest.
 
 Work is saved every 16 pictures. After a power loss it goes on from there. The code and the motion table are separate sections of the program file and are in memory only while the film is made.
 
 ### The file
 | Place | Content |
 |---|---|
-| 0 | head: mark, version, bytes of the source film, pictures a second, pictures in the file, source pictures done, end of the data |
-| 4096 on | one piece for each picture |
+| 0 | head: mark, version, bytes of the source film; for both tracks the place, the pictures done and the end; "enough" when the player stopped the second one |
+| 4096 on | first track: 481 pieces, the film's own pictures |
+| the next full 4096 on | second track: 481 pieces, the picture after each of them |
 
-A piece starts with its size in bytes. 0 means "the same picture again". Then follow 3600 words with two bits for each of the 57,600 blocks:
+A piece starts with its size in bytes. 0 means "the same picture again", in the second track the film's own picture. Then follow 4800 words with two bits for each of the 76,800 blocks:
 
 | Bits | Block | Data that follows |
 |---|---|---|
-| 0 | as in the picture before | none |
+| 0 | as in the picture before in this track | none |
 | 1 | as the block above | none |
 | 2 | colours of the block above, new pattern | 4 bytes |
 | 3 | new | 8 bytes |
 
-The head has another mark until the film is complete, so an unfinished film is never played.
+The head is written after the pictures it counts, so what was cut off by a power loss is made again.
 
 ### Playing it
 The game's own film runs on underneath, without its picture (`port/film/film_play.c`). Its sound, its clock, the buttons that skip it and what follows stay the game's.
 
-- A thread reads ahead in pieces of 128 KB, into nearly all of the texture cache, which nothing else needs at that moment.
+- A thread reads ahead in pieces of 256 KB, always for the track with less in store, into the 20 MB which the menu's level leaves unused. That level is loaded before the film plays. The three textures lie there too. The texture cache would be too small for them at 720p.
 - At each refresh the next picture is unpacked and copied to one of three textures.
+- If pictures in between come too late three times, the rest plays at 30 pictures a second.
 - If the picture is more than two refreshes away from the film's clock, it jumps to the right place.
 - If the file or the memory is missing, the original film plays. If reading fails in the middle, the last picture stays and the sound goes on.
 
@@ -204,8 +220,8 @@ A wireless controller connects some seconds after the start, and the original st
 `port/film/film_motion.tab` contains movements and drawing hints, no picture. `tools/film` makes it on a PC from the 481 decoded pictures; its README has the commands. `rows.txt` gives the rows of the time code and symbols in each picture.
 
 ## 11. Known limits
-- Going back to ORIGINAL does not delete the film file. To get the room back, delete `E:\combat-optimized\intro.film`.
+- Setting ENHANCED INTRO to OFF does not delete the film file. To get the room back, delete `E:\combat-optimized\intro.film`.
 - The film was made for one version of `intro.bik`. With any other the original film plays.
 - The defaults are 16:9 whatever the dashboard says. On a 4:3 television the picture is squeezed until SHAPE is changed.
 - 480P in 16:9 without Stellar is 640 dots wide, and the television has to stretch it.
-- The film at 540 lines, the message for a full drive and an original hard drive have not been tested.
+- The message for a full drive, an original hard drive and the change to 30 pictures a second on a slow one have not been tested.

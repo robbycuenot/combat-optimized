@@ -1,10 +1,10 @@
-/* The intro film's pictures made large, straight to DXT1: the middle 640x360 of a picture -> 1280x720. Averaged over the pictures around it where nothing moves (the film's block noise goes),
+/* The intro film's pictures made large, straight to DXT1: a picture of 640x480 -> 1280x960. Averaged over the pictures around it where nothing moves (the film's block noise goes),
    outlines drawn along their direction and made crisp. MMX, 8-bit colours, a rolling window that stays in the cache.
    film_large(pictures RGB24 640x480, how many, which one, DXT1 out, scratch) */
 #include <mmintrin.h>
 #include <xmmintrin.h>
 typedef unsigned short u16; typedef unsigned int u32; typedef __m64 M8;
-enum { BW_ = 640, Y0 = 60, CH = 360, PAD = 8, SH = CH + 2 * PAD, OW = 1280, OH = 720, BACK = 5, MG = 8, AW = BW_ + 2 * MG, PW = OW + 32, CW = BW_ / 2, CC = SH / 2 };
+enum { BW_ = 640, CH = 480, PAD = 8, SH = CH + 2 * PAD, OW = 1280, OH = 960, BACK = 5, MG = 8, AW = BW_ + 2 * MG, PW = OW + 32, CW = BW_ / 2, CC = SH / 2 };
 #define A_(y) (A + (y) * AW + MG)
 static int film_large_bytes(void) { return AW * SH * 4 + BW_ * SH * 2 + CW * CC * 16 * 2 + 4096; }
 static M8 const *mm(void const *p) { return (M8 const *)p; }
@@ -12,9 +12,9 @@ static M8 const *mm(void const *p) { return (M8 const *)p; }
 static void still(u8 *const *f, int n, int at, u32 *A)
 {
 	static u8 wt[120]; static u16 rec[260]; int bx, by, j, k, i; if (!wt[0]) { for (i = 0; i < 120; i++) { float x = (i / 2) / 24.f, e = 1, t = 1; int m; x = x * x; for (m = 1; m < 24; m++) { t *= x / m; e += t; } wt[i] = (u8)(int)(23 / e + .5f); } for (i = 23; i < 260; i++) rec[i] = (u16)((16 << 16) / i); }
-	for (by = 0; by < SH; by += 4) for (bx = 0; bx < BW_; bx += 4)
+	for (by = PAD; by < SH - PAD; by += 4) for (bx = 0; bx < BW_; bx += 4)
 	{
-		u8 const *p = f[at] + ((by + Y0 - PAD) * BW_ + bx) * 3; M8 s[12], z = _mm_setzero_si64(), w0 = SP(23); int w = 23; u32 *o = A_(by) + bx;
+		u8 const *p = f[at] + ((by - PAD) * BW_ + bx) * 3; M8 s[12], z = _mm_setzero_si64(), w0 = SP(23); int w = 23; u32 *o = A_(by) + bx;
 		for (k = -BACK; k <= BACK; k++) if (k && at + k >= 0 && at + k < n)
 		{
 			u8 const *q = f[at + k] + (p - f[at]); M8 d = z, g; int v;
@@ -31,7 +31,8 @@ static void still(u8 *const *f, int n, int at, u32 *A)
 			o[0] = *(u32 const *)q & 0xFFFFFF; o[1] = *(u32 const *)(q + 3) & 0xFFFFFF; o[2] = *(u32 const *)(q + 6) & 0xFFFFFF; o[3] = *(u32 const *)(q + 8) >> 8;
 		}
 	}
-	for (by = 0; by < SH; by++) { u32 *o = A_(by); for (i = 0; i < MG; i++) o[-1 - i] = o[0], o[BW_ + i] = o[BW_ - 1]; }
+	for (by = PAD; by < SH - PAD; by++) { u32 *o = A_(by); for (i = 0; i < MG; i++) o[-1 - i] = o[0], o[BW_ + i] = o[BW_ - 1]; }
+	for (i = 0; i < PAD; i++) { memcpy(A + i * AW, A + PAD * AW, AW * 4); memcpy(A + (SH - 1 - i) * AW, A + (SH - PAD - 1) * AW, AW * 4); }
 }
 /* EG: 1 where the brightness changes by 18 or more within 3x3. T: slopes gathered over 2x2 dots, blurred */
 static void edges(u32 const *A, u8 *LU, u8 *EG, __m128 *T, __m128 *T2)

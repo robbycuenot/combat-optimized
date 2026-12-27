@@ -56,16 +56,19 @@ void *port_first_start_open(int size, u32 *info)
 int port_first_start_read(void *h, u32 at, void *to, u32 n) { return get(h, sizeof(struct head) + at, to, n); }
 void port_first_start_close(void *h) { NtClose(h); }
 
-/* ---- the intro film. What is there: 0, or its pictures per second */
-int port_first_start_film /* being made */; static struct film_job g_job; static int g_film, g_direct; static void *g_film_file, *g_lent; static u32 g_film_start; static int g_film_first;
+/* ---- the intro film. */
+int port_first_start_film /* being made */; static struct film_job g_job; static int g_film /* the film has to be made */, g_direct; static void *g_film_file, *g_lent; static u32 g_film_start; static int g_film_first;
 #define FILM_NAME "\\intro.film"
-static int film_head(struct film_file_head *d)		/* 1 finished, 2 a part of one, 0 nothing of use */
+enum { FILM_RESERVED = 200000000 };		/* bytes, more than it needs */
+static int film_head(struct film_file_head *d)		/* 0 nothing of use, 1 a part of the film's own pictures, 2 all of those: 30 a second, 3 everything */
 {
 	void *h = file(FILM_NAME, 0); int ok; if (!h) return 0; ok = get(h, 0, d, sizeof *d); NtClose(h);
-	return !ok || d->version != FILM_VERSION || d->film != FILM_FILM || (d->fps != 30 && d->fps != 60) ? 0 : d->mark == FILM_MARK && d->done == FILM_PICTURES ? 1 : d->mark == FILM_PART ? 2 : 0;
+	return !ok || d->mark != FILM_MARK || d->version != FILM_VERSION || d->film != FILM_FILM ? 0 : d->done[0] != FILM_PICTURES ? 1 : d->done[1] != FILM_PICTURES ? 2 : 3;
 }
-int port_film_there(void) { struct film_file_head d; return film_head(&d) == 1 ? d.fps : 0; }
-void *port_film_open(struct film_file_head *d) { return port_set[S_film] && port_running[1] == 0 && film_head(d) == 1 ? file(FILM_NAME, 4) : 0; }
+int port_film_there(void) { struct film_file_head d; return film_head(&d) >= 2; }
+int port_film_needs(int again) { struct film_file_head d; int k = film_head(&d); return k < 2 || (k == 2 && (again || !d.enough)); }		/* again: the player has just asked for it */
+void port_film_again(void) { struct film_file_head d; void *h; if (film_head(&d) == 2 && d.enough && (h = file(FILM_NAME, 3))) { d.enough = 0; put(h, 0, &d, sizeof d); NtClose(h); } }
+void *port_film_open(struct film_file_head *d) { return port_set[S_film] && film_head(d) >= 2 ? file(FILM_NAME, 4) : 0; }
 int port_film_read(void *h, u32 at, void *to, u32 n) { u32 io[2] = { 0, 0 }, from[2]; from[0] = at; from[1] = 0; return NtReadFile(h, 0, 0, 0, io, to, n, from) >= 0; }		/* the last piece is short */
 void port_film_close(void *h) { NtClose(h); }
 static int film_put(unsigned at, void const *from, unsigned n) { return put(g_film_file, at, from, n); }
@@ -95,41 +98,62 @@ static int film_known(void)				/* is it the intro.bik the table was made for? Ev
 	for (at = 0; ok && at < FILM_FILM; at += n) { n = FILM_FILM - at < 0x40000 ? FILM_FILM - at : 0x40000; ok = get(h, at, b, n); for (i = 0; i < n / 4; i++) sum = (sum ^ b[i]) * 16777619u; }
 	if (ok && get(h, at, b, 1)) ok = 0; NtClose(h); port_log("setup: intro.bik %08X%s", sum, ok ? "" : ", another size"); return ok && sum == FILM_SUM;
 }
+/* by what the pictures cost; the first quarter of the film hardly moves, and a picture between costs twice as much as one of the film's own */
+static int film_cost(int track, int i)
+{
+	static short const at[] = { 0, 96, 144, 192, 240, 288, 336, 384, 432, 481 }, cost[] = { 0, 33, 71, 183, 361, 558, 704, 819, 911, 1000 }; int k = 0, v;
+	while (k < 8 && i >= at[k + 1]) k++; v = cost[k] + (cost[k + 1] - cost[k]) * (i - at[k]) / (at[k + 1] - at[k]); return track ? 330 + v * 670 / 1000 : v * 330 / 1000;
+}
 static int film(void)					/* the state to end with */
 {
-	void *h; int r; u32 t = GetTickCount(); struct film_file_head *d = &g_job.head;
+	void *h; int r = FILM_OK; u32 t = GetTickCount(); struct film_file_head *d = &g_job.head;
 	if (!film_known()) return 5;
 	h = file("", 2); if (h) NtClose(h);
-	if (film_head(d) == 2 && (int)d->fps == g_job.fps && d->done < FILM_PICTURES && (g_film_file = file(FILM_NAME, 3))) port_log("setup: the film goes on from picture %u", d->done);
+	if (film_head(d) && (g_film_file = file(FILM_NAME, 3))) port_log("setup: the film goes on from picture %u + %u", d->done[0], d->done[1]);
 	else
 	{
-		memset(d, 0, sizeof *d); d->mark = FILM_PART; d->version = FILM_VERSION; d->film = FILM_FILM; d->fps = g_job.fps; d->end = FILM_DATA; if (!(g_film_file = file(FILM_NAME, 1))) return 3;
-		{ u32 io[2], to[2]; to[0] = g_job.fps == 60 ? 142000000 : 74000000; to[1] = 0; if (NtSetInformationFile(g_film_file, io, to, 8, 20) < 0) { size_to(g_film_file, 0); NtClose(g_film_file); return 3; } }	/* a full drive shows now */
+		memset(d, 0, sizeof *d); d->mark = FILM_MARK; d->version = FILM_VERSION; d->film = FILM_FILM; d->from[0] = d->end[0] = FILM_DATA; if (!(g_film_file = file(FILM_NAME, 1))) return 3;
+		{ u32 io[2], to[2]; to[0] = FILM_RESERVED; to[1] = 0; if (NtSetInformationFile(g_film_file, io, to, 8, 20) < 0) { size_to(g_film_file, 0); NtClose(g_film_file); return 3; } }	/* a full drive shows now */
 		if (!film_save()) { NtClose(g_film_file); return 3; }
 	}
-	g_job.from[0] = g_from; g_job.to[0] = g_to; g_job.put = film_put; g_job.save = film_save; g_film_first = d->done; g_film_start = GetTickCount(); g_job.picture = d->done; port_first_start_film = 1;
-	r = !film_code(1) ? FILM_MEMORY : film_build(&g_job); film_code(0); port_first_start_film = 0;
-	size_to(g_film_file, r == FILM_OK ? d->end : 0); NtClose(g_film_file); g_film = r == FILM_OK ? d->fps : 0;
-	port_log("setup: film, %d pictures a second, %u ms, %u bytes, result %d", g_job.fps, GetTickCount() - t, d->end, r);
+	d->enough = 0; g_job.from[0] = g_from; g_job.to[0] = g_to; g_job.put = film_put; g_job.save = film_save; g_job.track = d->done[0] == FILM_PICTURES; g_job.picture = d->done[g_job.track]; g_film_first = film_cost(g_job.track, g_job.picture); g_film_start = GetTickCount(); port_first_start_film = 1;
+	if (!film_code(1)) r = FILM_MEMORY;
+	while (r == FILM_OK && d->done[1] != FILM_PICTURES)	/* the film's own pictures first: with those it can be played */
+	{
+		g_job.track = d->done[0] == FILM_PICTURES; if (g_job.track && !d->from[1]) d->from[1] = d->end[1] = d->end[0] + 4095 & ~4095u;
+		r = film_build(&g_job); port_log("setup: film, track %d: %u pictures, %u bytes, %u ms, result %d", g_job.track + 1, d->done[g_job.track], d->end[g_job.track] - d->from[g_job.track], GetTickCount() - t, r);
+	}
+	film_code(0); port_first_start_film = 0;
+	if (d->done[0] == FILM_PICTURES) { if (r != FILM_OK) d->enough = 1; film_save(); size_to(g_film_file, d->done[1] ? d->end[1] : d->end[0]); } else size_to(g_film_file, 0);	/* stopped or failed after the first track: it stays a film of 30 */
+	NtClose(g_film_file);
 	return r == FILM_DRIVE ? 3 : r == FILM_MEMORY ? 4 : r == FILM_OTHER ? 5 : 2;
 }
-/* how far, of 1000, by what the pictures cost; the first quarter of the film hardly moves. Seconds still to go in *left, -1: not known yet */
+/* how far, of 1000. Seconds still to go in *left, -1: not known yet. Returns that, *picture: of both tracks together */
 int port_first_start_film_done(int *left, int *picture)
 {
-	static short const at[] = { 0, 96, 144, 192, 240, 288, 336, 384, 432, 481 }, cost[] = { 0, 33, 71, 183, 361, 558, 704, 819, 911, 1000 }; int k, p[2], v[2]; u32 t = GetTickCount() - g_film_start;
-	p[0] = g_job.picture; p[1] = g_film_first; for (k = 0; k < 2; k++) { int i = 0; while (i < 8 && p[k] >= at[i + 1]) i++; v[k] = cost[i] + (cost[i + 1] - cost[i]) * (p[k] - at[i]) / (at[i + 1] - at[i]); }
-	*picture = p[0]; *left = t < 8000 || v[0] - v[1] < 12 ? -1 : (int)(t / 1000.f * (1000 - v[0]) / (v[0] - v[1])); return v[0];
+	u32 t = GetTickCount() - g_film_start; int track = g_job.track, v = film_cost(track, g_job.picture);
+	*picture = track * FILM_PICTURES + g_job.picture; *left = t < 8000 || v - g_film_first < 12 ? -1 : (int)(t / 1000.f * (1000 - v) / (v - g_film_first)); return v;
 }
 void port_first_start_stop(void) { if (port_first_start_film) g_job.stop = 1; }
 int port_first_start_direct(void) { return g_direct; }		/* the choices are made already: straight to work */
 
+/* ---- the memory the menu's level leaves unused, about 20 MB: the intro film borrows it, all from the game's thread. The film plays when that level is loaded already, and the texture cache may have it
+   then (texture_pieces.h). While a film plays the cache does not use it, so it is taken back and handed over again afterwards. 0: not to be had */
+static u32 g_idle[2]; static int g_borrowed; void port_texmem_section(void *start);
+int port_first_start_idle(u32 *from, u32 *to)
+{
+	if (g_idle[1] <= g_idle[0] || port_opt[O_lent_sound_cache] || port_opt[O_cold_pages] || port_first_start_state == 1) return 0;
+	if (!port_first_start_holds) { port_texmem_section(0); g_borrowed = 1; }
+	*from = g_idle[0] + 4095 & ~4095ul; *to = g_idle[1] & ~4095ul; return 1;
+}
+void port_first_start_idle_end(void) { if (g_borrowed && g_idle[1]) port_texmem_section((void *)g_idle[1]); g_borrowed = 0; }
 /* ---- a level is loaded: is it the menu, and is what it needs there? 1: its free memory from..to stays free */
 int port_first_start_level(int menu, u32 map, u32 from, u32 to)
 {
-	int i; port_first_start_holds = 0; if (!menu || !port_hd || port_size_shown() >= SIZES) return 0;		/* the original output keeps the original pictures */
+	int i; port_first_start_holds = 0; g_idle[0] = menu ? from : 0; g_idle[1] = menu ? to : 0; g_borrowed = 0; if (!menu || !port_hd || port_size_shown() >= SIZES) return 0;		/* the original output keeps the original pictures */
 	g_map = map; for (i = 0; i < SIZES; i++) g_have[i] = look(i);
-	g_film = port_film_there(); g_direct = g_have[port_size_shown()];
-	if (g_direct && (!port_set[S_film] || port_running[1] || g_film == port_set[S_film] * 30)) return 0;
+	g_film = port_set[S_film] && port_film_needs(0); g_direct = g_have[port_size_shown()];
+	if (g_direct && !g_film) return 0;
 	g_from = from + 4095 & ~4095ul; g_to = to & ~4095ul; if (g_to < g_from + 18 * 1048576) { port_log("setup: only %d KB free, left out", (int)(g_to - g_from) >> 10); return 0; }
 	port_log("setup: needed, %d KB free at %x", (int)(g_to - g_from) >> 10, g_from);
 	port_first_start_state = port_first_start_done = 0; return port_first_start_holds = 1;
@@ -157,7 +181,7 @@ static void pool_free(void *a) { ((struct piece *)a - 1)->free = 1; }
 
 /* ---- the work */
 static int g_before, g_share, g_all, g_tiles, g_tile;		/* in what the sizes cost, see g_cost */
-static int const g_cost[SIZES] = { 74, 49, 54 }, g_film_cost[3] = { 0, 260, 600 };
+static int const g_cost[SIZES] = { 74, 49, 54 }; enum { FILM_COST = 800 };
 static void step(int done, int all) { g_tiles = all; g_tile = done; port_first_start_done = (int)((g_before + (float)g_share * done / all) * 1000.f / g_all); }
 static void part(int tenths) { if (g_tiles) port_first_start_done = (int)((g_before + (float)g_share * (g_tile + tenths * .1f) / g_tiles) * 1000.f / g_all); }
 #define LOGO_ALLOC(n) pool_new(n)
@@ -211,7 +235,7 @@ static u32 EXP work(void *nothing)
 		if (!save(size, out)) { state = 3; break; }
 		g_before += g_share; port_log("setup: logo for %d lines, %d x %d, %u ms, %d outlines", g_lines[size], w, h, GetTickCount() - t, logo_lines);
 	}
-	if (state == 2 && g_job.fps) { g_share = g_film_cost[g_job.fps / 30]; state = film(); }
+	if (state == 2 && g_job.on) { g_share = FILM_COST; state = film(); }
 	if (state == 2) port_first_start_done = 1000;
 	port_log("setup: over, %u ms, state %d", GetTickCount() - start, state); port_first_start_state = state; return 0;
 }
@@ -220,12 +244,12 @@ void port_first_start_start(int mask, u8 const *dxt)
 {
 	void *h; int i; if (port_first_start_state == 1) return;
 	for (g_mask = g_all = i = 0; i < SIZES; i++) if (mask >> i & 1 && !g_have[i]) { g_mask |= 1 << i; g_all += g_cost[i]; }
-	g_job.fps = 0; g_job.stop = 0; if (port_set[S_film] && !port_running[1] && g_film != port_set[S_film] * 30) { g_job.fps = port_set[S_film] * 30; g_all += g_film_cost[port_set[S_film]]; }
+	g_job.stop = 0; if ((g_job.on = port_set[S_film] && port_film_needs(0))) g_all += FILM_COST;
 	if (!g_all || !port_first_start_holds) { port_first_start_state = 2; return; }
-	if (g_job.fps)				/* the film needs more memory than the level leaves: a part of the textures', as for playing one */
+	if (g_job.on)				/* the film needs more memory than the level leaves: a part of the textures', as for playing one */
 	{
-		enum { LENT = 6 << 20 };
-		if (!(g_lent = texture_cache_steal_memory(LENT)) || !port_idle_memory_films(1)) { port_log("setup: no memory for the film"); g_job.fps = 0; port_set[S_film] = 0; if (!g_mask) { port_first_start_state = 4; return; } }
+		enum { LENT = 9 << 20 };
+		if (!(g_lent = texture_cache_steal_memory(LENT)) || !port_idle_memory_films(1)) { port_log("setup: no memory for the film"); g_job.on = 0; if (!g_mask) { port_first_start_state = 4; return; } }
 		else { g_job.from[1] = (u32)g_lent; g_job.to[1] = g_job.from[1] + LENT; }
 	}
 	g_first[0] = dxt != 0; if (dxt) for (i = 0; i < LOGO_H / 4; i++) memcpy((u8 *)g_from + i * LOGO_W * 4, dxt + i * 4096, LOGO_W * 4);
@@ -236,6 +260,6 @@ void port_first_start_start(int mask, u8 const *dxt)
 /* the game's thread, when the work is over: gives back what was lent */
 void port_first_start_end(void)
 {
-	port_first_start_holds = 0; if (port_set[S_film] && g_film != port_set[S_film] * 30 && !port_running[1]) { port_set[S_film] = 0; port_settings_save(); }		/* stopped or failed: the original film, and no second try at every start */
+	port_first_start_holds = 0; if (port_set[S_film] && !port_film_there()) { port_set[S_film] = 0; port_settings_save(); }		/* stopped or failed: the original film, and no second try at every start */
 	if (g_lent) { texture_cache_return_memory(); g_lent = 0; port_bink_memory(); port_idle_memory_films(0); }
 }

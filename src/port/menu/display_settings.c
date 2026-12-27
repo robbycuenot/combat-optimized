@@ -23,7 +23,7 @@ int port_out_w = 1280, port_out_h = 720, port_screen_w = 1280, port_side; float 
 #define SIZES 4
 #endif
 int port_set[PORT_SETTINGS] = FIRST_SETTINGS, port_running[2];      /* choices, see port.h; what this start uses */
-static unsigned char const g_choices[PORT_SETTINGS] = { SIZES, 3, 2, 2, 3, 2, 2, 3, 3 };
+static unsigned char const g_choices[PORT_SETTINGS] = { SIZES, 3, 2, 2, 3, 2, 2, 3, 2 };
 /* the count in the file stays at the first seven: older builds read them, and a file of theirs lacks only the last */
 enum { OLD_SETTINGS = 7 };
 struct file { u32 mark, count; int set[PORT_SETTINGS]; };
@@ -49,6 +49,7 @@ void port_settings_load(void)
 	if ((h = file(0)))
 	{
 		if (NtReadFile(h, 0, 0, 0, io, &f, sizeof f, 0) >= 0 && io[1] >= 8 + 4 * OLD_SETTINGS && f.mark == 0x4F4C4148 && f.count == OLD_SETTINGS)
+			if (f.set[S_film] == 2) f.set[S_film] = 1;		/* up to r79: with 60 pictures a second */
 			for (i = 0; i < (int)(io[1] - 8) / 4; i++) if (f.set[i] >= 0 && f.set[i] < g_choices[i]) port_set[i] = f.set[i];
 		NtClose(h);
 	}

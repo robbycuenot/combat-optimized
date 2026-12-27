@@ -74,7 +74,7 @@ The two fixed blocks are taken before Direct3D starts, so that nothing can be in
 | Reading | carries out the game's requests for data from the disk | `source/cache/cache_files_windows.c` |
 | Background writer | writes checkpoints and lines of the log | `port/disk/checkpoint.h` |
 | First start | draws the logo and makes the film, only while needed | `port/menu/first_start.c` |
-| Film reader | reads the widescreen film ahead, only while it plays | `port/film/film_play.c` |
+| Film reader | reads the enhanced intro film ahead, only while it plays | `port/film/film_play.c` |
 
 The libraries for films and sound have threads of their own.
 

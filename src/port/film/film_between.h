@@ -106,7 +106,7 @@ static __m64 KH[64][4], KV[64][4];
 static void cubinit(void) { int i, k; for (i = 0; i < 64; i++) { float f = i / 64.f, w[4]; WT(w, f) for (k = 0; k < 4; k++) { KH[i][k] = _mm_set1_pi16((short)fl(w[k] * 64 + .5f)); KV[i][k] = _mm_set1_pi16((short)fl(w[k] * 16384 + .5f)); } { int s = 0; float g = 0; for (k = 0; k < 4; k++) s += fl(w[k] * 64 + .5f), g += w[k]; if (s != 64) KH[i][f < .5f ? 1 : 2] = _mm_add_pi16(KH[i][f < .5f ? 1 : 2], _mm_set1_pi16((short)(64 - s))); } } _mm_empty(); }
 /* in-between picture from a ready motion table: one entry per 4x4 dots, eighths of a dot; whole numbers, a block at a time */
 typedef struct { short x, y; u8 r, z; } cell;	/* half the way there; r: how much the first picture counts where the two differ, of 32 */
-enum { CX = W / 4, CY = H / 4, C0 = 12, C1 = 108 };	/* C0..C1: the rows of cells that are drawn */ static cell CT[CX * CY];
+enum { CX = W / 4, CY = H / 4, C0 = 0, C1 = 120 };	/* C0..C1: the rows of cells that are drawn */ static cell CT[CX * CY];
 static __m64 K8H[8][4], K8V[8][4]; static short WA[33][256], WB[33][256], GN[256]; static short BW[9][16];	/* how much each of the nine cells around counts at each of the 16 dots, of 256: smooth from cell to cell */
 static const int px9[9] = { 0, -1, 1, 0, 0, -1, 1, -1, 1 }, py9[9] = { 0, 0, 0, -1, 1, -1, -1, 1, 1 };
 static void init63(void)

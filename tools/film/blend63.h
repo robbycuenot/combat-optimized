@@ -1,6 +1,6 @@
 /* in-between picture from a ready motion table: one entry per 4x4 dots, eighths of a dot; whole numbers, a block at a time */
 typedef struct { short x, y; u8 r, z; } cell;	/* half the way there; r: how much the first picture counts where the two differ, of 32 */
-enum { CX = W / 4, CY = H / 4, C0 = 12, C1 = 108 };	/* C0..C1: the rows of cells that are drawn */ static cell CT[CX * CY];
+enum { CX = W / 4, CY = H / 4, C0 = 0, C1 = 120 };	/* C0..C1: the rows of cells that are drawn */ static cell CT[CX * CY];
 static void tocells(const float *M) { int x, y, i, j; for (y = 0; y < CY; y++) for (x = 0; x < CX; x++) { const float *q[16], *m = 0; cell *c = CT + y * CX + x; float A = 0, B = 0, best = 1e9f, g; for (i = 0; i < 16; i++) q[i] = M + ((y * 4 + (i >> 2)) * W + x * 4 + (i & 3)) * 4; for (i = 0; i < 16; i++) { float d = 0; for (j = 0; j < 16; j++) d += fabsf(q[i][0] - q[j][0]) + fabsf(q[i][1] - q[j][1]); if (d < best) best = d, m = q[i]; }
 	for (j = -4; j < 8; j++) for (i = -4; i < 8; i++) { const float *z = M + (CL(y * 4 + j, 0, H - 1) * W + CL(x * 4 + i, 0, W - 1)) * 4; A += z[2]; B += z[3]; } g = A / (A + B + 1e-9f) * 32; c->x = (short)(fl(m[0] * 8 + .5f)); c->y = (short)(fl(m[1] * 8 + .5f)); c->r = (u8)(int)(g + .5f); } }
 static __m64 K8H[8][4], K8V[8][4]; static short WA[33][256], WB[33][256], GN[256]; static short BW[9][16];	/* how much each of the nine cells around counts at each of the 16 dots, of 256: smooth from cell to cell */

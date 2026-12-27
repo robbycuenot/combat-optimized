@@ -21,7 +21,7 @@ static float port_crop_x, port_crop_y;
 
 static char const *const port_text_items[] = { "PLAYER PROFILES", "DISPLAY SETTINGS", NULL };
 static char const *const port_text_about[] = { "Change the name, controls and\rcolor of a player profile.", "Set the resolution, smoothness\rand other picture options.", NULL };
-static char const *const port_text_labels[] = { "RESOLUTION:", "SHAPE:", "FRAME COUNTER:", "TARGET FRAME RATE:", "DETAIL:", "SMOKE:", "GRAPHICS CHIP:", "INTRO FILM:", NULL };
+static char const *const port_text_labels[] = { "RESOLUTION:", "SHAPE:", "FRAME COUNTER:", "TARGET FRAME RATE:", "DETAIL:", "SMOKE:", "GRAPHICS CHIP:", "ENHANCED INTRO:", NULL };
 #ifdef PORT_PLAYER		/* 1080 lines are not offered yet: too little memory is left for textures, and a change of level can hang */
 #define PORT_WITH_1080(...)
 #define PORT_IS_1080(choice) 0
@@ -31,7 +31,7 @@ enum { PORT_SIZES = 3 };
 #define PORT_IS_1080(choice) ((choice) == 0)
 enum { PORT_SIZES = 4 };
 #endif
-#define PORT_TEXT_FILM "The film before the menu, as it always was.", "Made again from your own copy: 16:9 and sharp.\rTakes about 3 minutes and 70 MB.", "Twice as smooth. About 9 minutes and 135 MB.\rAn original hard drive may be too slow for it.",
+#define PORT_TEXT_FILM "The film before the menu, as it always was.", "Sharp and twice as smooth, made from your own copy.\rTakes about 10 minutes, once, and 180 MB.",
 static char const *const port_text_help[] = {
 	PORT_WITH_1080("Very sharp but slow: up to 30 pictures.\rFor Stellar, with its Force 1080p30 setting on.",) "A sharp picture.", "Between 720p and 480p.\rFits 1080p and 4K TVs evenly.", "A softer picture. Runs fastest.",
 	"Widescreen.", "The original shape. Runs faster.\rBlack bars at the sides of a widescreen TV.", "Sends 960x720 or 720x540 itself, for Stellar.\rNo picture? Start again: it goes back to bars.",
@@ -44,15 +44,15 @@ static char const *const port_text_help[] = {
 	"1080p always runs at 30 pictures\rper second, the most it allows.", NULL };
 static char const *const port_text_ask[] = { "The game must restart\rto make this change.\rRestart now?", NULL };
 static char const *const port_text_hint[] = { "No picture after that? Hold BACK and press both sticks in\rfor 5 seconds to reset these settings.", NULL };
-static char const *const port_text_choice[PORT_ROWS][6] = { { PORT_WITH_1080("1080P",) "720P", "540P", "480P", NULL }, { "16:9", "4:3 BARS", "4:3 DIRECT", NULL }, { "OFF", "ON", NULL }, { "30 FPS", "60 FPS", NULL }, { "FULL", "DYNAMIC", "REDUCED", NULL }, { "FULL", "LIGHT", NULL }, { "233 MHZ", "266 MHZ", NULL }, { "ORIGINAL", "WIDE 30 FPS", "WIDE 60 FPS", NULL } };
+static char const *const port_text_choice[PORT_ROWS][6] = { { PORT_WITH_1080("1080P",) "720P", "540P", "480P", NULL }, { "16:9", "4:3 BARS", "4:3 DIRECT", NULL }, { "OFF", "ON", NULL }, { "30 FPS", "60 FPS", NULL }, { "FULL", "DYNAMIC", "REDUCED", NULL }, { "FULL", "LIGHT", NULL }, { "233 MHZ", "266 MHZ", NULL }, { "OFF", "ON", NULL } };
 
 /* ---- the setup before the first menu, port/menu/first_start.c */
 extern int port_first_start_holds; extern int volatile port_first_start_state, port_first_start_done, port_first_start_size; int port_first_start_have(int size); void port_first_start_start(int mask, unsigned char const *dxt);
-extern int port_first_start_film; int port_first_start_film_done(int *left, int *picture), port_first_start_direct(void), port_film_there(void); void port_first_start_stop(void), port_first_start_end(void); int snprintf(char *, unsigned, char const *, ...);
+extern int port_first_start_film; int port_first_start_film_done(int *left, int *picture), port_first_start_direct(void), port_film_needs(int again); void port_film_again(void); void port_first_start_stop(void), port_first_start_end(void); int snprintf(char *, unsigned, char const *, ...);
 static char const *const port_text_intro[] = { "Some pictures are drawn again from your own game,\rsharp for your television. This happens once and takes\rabout a minute for each resolution you choose.", NULL };
-static char const *const port_text_sizes[] = { "480P:", "540P:", "720P:", "INTRO FILM:", NULL };
+static char const *const port_text_sizes[] = { "480P:", "540P:", "720P:", "ENHANCED INTRO:", NULL };
 static char const *const port_text_yes[] = { "YES", "NO", NULL };
-static char const *const port_text_size_help[] = { "The recommended choice: runs fastest.", "Between 720p and 480p.\rFits 1080p and 4K TVs evenly.", "The sharpest picture. Runs slowest.", "Your resolution now, so it is always made.\rPress A to start.", PORT_TEXT_FILM "Widescreen films need the shape 16:9.\rSee SETTINGS later.", NULL };
+static char const *const port_text_size_help[] = { "The recommended choice: runs fastest.", "Between 720p and 480p.\rFits 1080p and 4K TVs evenly.", "The sharpest picture. Runs slowest.", "Your resolution now, so it is always made.\rPress A to start.", PORT_TEXT_FILM NULL };
 static char const *const port_text_work[] = { "Drawing the menu's logo for 480p.\rPlease leave the console on.", "Drawing the menu's logo for 540p.\rPlease leave the console on.", "Drawing the menu's logo for 720p.\rPlease leave the console on.",
 	"The pictures could not be saved: is the hard drive full?\rThe game goes on with its original pictures.", "There was not enough memory.\rThe game goes on with its original pictures.", "This is another version of the intro film than\rthe one this was made for. The original stays.",
 	"                                                                                                                                ", NULL };
@@ -190,7 +190,7 @@ static void port_screens_make(void)
 	else port_log("settings screens: a piece is missing, menu left as it was");
 }
 /* 1080P has 30 pictures a second and nothing else to choose. What was chosen for the other resolutions is kept, and comes back with them */
-enum { PORT_ROW_RATE = 3, PORT_HELP_1080 = 21 };
+enum { PORT_ROW_RATE = 3, PORT_HELP_1080 = 20 };
 static short port_rate_wish;
 static struct widget_instance *port_spinner(struct widget_instance *row)
 {
@@ -225,7 +225,7 @@ boolean port_screen_event(struct widget_instance *widget, short function, boolea
 		port_choice[PORT_ROW_FILM] = port_choice_get(PORT_ROW_FILM);		/* not asked in a level */
 		for (i = 0, row = widget->children; row && i < PORT_ROWS; row = row->next, i++) if ((w = port_spinner(row))) port_choice[i] = w->parameters.list_parameters.current_list_item_index;
 		if (port_rate_limit(widget)) port_choice[PORT_ROW_RATE] = port_rate_wish;
-		restart = port_sizes[port_choice[0]] != port_running[0] || port_choice[S_shape] != port_running[1] || (we_are_at_the_main_menu && port_choice[S_shape] == 0 && port_choice[PORT_ROW_FILM] && port_choice[PORT_ROW_FILM] * 30 != port_film_there());	/* the film is made before the menu */
+		restart = port_sizes[port_choice[0]] != port_running[0] || port_choice[S_shape] != port_running[1] || (we_are_at_the_main_menu && port_choice[PORT_ROW_FILM] && port_film_needs(!port_set[S_film]));	/* the film is made before the menu */
 		if (restart) { port_keep_choices = TRUE; ui_widget_launch_widget(widget, PORT_ID(W_ask)); }      /* B in the box comes back here, choices kept */
 		else
 		{
@@ -239,7 +239,7 @@ boolean port_screen_event(struct widget_instance *widget, short function, boolea
 	{
 		for (i = 0, row = widget->children; row && i < PORT_SETUP_ROWS; row = row->next, i++) if ((w = port_spinner(row)))
 		{
-			if (i == 3) { w->parameters.list_parameters.current_list_item_index = port_running[1] ? 0 : port_set[S_film]; if (port_running[1]) w->parameters.list_parameters.number_of_items = 1; break; }
+			if (i == 3) { w->parameters.list_parameters.current_list_item_index = port_set[S_film]; break; }
 			boolean must = port_setup_sizes[i] == port_size_shown() || port_first_start_have(port_setup_sizes[i]);
 			w->parameters.list_parameters.current_list_item_index = !must; if (must) w->parameters.list_parameters.number_of_items = 1;
 		}
@@ -248,7 +248,7 @@ boolean port_screen_event(struct widget_instance *widget, short function, boolea
 	{
 		int mask = 1 << port_size_shown(); long index = tag_loaded(BITMAP_GROUP_TAG, "ui\\shell\\main_menu\\halo_logo"); struct bitmap_data *logo = index == NONE ? NULL : bitmap_group_get_bitmap_from_sequence(index, 0, 0); unsigned long const *h = NULL;
 		for (i = 0, row = widget->children; row && i < 3; row = row->next, i++) if ((w = port_spinner(row)) && !w->parameters.list_parameters.current_list_item_index) mask |= 1 << port_setup_sizes[i];
-		if (row && (w = port_spinner(row)) && !port_running[1] && port_set[S_film] != w->parameters.list_parameters.current_list_item_index) { port_set[S_film] = w->parameters.list_parameters.current_list_item_index; port_settings_save(); }
+		if (row && (w = port_spinner(row)) && port_set[S_film] != w->parameters.list_parameters.current_list_item_index) { port_film_again(); port_set[S_film] = w->parameters.list_parameters.current_list_item_index; port_settings_save(); }
 		if (logo && logo->width == 1024 && logo->height == 256 && logo->format == _bitmap_format_dxt5) h = _texture_cache_bitmap_get_hardware_format(logo, TRUE, TRUE);
 		port_first_start_start(mask, h ? (unsigned char const *)(0x80000000 | h[1]) : NULL);
 		ui_play_audio_feedback_sound(_audio_feedback_forward);
@@ -257,6 +257,7 @@ boolean port_screen_event(struct widget_instance *widget, short function, boolea
 	else if (function == PORT_EVENT_STOP) port_first_start_stop();
 	else if (function == PORT_EVENT_RESTART)
 	{
+		if (port_choice[PORT_ROW_FILM] && !port_set[S_film]) port_film_again();
 		for (i = 0; i < PORT_ROWS; i++) port_choice_set(i, port_choice[i]);
 		port_settings_save();
 		if (!we_are_at_the_main_menu) game_state_save_to_persistent_storage();		/* as SAVE AND QUIT does: without it the level would start over */
@@ -270,7 +271,7 @@ void port_screen_input(struct widget_instance *list, short function)
 	if (!about) return;
 	for (w = list->children; w && w != list->focused_child; w = w->next, i++) if (function == PORT_INPUT_DISPLAY && port_spinner(w)) n += i == PORT_ROW_RATE ? 2 : port_spinner(w)->parameters.list_parameters.number_of_items;
 	if (!w) return;
-	if (function == PORT_INPUT_SETUP) about->parameters.text_box_parameters.string_list_index = i == 3 ? port_running[1] ? 7 : 4 + port_spinner(w)->parameters.list_parameters.current_list_item_index : port_setup_sizes[i] == port_size_shown() ? 3 : i;
+	if (function == PORT_INPUT_SETUP) about->parameters.text_box_parameters.string_list_index = i == 3 ? 4 + port_spinner(w)->parameters.list_parameters.current_list_item_index : port_setup_sizes[i] == port_size_shown() ? 3 : i;
 	else if (function == PORT_INPUT_DISPLAY) about->parameters.text_box_parameters.string_list_index = only && i == PORT_ROW_RATE ? PORT_HELP_1080 : n + (port_spinner(w) ? port_spinner(w)->parameters.list_parameters.current_list_item_index : 0);
 	else if (about->children && about->children->next)
 	{
@@ -319,8 +320,9 @@ static void port_screen_draw(struct widget_instance *widget, point2d offset)
 		{
 			char line[128]; int left, picture, k; struct unicode_string_list_string_reference *r = (struct unicode_string_list_string_reference *)port_list[T_work - PORT_WIDGETS].string_references.address + 6; wchar_t *to = r->string.address;
 			port_first_start_film_done(&left, &picture); k = left < 0 ? 0 : (left + 59) / 60;
-			if (left < 0) snprintf(line, sizeof line, "Making the intro film, picture %d of 481.\rPress B to stop and keep the original.", picture + 1);
-			else snprintf(line, sizeof line, "Making the intro film, picture %d of 481.\rAbout %d minute%s left. Press B to stop.", picture + 1, k, k == 1 ? "" : "s");
+			if (left < 0) snprintf(line, sizeof line, "Making the enhanced intro, picture %d of 962.\rPress B to stop.", picture + 1);
+			else if (picture < 481) snprintf(line, sizeof line, "Making the enhanced intro, picture %d of 962.\rAbout %d minute%s left. Press B to stop.", picture + 1, k, k == 1 ? "" : "s");
+			else snprintf(line, sizeof line, "Making the enhanced intro, picture %d of 962.\rAbout %d minute%s left. Press B for only 30 FPS.", picture + 1, k, k == 1 ? "" : "s");
 			for (k = 0; line[k] && k < 127; k++) to[k] = line[k]; to[k] = 0; r->string.size = (k + 1) * sizeof(wchar_t);
 		}
 		widget->parameters.text_box_parameters.string_list_index = port_first_start_film ? 6 : port_first_start_state > 2 ? port_first_start_state : port_first_start_size == 1 ? 0 : port_first_start_size == 2 ? 1 : 2; break;

@@ -95,14 +95,14 @@ Particles, smoke and other effects.
 
 ### `port/film`
 
-The widescreen intro film.
+The enhanced intro film.
 
 | File | What it does |
 |---|---|
 | `port/film/film_between.h` | Makes the pictures between two others, for 60 a second |
 | `port/film/film_enlarge.h` | Makes one film picture large, straight to DXT1 |
 | `port/film/film_format.h` | The stored film's format |
-| `port/film/film_make.c` | Makes the widescreen intro film from the player's own copy |
+| `port/film/film_make.c` | Makes the enhanced intro film from the player's own copy |
 | `port/film/film_motion.tab` | Data: table of motion for the film, made by tools/film |
 | `port/film/film_play.c` | Plays the stored film, in time with the original one's clock and sound |
 | `port/film/film_unpack.h` | Unpacks one picture of the stored film |

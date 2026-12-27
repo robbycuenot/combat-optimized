@@ -11,7 +11,7 @@ Nothing has been released yet. This is what the first release would contain, com
 - Display settings in the main menu and in the pause menu
 - A way back when the television shows nothing: BACK and both sticks pressed in, for 5 seconds, resets the display settings
 - HUD, letters, menu pictures and logo redrawn at the size of the screen, from the player's own files
-- Optional widescreen intro film at 30 or 60 pictures a second, made on the console from the player's own copy
+- Optional enhanced intro film, 1280x960 at 60 pictures a second, made on the console from the player's own copy
 - Optional frame counter
 - Optional coarser shading and lighter smoke for a steadier frame rate
 - Optional faster clock for the graphics chip. The original speed is the default; the faster one is the player's own risk. The program watches the temperatures and goes back if they are too high or cannot be read
