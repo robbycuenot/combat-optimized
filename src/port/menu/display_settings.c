@@ -10,6 +10,7 @@ __declspec(dllimport) long EXP NtWriteFile(void *, void *, void *, void *, void 
 __declspec(dllimport) long EXP NtReadFile(void *, void *, void *, void *, void *, void *, u32, void *);
 __declspec(dllimport) long EXP NtFlushBuffersFile(void *, void *);
 __declspec(dllimport) long EXP NtClose(void *);
+__declspec(dllimport) void EXP AvSendTVEncoderOption(void *, u32, u32, u32 *);
 __declspec(dllimport) extern STR XeImageFileName[1];
 u32 EXP XLaunchNewImageA(char const *, void *); u32 EXP GetTickCount(void); void port_stall_finish(void);
 unsigned char cache_files_precache_in_progress(void); void cache_files_precache_map_end(void); void port_clock_stock(void); void port_log(char const *, ...); int snprintf(char *, unsigned, char const *, ...);
@@ -132,4 +133,26 @@ int port_mode_wide(u32 caps, int w, int h)
 		return 1;
 	}
 	port_log("%dx%d: no line for it", w, h); return 0;
+}
+
+/* 640x480 and 1280x720: the system software of Stellar puts modes of its own in the place of these two. It takes the shape of 640x480 from the console's setting, but our picture is 4:3.
+   So we say the shape ourselves. The game sets its mode twice; the second time we ask which mode the first became, and take that one with the right bit.
+   The bit cannot be added to the standard number: Stellar would not know it any more. Without Stellar the standard number stays */
+void port_mode_shape(u32 caps, int w, int h)
+{
+	struct row { u32 flags; unsigned short w, h; u32 mode; } *r = (struct row *)0x18E748; static int again; u32 standard = h == 480 ? 0x88070701 : 0x880B0A02, mode = 0, was, cr0, eflags; int i, n = 0;
+	if (!again++) return;                                                                                /* the mode on now is not ours yet */
+	if (*(u32 volatile *)0xFD680820 + 1 != (u32)w || *(u32 volatile *)0xFD680800 + 1 != (u32)h) return;  /* the size the chip sends */
+	AvSendTVEncoderOption((void *)0xFD000000, 13, 0, &mode);                                             /* 13: which mode is on */
+	if ((mode & ~0x10000000) == standard || mode >> 30 != 2) return;
+	was = mode; mode = w * 3 > h * 4 ? mode | 0x10000000 : mode & ~0x10000000;
+	for (i = 0; i < 191; i++, r++) if ((r->flags & 0xFFFF) == (caps & 0xFFFF) && r->w == w && r->h == h && r->mode == standard)
+	{
+		__asm__ volatile("pushfl; popl %0; cli; movl %%cr0, %1" : "=r"(eflags), "=r"(cr0));              /* the table is write-protected */
+		__asm__ volatile("movl %0, %%cr0" : : "r"(cr0 & ~0x10000u));
+		*(u32 volatile *)&r->mode = mode;
+		__asm__ volatile("movl %0, %%cr0; pushl %1; popfl" : : "r"(cr0), "r"(eflags) : "memory", "cc");
+		n++;
+	}
+	port_log("%dx%d: mode %08X, was %08X, %d lines", w, h, mode, was, n);
 }

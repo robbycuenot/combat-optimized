@@ -62,7 +62,7 @@ All modes but the original one need an HD (component) cable, and the matching mo
 
 **Telling the adapter the shape.** One bit in the number of a mode (0x10000000) says 16:9. The system software of Stellar passes it to the XboxHD+ adapter with every mode. Its own list has all extra modes without the bit, also the wide ones, so `port_mode_wide` adds it for sizes wider than 4:3. Without it a television (TCL 65S41R, picture size "Direct") squeezed 854x480 to 4:3; with it the picture is right. The size and the timing stay the same. The HDMI shape label that a capture device reads does not show the difference: it is empty for 854x480 either way.
 
-**640x480** (4:3 DIRECT) gets the bit from the console's own setting. If the console is set to widescreen, a television may stretch this picture to 16:9. 4:3 BARS does not have this problem.
+**640x480 and 1280x720** are standard modes. Stellar puts modes of its own in their place, and takes the shape of 640x480 from the console's setting, so on a console set to widescreen a television stretched our 4:3 picture. Adding or removing the bit in the standard number does not help: Stellar would no longer know it. The game sets its mode twice at the start, so `port_mode_shape` asks the second time which mode the first became, and takes that one with the right bit: 4:3 for 640x480, 16:9 for 1280x720. Without Stellar the standard number stays. The adapter's registers were read for 640x480, 854x480, 960x540 and 1280x720.
 
 **Memory.** One screen buffer takes 1680 KB at 854x480, 2176 KB at 960x540 and 3600 KB at 1280x720 (computed from the code). The depth buffer has about the same size. The texture cache gives up the room.
 

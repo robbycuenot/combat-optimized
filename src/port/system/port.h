@@ -32,7 +32,7 @@ extern "C" {
 extern int port_refresh; void port_refresh_measure(long count);	/* frame.c: how often a second the screen really takes a picture, 60 or 30 */
 extern int port_set[PORT_SETTINGS], port_running[2], port_out_w, port_out_h, port_screen_w, port_side; extern float port_wide;
 extern int port_hd; int port_size_shown(void);
-int port_mode_wide(unsigned long caps, int w, int h); void port_settings_load(void); void port_settings_save(void); void port_settings_apply(void); int port_auto(void); void port_settings_restart(void); int port_settings_restart_needed(void); void port_settings_proven(void);
+int port_mode_wide(unsigned long caps, int w, int h); void port_mode_shape(unsigned long caps, int w, int h); void port_settings_load(void); void port_settings_save(void); void port_settings_apply(void); int port_auto(void); void port_settings_restart(void); int port_settings_restart_needed(void); void port_settings_proven(void);
 #ifdef __cplusplus
 }
 #endif

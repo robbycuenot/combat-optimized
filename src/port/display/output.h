@@ -38,6 +38,7 @@ static void port_choose_mode(D3DPRESENT_PARAMETERS *p)
 #endif
 	if (port_hd)
 	{
+		if (port_screen_w == 640 || port_screen_w == 1280) port_mode_shape(caps, port_screen_w, port_out_h);
 		p->BackBufferWidth = PORT_SCREEN_W;
 		p->BackBufferHeight = PORT_OUT_H == 540 ? PORT_BUFFER_H : PORT_OUT_H;
 		port_queue = PORT_OUT_H <= 540; p->BackBufferCount = 1 + port_queue;
