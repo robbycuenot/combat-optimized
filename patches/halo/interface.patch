@@ -760,7 +760,7 @@ index 6048ed6bdf3b8621dc3125ec110b7bdf9d964cb8..55c18c0f9bc2962fdf0806edf145e98f
 +		IDirect3DDevice8_SetRenderTarget(global_d3d_device, port_hd && (!port_native || port_narrow) ? &port_color : back_buffer, port_depth_lent ? NULL : port_hd ? &port_depth : depth_buffer);
  	}
 diff --git a/source/interface/ui_widget.c b/source/interface/ui_widget.c
-index e9aeb20d31f7463a68912ec7f92855c06c5de75f..9edf9cb1335ba82ba81bca319598fd13c8bb0c14 100644
+index e9aeb20d31f7463a68912ec7f92855c06c5de75f..5637487602140710246ef8d1957d522bdc963a3c 100644
 --- a/source/interface/ui_widget.c
 +++ b/source/interface/ui_widget.c
 @@ -670,2 +670,5 @@ void ui_widget_delete(
@@ -778,7 +778,7 @@ index e9aeb20d31f7463a68912ec7f92855c06c5de75f..9edf9cb1335ba82ba81bca319598fd13
  		else if (attract_mode_should_start())
 @@ -1004,2 +1011,4 @@ void render_ui_widgets(
  
-+			if (local_player_index == 0) port_panel_render();
++			port_panel_render(local_player_index);
 +
  			if (widget_globals.fade_to_black >= 0.f && widget_globals.fade_to_black <= 1.f)
 @@ -1525,4 +1534,5 @@ void main_screen_shell_load(

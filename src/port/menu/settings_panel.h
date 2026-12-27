@@ -7,13 +7,20 @@ static char const *const port_panel_help[PORT_PANEL_ROWS + 1] = {
 	"Fewer lines run faster. Changing this needs a restart.", "4:3 runs faster. Direct: 960x720 itself, for Stellar. Needs a restart.", "Shows pictures per second in the corner.",
 	"30 is steadier, 60 is smoother." PORT_WITH_1080(" 1080p always runs at 30."), "Dynamic: coarser only when the target would be missed.",
 	"Light: thinner smoke, faster in big fights.", "266 MHz is faster and warmer. 233 MHz is the original speed.", "Starts the game again with the new picture." };
-static boolean port_panel_allowed(void)
+/* the pause menu is kept under the number of the controller that paused, which need not be the first */
+static struct widget_instance *port_panel_pause_menu(void)
 {
-	struct widget_instance *widget = widget_globals.active_widgets[0]; char const *name;
-	if (we_are_at_the_main_menu || !widget || widget->widget_is_error_dialog || network_game_is_active()) return FALSE;
-	name = tag_get_name(widget->ui_widget_tag_index);
-	return name && (!strcmp(name, SOLO_PAUSE_GAME_WIDGET_NAME) || !strcmp(name, SOLO_SPLIT_SCREEN_PAUSE_GAME_WIDGET_NAME));
+	struct widget_instance *widget; char const *name; short i;
+	if (we_are_at_the_main_menu) return NULL;
+	for (i = 0; i < MAXIMUM_GAMEPADS; i++)
+	{
+		if (!(widget = widget_globals.active_widgets[i]) || widget->widget_is_error_dialog || !(name = tag_get_name(widget->ui_widget_tag_index))) continue;
+		if (!strcmp(name, SOLO_PAUSE_GAME_WIDGET_NAME) || !strcmp(name, SOLO_SPLIT_SCREEN_PAUSE_GAME_WIDGET_NAME)) return network_game_is_active() ? NULL : widget;
+	}
+	return NULL;
 }
+/* Y opens and closes the panel there. The game would remember the press and change the weapon afterwards */
+boolean port_panel_allowed(void) { return port_panel_pause_menu() != NULL; }
 /* TRUE: the panel took the buttons */
 static boolean port_panel_process(void)
 {
@@ -72,10 +79,11 @@ static void port_panel_text(short x0, short y0, short x1, short justification, u
 	rasterizer_draw_unicode_string(&r, NULL, NULL, 0, wide);
 }
 static void port_panel_quad(short x0, short y0, short x1, short y1, unsigned long color) { rectangle2d r; r.x0 = x0; r.x1 = x1; r.y0 = y0; r.y1 = y1; draw_quad(&r, color); }
-static void port_panel_render(void)
+static void port_panel_render(short player)
 {
+	struct widget_instance *menu = port_panel_pause_menu();
 	enum { L = 90, R = 550, T = 70, H = 30 }; short i, rows, y; float anchor = port_anchor; int locked = port_anchor_locked;
-	if (!port_panel_allowed() || tag_loaded(FONT_GROUP_TAG, SMALL_UI_FONT_TAG_NAME) == NONE) return;
+	if (!menu || menu->local_player_index != player || tag_loaded(FONT_GROUP_TAG, SMALL_UI_FONT_TAG_NAME) == NONE) return;
 	port_anchor = 0.f; port_anchor_locked = TRUE;
 	if (!port_panel.open) port_panel_text(200, 446, 440, _text_justification_center, 0xb0a8d0ff, "Y  Display settings");
 	else
