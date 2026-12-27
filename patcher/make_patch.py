@@ -4,6 +4,8 @@ What the new file shares with the original is only referred to (copy from here, 
 "COP1", then operations: literal length, those bytes, copy length, copy place as signed distance from the end of the last copy; until the new file is complete. Then gzip."""
 import sys,gzip,hashlib,base64,json
 A,B=(open(p,'rb').read() for p in sys.argv[1:3]); version=sys.argv[3]; out=sys.argv[4] if len(sys.argv)>4 else 'patch-data.js'
+for x in (b'/home/',b'/Users/',b'port_enet_recv'):
+    if x in B: sys.exit('%s contains %s: a test build, or one with the names of your folders. Release only what build.sh makes without TEST and NXDK'%(sys.argv[2],x.decode()))
 K=8; index={}
 for i in range(len(A)-K,-1,-1):
     k=A[i:i+K]; l=index.get(k)

@@ -88,7 +88,7 @@ static int p6_borrow(void)
 	for (i = P6_LOANS - 1; i >= 0; i--) { p6_loan[2 * i + 1] = p6_loan[i] + (P6_LOAN / 2 << 12); p6_loan[2 * i] = p6_loan[i]; }
 	return 1;
 }
-void port_texture_loan_end(void); static int p6_loaned; volatile int port_pace6_busy; int port_pace6_keep, port_pace6_direct; u32 port_pace6_saves[8];     /* saves in the background, refused, made again, written wrong, fewest places left, cr0, ms of the last one, waits */
+void port_texture_loan_end(void); static int p6_loaned; volatile int port_pace6_busy; int port_pace6_lost /* the checkpoint on the disk is no good */, port_pace6_keep, port_pace6_direct; u32 port_pace6_saves[8];     /* saves in the background, refused, made again, written wrong, fewest places left, cr0, ms of the last one, waits */
 static void *p6_event; static u32 p6_old_gate; static u32 p6_started;
 static __attribute__((naked, used)) void p6_gate(void)
 {
@@ -163,12 +163,12 @@ no:	port_pace6_saves[1]++; return 0;
 void port_pace6_finish(void)
 {
 	u32 t = tsc(); int i;
-	if (port_pace6_busy) { port_pace6_saves[7]++; p6_hurry = 1; for (i = 0; port_pace6_busy && i < 5000; i++) Sleep(1); port_pace6_note(PACE6_WAIT, t, P6_SIZE); }
+	if (port_pace6_busy) { port_pace6_saves[7]++; p6_hurry = 1; for (i = 0; port_pace6_busy && i < 30000; i++) Sleep(1); port_pace6_note(PACE6_WAIT, t, P6_SIZE); }
 	p6_hurry = 0;
 	if (p6_torn || p6_failed)
 	{
 		port_pace6_saves[p6_torn ? 2 : 3]++; p6_torn = p6_failed = 0; t = tsc();
-		if (!p6_put(0, P6_LIVE(0), P6_PAGES)) port_log("checkpoint: could not write the saved game");
+		if (!p6_put(0, P6_LIVE(0), P6_PAGES)) { port_pace6_lost = 1; port_log("checkpoint: could not write the saved game"); }
 		port_pace6_note(PACE6_SAVE, t, P6_SIZE);
 	}
 	if (p6_loaned && !port_pace6_busy && !port_pace6_direct) { p6_loaned = 0; port_texture_loan_end(); }

@@ -141,7 +141,7 @@ static void fair13(line13 *l)	/* corners found and kept, the rest smoothed */
 	if (!c.p || !ang || !o || !t) { l13_failed = 1; goto out; }
 	for (i = 0; i < n; i++) { pt13 p = c.p[i], a = c.p[(i + n - w % n) % n], b = c.p[(i + w) % n]; f32 ax = p.x - a.x, ay = p.y - a.y, bx = b.x - p.x, by = b.y - p.y; ang[i] = __builtin_fabsf(atan13(ax * by - ay * bx, ax * bx + ay * by)); }
 	for (i = 0; i < n; i++) { int top = ang[i] > .57596f; for (j = -(w / 2); top && j <= w / 2; j++) if (ang[(i + j + n) % n] > ang[i]) top = 0; if (top && k < 200 && (!k || i - corner[k - 1] > w / 2)) corner[k++] = i; }
-	if (!k) { int r = (int)(3 * 13.f + 1); f32 g[80], s = 0; for (j = -r; j <= r; j++) s += g[j + r] = exp13(-.5f * (j / 13.f) * (j / 13.f)); for (i = 0; i < n; i++) { f32 x = 0, y = 0; for (j = -r; j <= r; j++) { pt13 v = c.p[((i + j) % n + n) % n]; x += g[j + r] * v.x; y += g[j + r] * v.y; } o[i].x = x / s; o[i].y = y / s; } m = n; }
+	if (!k) { int r = (int)(3 * 13.f + 1); f32 g[81], s = 0; for (j = -r; j <= r; j++) s += g[j + r] = exp13(-.5f * (j / 13.f) * (j / 13.f)); for (i = 0; i < n; i++) { f32 x = 0, y = 0; for (j = -r; j <= r; j++) { pt13 v = c.p[((i + j) % n + n) % n]; x += g[j + r] * v.x; y += g[j + r] * v.y; } o[i].x = x / s; o[i].y = y / s; } m = n; }
 	else
 	{
 		pt13 *s = o + n + 200; int u = 0;

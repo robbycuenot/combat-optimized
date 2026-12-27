@@ -218,7 +218,7 @@ boolean port_screen_event(struct widget_instance *widget, short function, boolea
 	{
 		for (i = 0, row = widget->children; row && i < PORT_ROWS; row = row->next, i++) if ((w = port_spinner(row))) port_choice[i] = w->parameters.list_parameters.current_list_item_index;
 		if (port_rate_limit(widget)) port_choice[PORT_ROW_RATE] = port_rate_wish;
-		restart = port_sizes[port_choice[0]] != port_running[0] || port_choice[S_shape] != port_running[1] || (port_choice[S_shape] == 0 && port_choice[PORT_ROW_FILM] * 30 > port_film14_there());	/* the film is made before the menu */
+		restart = port_sizes[port_choice[0]] != port_running[0] || port_choice[S_shape] != port_running[1] || (port_choice[S_shape] == 0 && port_choice[PORT_ROW_FILM] && port_choice[PORT_ROW_FILM] * 30 != port_film14_there());	/* the film is made before the menu */
 		if (restart) { port_keep_choices = TRUE; ui_widget_launch_widget(widget, PORT_ID(W_ask)); }      /* B in the box comes back here, choices kept */
 		else
 		{
@@ -233,13 +233,13 @@ boolean port_screen_event(struct widget_instance *widget, short function, boolea
 		for (i = 0, row = widget->children; row && i < PORT_SETUP_ROWS; row = row->next, i++) if ((w = port_spinner(row)))
 		{
 			if (i == 3) { w->parameters.list_parameters.current_list_item_index = port_running[1] ? 0 : port_set[S_film]; if (port_running[1]) w->parameters.list_parameters.number_of_items = 1; break; }
-			boolean must = port_setup_sizes[i] == port_running[0] || port_setup13_have(port_setup_sizes[i]);
+			boolean must = port_setup_sizes[i] == port_size_shown() || port_setup13_have(port_setup_sizes[i]);
 			w->parameters.list_parameters.current_list_item_index = !must; if (must) w->parameters.list_parameters.number_of_items = 1;
 		}
 	}
 	else if (function == PORT_EVENT_SETUP_START)
 	{
-		int mask = 1 << port_running[0]; long index = tag_loaded(BITMAP_GROUP_TAG, "ui\\shell\\main_menu\\halo_logo"); struct bitmap_data *logo = index == NONE ? NULL : bitmap_group_get_bitmap_from_sequence(index, 0, 0); unsigned long const *h = NULL;
+		int mask = 1 << port_size_shown(); long index = tag_loaded(BITMAP_GROUP_TAG, "ui\\shell\\main_menu\\halo_logo"); struct bitmap_data *logo = index == NONE ? NULL : bitmap_group_get_bitmap_from_sequence(index, 0, 0); unsigned long const *h = NULL;
 		for (i = 0, row = widget->children; row && i < 3; row = row->next, i++) if ((w = port_spinner(row)) && !w->parameters.list_parameters.current_list_item_index) mask |= 1 << port_setup_sizes[i];
 		if (row && (w = port_spinner(row)) && !port_running[1] && port_set[S_film] != w->parameters.list_parameters.current_list_item_index) { port_set[S_film] = w->parameters.list_parameters.current_list_item_index; port_settings_save(); }
 		if (logo && logo->width == 1024 && logo->height == 256 && logo->format == _bitmap_format_dxt5) h = _texture_cache_bitmap_get_hardware_format(logo, TRUE, TRUE);
@@ -261,7 +261,7 @@ void port_screen_input(struct widget_instance *list, short function)
 	if (!about) return;
 	for (w = list->children; w && w != list->focused_child; w = w->next, i++) if (function == PORT_INPUT_DISPLAY && port_spinner(w)) n += i == PORT_ROW_RATE ? 2 : port_spinner(w)->parameters.list_parameters.number_of_items;
 	if (!w) return;
-	if (function == PORT_INPUT_SETUP) about->parameters.text_box_parameters.string_list_index = i == 3 ? port_running[1] ? 7 : 4 + port_spinner(w)->parameters.list_parameters.current_list_item_index : port_setup_sizes[i] == port_running[0] ? 3 : i;
+	if (function == PORT_INPUT_SETUP) about->parameters.text_box_parameters.string_list_index = i == 3 ? port_running[1] ? 7 : 4 + port_spinner(w)->parameters.list_parameters.current_list_item_index : port_setup_sizes[i] == port_size_shown() ? 3 : i;
 	else if (function == PORT_INPUT_DISPLAY) about->parameters.text_box_parameters.string_list_index = only && i == PORT_ROW_RATE ? PORT_HELP_1080 : n + (port_spinner(w) ? port_spinner(w)->parameters.list_parameters.current_list_item_index : 0);
 	else if (about->children && about->children->next)
 	{

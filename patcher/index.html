@@ -53,7 +53,7 @@ async function take(f) {
 		const r = await CombatPatch.run(PATCH, await f.arrayBuffer());
 		if (r.ok) { url = URL.createObjectURL(new Blob([r.bytes], { type: 'application/octet-stream' })); $('save').href = url; $('save').hidden = false; say('Done, and the result passed its check.'); }
 		else say({ patched: 'This file is already patched with this version.', 'not-xbe': 'This is not an Xbox program. Choose the file named default.xbe from the game\'s folder.',
-			version: 'This is a different version of the game, or it was changed before (by a trainer or another patch). Use the original default.xbe. SHA-256 needed: ' + PATCH.from_sha256 + '. Yours: ' + r.sha + '.' }[r.why], true);
+			version: 'This is a different version of the game, or it was changed before (by an older version of this patch, a trainer or another patch). Always use, also for an update, the original default.xbe. SHA-256 needed: ' + PATCH.from_sha256 + '. Yours: ' + r.sha + '.' }[r.why], true);
 	} catch (e) { say(e.message || 'Something went wrong. Please try again.', true); }
 }
 $('file').onchange = e => { take(e.target.files[0]); e.target.value = ''; };

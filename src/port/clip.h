@@ -193,6 +193,7 @@ int port_plain_map(int usage)
 {
 	static unsigned long const colour[4] = { 0, 0xffffffff, 0xff808080, 0xff8080ff }; static signed char known[4] = { -1, -1, -1, -1 };
 
+	{ extern int port_tags_changed; static int tags; if (tags != port_tags_changed) { tags = port_tags_changed; known[0] = known[1] = known[2] = known[3] = -1; } }
 	if (known[usage] < 0)
 	{
 		struct bitmap_data *b = bitmap_group_try_and_get_bitmap(global_rasterizer_data->default_textures[_bitmap_type_2d].index, usage);

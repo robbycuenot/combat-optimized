@@ -37,6 +37,7 @@ def cc(f):
     if f.startswith('port/'): pre.append('-ffreestanding'); g=[x for x in g if not x.startswith(('-flto','-fprofile'))]      # glue.c is where memcpy and memset are made; never optimised together with the game
     if 'port/xdk' in f or 'port/libc' in f: pre.append('-fomit-frame-pointer'); g=[x for x in g if x!='-Os' and x!='-fno-omit-frame-pointer']
     if 'port/film14' in f: pre+=['-O3','-ffast-math']
+    if re.search(r'memory/zlib/(inf|adler)',f): pre+=['-O2','-fomit-frame-pointer']; g=[x for x in g if x!='-fno-omit-frame-pointer' and not x.startswith(('-flto','-fprofile'))]      # the profile never saw a level copied and had these made small instead of fast
     if 'sound_dsound_xbox' in f and '-DSIM' in F: g=[x for x in g if not x.startswith('-flto')]
     if 'shell_xbox' in f: pre.append('-Dmain=halo_main')
     r=subprocess.run(g+inc+pre+['-c',f,'-o',o],capture_output=True,text=True)
@@ -66,7 +67,9 @@ open(OUT+'/abs.s','w').write(''.join('.globl "%s"\n.set "%s", %#x\n'%(n,n,a) for
 subprocess.run(['clang','--target=i386-pc-windows-msvc','-c',OUT+'/abs.s','-o',OUT+'/abs.obj'],check=True)
 json.dump(S,open(OUT+'/bound.json','w'),indent=0)
 open(OUT+'/rsp','w').write('\n'.join(objs+[OUT+'/abs.obj']))
+if os.path.exists(OUT+'/halo.exe'): os.remove(OUT+'/halo.exe')      # a failed link must not leave the old program
 r=subprocess.run(['lld-link','/nologo','/entry:port_main','/subsystem:console','/base:%#x'%BASE,'/fixed','/safeseh:no','/alternatename:?error@@YAXFPBDZZ=_error',*([] if '-DPORT_PLAYER' in F else ['/include:@port_enet_recv@16']),'/include:_port_xdk_hooks','/opt:ref','/opt:noicf','/nodefaultlib','/out:'+OUT+'/halo.exe','/map:'+OUT+'/halo.map','/errorlimit:0',*LINK,'@'+OUT+'/rsp',NX+'/lib/libpdclib.lib',NX+'/lib/libxboxrt.lib'],capture_output=True,text=True)
 un=re.findall(r'undefined symbol: (.*)',r.stderr); print('bound to retail:',len(S),'| undefined:',len(un)); print('  '+'\n  '.join(un[:70]))
 o=[l for l in r.stderr.splitlines() if 'error' in l and 'undefined symbol' not in l]; print('\n'.join(o[:15]))
+if r.returncode: print('error: linking failed'); sys.exit(1)
 if not r.returncode: print(subprocess.run([LL+'/llvm-readobj','--sections',OUT+'/halo.exe'],capture_output=True,text=True).stdout and subprocess.run(['objdump','-h',OUT+'/halo.exe'],capture_output=True,text=True).stdout)

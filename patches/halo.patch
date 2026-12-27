@@ -503,7 +503,7 @@ index 526abde..c7da35b 100644
 +					occluded = mind6_sight(flags, &p1c, p0, ignore_object_index, &collision);
  				}
 diff --git a/source/ai/path.c b/source/ai/path.c
-index 20ae610..7acad27 100644
+index 20ae610..871d545 100644
 --- a/source/ai/path.c
 +++ b/source/ai/path.c
 @@ -30,4 +30,11 @@ enum
@@ -712,7 +712,7 @@ index 20ae610..7acad27 100644
 -		struct path_edge *edge = &edges[edge_count++];
 +		struct collision_edge const *collision_edge = COL_EDGE(&bsp->edges, collision_edge_index);
 +		boolean forward = surface_index == COL_EDGE_SURFACE(collision_edge, 1);
-+		long adjacent_surface_index = COL_EDGE_SURFACE(collision_edge, !forward);
++		long adjacent_surface_index = COL_EDGE_SURFACE_OR_NONE(collision_edge, !forward);
  
 -		edge->adjacent_surface_index = collision_edge->surface_indices[!forward];
 +		collision_edge_index = COL_EDGE_EDGE(collision_edge, forward);
@@ -827,7 +827,7 @@ index ffdb298..7af1228 100644
 +	boolean pending; /* path.c, path_state_find: 1 not begun, 2 begun: the rest when it is asked for */
  	struct path_destination destination;
 diff --git a/source/ai/path_smoothing.c b/source/ai/path_smoothing.c
-index 77b8d3a..8134e33 100644
+index 77b8d3a..c4b49ce 100644
 --- a/source/ai/path_smoothing.c
 +++ b/source/ai/path_smoothing.c
 @@ -298,7 +298,7 @@ static boolean surface_is_walkable(
@@ -848,7 +848,7 @@ index 77b8d3a..8134e33 100644
 -		struct collision_vertex const *vertex0 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, collision_edge->vertex_indices[walkable], struct collision_vertex);
 -		struct collision_vertex const *vertex1 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, collision_edge->vertex_indices[!walkable], struct collision_vertex);
 +		struct collision_edge const *collision_edge = COL_EDGE(&bsp->edges, edge_index);
-+		boolean walkable = surface_is_walkable(bsp, pathfinding_surface_data, ignore_broken_surfaces, breakable_surface_flags, COL_EDGE_SURFACE(collision_edge, 0));
++		boolean walkable = surface_is_walkable(bsp, pathfinding_surface_data, ignore_broken_surfaces, breakable_surface_flags, COL_EDGE_SURFACE_OR_NONE(collision_edge, 0));
 +		struct collision_vertex const *vertex0 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(collision_edge, walkable), struct collision_vertex);
 +		struct collision_vertex const *vertex1 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(collision_edge, !walkable), struct collision_vertex);
  		boolean outside = FALSE;
@@ -863,7 +863,7 @@ index 77b8d3a..8134e33 100644
 +			boolean forward = next_vertex_index == COL_EDGE_VERTEX(collision_edge, 1);
  
 -			if (surface_is_walkable(bsp, pathfinding_surface_data, ignore_broken_surfaces, breakable_surface_flags, collision_edge->surface_indices[!forward]) == clockwise)
-+			if (surface_is_walkable(bsp, pathfinding_surface_data, ignore_broken_surfaces, breakable_surface_flags, COL_EDGE_SURFACE(collision_edge, !forward)) == clockwise)
++			if (surface_is_walkable(bsp, pathfinding_surface_data, ignore_broken_surfaces, breakable_surface_flags, COL_EDGE_SURFACE_OR_NONE(collision_edge, !forward)) == clockwise)
  			{
 @@ -398,4 +398,4 @@ static boolean find_turning_point(
  
@@ -878,7 +878,7 @@ index 77b8d3a..8134e33 100644
 +			match_assert("c:\\halo\\SOURCE\\ai\\path_smoothing.c", 631, COL_EDGE_VERTEX(collision_edge, 0)==next_vertex_index || COL_EDGE_VERTEX(collision_edge, 1)==next_vertex_index);
  		}
 diff --git a/source/ai/path_structure_bsp.c b/source/ai/path_structure_bsp.c
-index b41bec7..4174892 100644
+index b41bec7..c4c9f93 100644
 --- a/source/ai/path_structure_bsp.c
 +++ b/source/ai/path_structure_bsp.c
 @@ -75,7 +75,7 @@ boolean structure_test_ray2d(
@@ -929,7 +929,7 @@ index b41bec7..4174892 100644
 @@ -224,3 +224,3 @@ boolean structure_test_line2d(
  				{
 -					long adjacent_surface_index = edge->surface_indices[!reversed];
-+					long adjacent_surface_index = COL_EDGE_SURFACE(edge, !reversed);
++					long adjacent_surface_index = COL_EDGE_SURFACE_OR_NONE(edge, !reversed);
  					boolean walkable = TEST_FLAG(pathfinding_surfaces[adjacent_surface_index], PATHFINDING_SURFACE_WALKABLE_BIT);
 @@ -229,7 +229,7 @@ boolean structure_test_line2d(
  					{
@@ -1267,7 +1267,7 @@ index 492e1f9..e4b2123 100644
 +	case 0: /* WSA_INVALID_EVENT */
  		result = "WSA_INVALID_EVENT";
 diff --git a/source/cache/cache_files.c b/source/cache/cache_files.c
-index be8a64b..966b400 100644
+index be8a64b..cab050c 100644
 --- a/source/cache/cache_files.c
 +++ b/source/cache/cache_files.c
 @@ -22,2 +22,6 @@ CACHE_FILES.C
@@ -1370,20 +1370,28 @@ index be8a64b..966b400 100644
 +}
 +
  long scenario_tags_load(
-@@ -124,2 +215,4 @@ long scenario_tags_load(
+@@ -124,3 +215,6 @@ long scenario_tags_load(
  		{
+-			memset(tag_cache_base_address, TAG_CACHE_GARBAGE_FILL_BYTE, TAG_CACHE_SIZE);
 +			if (!p8_load_tags(cache_file_globals.header.tags_offset, cache_file_globals.header.tags_size))
 +			{
- 			memset(tag_cache_base_address, TAG_CACHE_GARBAGE_FILL_BYTE, TAG_CACHE_SIZE);
-@@ -137,2 +230,3 @@ long scenario_tags_load(
++			unsigned long port_read = (cache_file_globals.header.tags_size + 511) & ~511ul;		/* what cache_file_read writes: whole sectors */
++
+ 			cache_file_read(
+@@ -132,2 +226,4 @@ long scenario_tags_load(
+ 				TRUE);
++			/* only what the read does not fill, and while the disk works; it was all 22 MB, before the read */
++			if (port_read < TAG_CACHE_SIZE) memset((byte *)tag_cache_base_address + port_read, TAG_CACHE_GARBAGE_FILL_BYTE, TAG_CACHE_SIZE - port_read);
+ 
+@@ -137,2 +233,3 @@ long scenario_tags_load(
  			}
 +			}
  
-@@ -156,2 +250,3 @@ long scenario_tags_load(
+@@ -156,2 +253,3 @@ long scenario_tags_load(
  			global_tag_instances = cache_file_globals.tags_header->tag_instances;
 +			{ extern unsigned long port_slim8_tags; port_slim8_tags = cache_file_globals.header.tags_size; }	/* port/slim8.h */
  			tags_header_register_vertex_and_index_buffers(cache_file_globals.tags_header);
-@@ -159,2 +254,10 @@ long scenario_tags_load(
+@@ -159,2 +257,10 @@ long scenario_tags_load(
  			scenario_index = cache_file_globals.tags_header->scenario_tag_index;
 +			bsp8_level();
 +			if (!port_setup13_free(name, cache_file_tag_instance_get(scenario_index)->base_address))		/* setup13: the menu's free memory is needed for the setup */
@@ -1394,17 +1402,17 @@ index be8a64b..966b400 100644
 +			port_log("textures: %d KB more from the level", (int)port_tex8_pages * 4);
 +			p8_tags_loaded(cache_file_globals.tags_header, cache_file_tag_instance_get(scenario_index)->base_address);
  		}
-@@ -171,2 +274,4 @@ void scenario_tags_unload(
+@@ -171,2 +277,4 @@ void scenario_tags_unload(
  	cache_file_close();
 +	port_lend8_unload();
 +	port_cold_on = 0;	/* no more reads for it; what is out stays out until the next level */
  	tags_header_deregister_vertex_and_index_buffers(cache_file_globals.tags_header);
-@@ -176,2 +281,4 @@ void scenario_tags_unload(
+@@ -176,2 +284,4 @@ void scenario_tags_unload(
  
 +unsigned long port_tags_size(void) { return cache_file_globals.header.tags_size; }
 +
  boolean scenario_structure_bsp_load(
-@@ -189,5 +296,16 @@ boolean scenario_structure_bsp_load(
+@@ -189,5 +299,16 @@ boolean scenario_structure_bsp_load(
  
 +	if (p8) p8_section((unsigned)reference->address - PAGE8_BASE >> 12);
 +	port_tex8_section(NULL);
@@ -1421,18 +1429,18 @@ index be8a64b..966b400 100644
  
 +		port_probe8_section(reference->offset);
  		cache_file_read(
-@@ -209,5 +327,5 @@ boolean scenario_structure_bsp_load(
+@@ -209,5 +330,5 @@ boolean scenario_structure_bsp_load(
  		}
 +		port_wait_note(DISK9_SECTION, disk9, reference->size, reference->offset);
  	}
  
 -	cache_file_globals.structure_bsp_header = reference->address;
  	match_assert("c:\\halo\\SOURCE\\cache\\cache_files.c", MATCH_LINE_NTSC(173, 224), cache_file_globals.structure_bsp_header->signature==CACHE_FILE_STRUCTURE_BSP_HEADER_SIGNATURE);
-@@ -219,2 +337,3 @@ boolean scenario_structure_bsp_load(
+@@ -219,2 +340,3 @@ boolean scenario_structure_bsp_load(
  	tag_instance->base_address = cache_file_globals.structure_bsp_header->structure_bsp;
 +	if (!port_setup13_holds) port_tex8_section(reference->address);
  
-@@ -223,2 +342,13 @@ boolean scenario_structure_bsp_load(
+@@ -223,2 +345,13 @@ boolean scenario_structure_bsp_load(
  
 +/* probe8: the unused memory between the tags and the section that is loaded now */
 +unsigned long port_probe8_hole(
@@ -1446,7 +1454,7 @@ index be8a64b..966b400 100644
 +}
 +
  void scenario_structure_bsp_unload(
-@@ -312,3 +442,6 @@ long tag_loaded(
+@@ -312,3 +445,6 @@ long tag_loaded(
  	{
 -		short absolute_index;
 +		/* where the same question was answered last time; asked again there, so nothing can go stale */
@@ -1454,7 +1462,7 @@ index be8a64b..966b400 100644
 +		short *found = &port_found[((unsigned long)name >> 2 ^ (unsigned long)name >> 7 ^ (unsigned long)group_tag) & 15];
 +		short absolute_index = *found;
  
-@@ -316,2 +449,7 @@ long tag_loaded(
+@@ -316,2 +452,7 @@ long tag_loaded(
  
 +		if (absolute_index < cache_file_globals.tags_header->tag_count && group_tag == global_tag_instances[absolute_index].group_tag && !_stricmp(name, global_tag_instances[absolute_index].name))
 +		{
@@ -1462,25 +1470,123 @@ index be8a64b..966b400 100644
 +		}
 +
  		for (absolute_index = 0; absolute_index < cache_file_globals.tags_header->tag_count; absolute_index++)
-@@ -321,2 +459,3 @@ long tag_loaded(
+@@ -321,2 +462,3 @@ long tag_loaded(
  				tag_index = global_tag_instances[absolute_index].tag_index;
 +				*found = absolute_index;
  				break;
 diff --git a/source/cache/cache_files_decompress_windows.c b/source/cache/cache_files_decompress_windows.c
-index 79e42ea..e69bdfb 100644
+index 79e42ea..b1b95eb 100644
 --- a/source/cache/cache_files_decompress_windows.c
 +++ b/source/cache/cache_files_decompress_windows.c
-@@ -198,2 +198,3 @@ static void set_copy_error(short flag);
+@@ -43,3 +43,3 @@ enum
+ 	NUMBER_OF_READ_BUFFERS = 8,
+-	NUMBER_OF_WRITE_BUFFERS = 1,
++	NUMBER_OF_WRITE_BUFFERS = 4,	/* was one of 4 MB: nothing could be unpacked while it was written. The same memory in four parts */
+ };
+@@ -49,3 +49,4 @@ enum
+ 	FILE_BLOCK_SIZE = 0x20000,
+-	WRITE_FILE_BLOCK_SIZE = 0x400000,
++	WRITE_FILE_BLOCK_SIZE = 0x100000,
++	INFLATE_INPUT_SIZE = 0x8000,	/* unpacked at a time, about 3 ms: then the game's own thread gets its turn, and the disk new work */
+ 	TOTAL_READ_WRITE_BUFFER_SIZE = NUMBER_OF_READ_BUFFERS*FILE_BLOCK_SIZE + NUMBER_OF_WRITE_BUFFERS*WRITE_FILE_BLOCK_SIZE,
+@@ -70,8 +71,2 @@ enum
+ 
+-enum
+-{
+-	_start_dynamic_data_offset = 0x990,
+-	_end_dynamic_data_offset = 0xB50,
+-};
+-
+ enum
+@@ -162,2 +157,10 @@ struct simple_decompressor_definition
+ 	long overlapped_elapsed_times[NUMBER_OF_OVERLAPPED_STRUCTURES]; /* fake name */
++	long port_fill_bytes_left;		/* of the unpacked file, not yet given a write buffer */
++	boolean port_disk_writes;		/* the last work of the disk was writing */
++};
++
++enum
++{
++	_start_dynamic_data_offset = offsetof(struct simple_decompressor_definition, read_file_handle),
++	_end_dynamic_data_offset = offsetof(struct simple_decompressor_definition, overlapped_issue_times),
+ };
+@@ -194,2 +197,3 @@ static long get_write_buffer_size(struct simple_decompressor_definition *self, s
+ static void cache_copy_issue_write(struct simple_decompressor_definition *self, short write_buffer_index);
++static void port_copy_schedule(struct simple_decompressor_definition *self);
+ static boolean any_bit_vector_flag_set(unsigned long *bit_vector, int size);
+@@ -198,2 +202,3 @@ static void set_copy_error(short flag);
  static unsigned long get_copy_error_flags(void);
 +static boolean port_copy_refused(boolean refused, long *tries, char const *what, unsigned long error_code);
  static void initialize_timing(void);
-@@ -204,2 +205,5 @@ static void give_up_time_if_necessary(void);
+@@ -204,2 +209,5 @@ static void give_up_time_if_necessary(void);
  
 +extern void port_log(char const *format, ...);
 +static int port_free_kb(void) { MEMORYSTATUS m; GlobalMemoryStatus(&m); return m.dwAvailPhys >> 10; }
 +
  /* ---------- globals */
-@@ -361,4 +365,13 @@ short cache_copy_get_status(
+@@ -215,2 +223,42 @@ static long timing_frequency = 1;				/* fake name */
+ 
++#ifndef PORT_PLAYER
++/* The last copy, or the one that is running. Times in units of 1024 processor cycles: 716 are 1 ms.
++   The disk's times go from the first request of a kind to the last answer, seeks included. "unpacking" counts what the game's thread took meanwhile too */
++struct port_copy_times
++{
++	unsigned long copies, total_ms;
++	unsigned long unpacking;		/* 2 inflate, its checksum and the copy to the write buffer */
++	unsigned long waiting_read;		/* 3 the thread stood still: nothing to unpack */
++	unsigned long waiting_write;	/* 4 the thread stood still: no empty buffer, or the end */
++	unsigned long issuing;			/* 5 inside ReadFileEx and WriteFileEx */
++	unsigned long disk_reading, disk_writing;	/* 6, 7 */
++	unsigned long read_kb, written_kb, reads, writes;	/* 8 to 11 */
++	unsigned long turns;			/* 12 how often the disk went from reading to writing */
++	unsigned long refused;			/* 13 the kernel had no memory, tries */
++	unsigned long started_ms, read_since, write_since;
++};
++__attribute__((used)) volatile struct port_copy_times port_copy_times = { 0 };
++#define COPY_NOW() ((unsigned long)__builtin_ia32_rdtsc())
++#define COPY_FROM(t) unsigned long t = COPY_NOW()
++#define COPY_SPENT(t, what) (port_copy_times.what += (COPY_NOW() - (t)) >> 10)
++#define COPY_COUNT(what, n) (port_copy_times.what += (n))
++#else
++#define COPY_FROM(t) ((void)0)
++#define COPY_SPENT(t, what) ((void)0)
++#define COPY_COUNT(what, n) ((void)0)
++#endif
++
++/* Of the copy's thread while a loading screen waits for it. It was THREAD_PRIORITY_ABOVE_NORMAL; now that it hardly ever waits for a write the loading screen would seldom get the processor.
++   At the same priority it gets it after each INFLATE_INPUT_SIZE. The disk, not the processor, sets the pace of the copy */
++__attribute__((used)) volatile long port_copy_priority = THREAD_PRIORITY_NORMAL;
++
++static short port_copy_running(struct simple_decompressor_definition *self, short first, short last)
++{
++	short index, count = 0;
++
++	for (index = first; index <= last; index++) if (BIT_VECTOR_TEST_FLAG(self->overlapped_in_use_flags, index)) count++;
++
++	return count;
++}
++
+ /* ---------- public code */
+@@ -232,3 +280,3 @@ long cache_copy_buffer_size(
+ 	{
+-		SetThreadPriority(global_self->copy_thread, THREAD_PRIORITY_ABOVE_NORMAL);
++		SetThreadPriority(global_self->copy_thread, port_copy_priority);
+ 	}
+@@ -249,3 +297,3 @@ void cache_copy_set_priority(
+ 	{
+-		SetThreadPriority(global_self->copy_thread, THREAD_PRIORITY_ABOVE_NORMAL);
++		SetThreadPriority(global_self->copy_thread, port_copy_priority);
+ 	}
+@@ -343,4 +391,7 @@ short cache_copy_get_status(
+ 
+-	if (global_self->blocking)
+-	{
++	{	/* the loading screen has waited for the screen since the last look, and left the processor to the copy meanwhile. With this sleep as well it missed most second refreshes */
++		extern int port_loading_waited;
++
++		if (port_loading_waited) port_loading_waited = 0;
++		else if (global_self->blocking)
+ 		Sleep(BLOCKING_PROGRESS_CHECK_SLEEP_INTERVAL);
+@@ -361,4 +412,13 @@ short cache_copy_get_status(
  		{
 +			/* the copy's thread can stop before it has a header (file not opened, nothing read, a bad header) without setting an error: that was "in progress" for ever.
 +			   cache_copy_begin takes the event back before it starts the thread. The header is looked at after the event: a copy that is complete has it */
@@ -1494,49 +1600,279 @@ index 79e42ea..e69bdfb 100644
 +				status = _cache_copy_read_failure;
 +			}
  		}
-@@ -557,2 +570,3 @@ static unsigned long __stdcall simple_cache_copy_thread(
+@@ -451,3 +511,3 @@ static void *cache_copy_compressed_alloc(
+ 
+-	global_self->next_allocation += items*size;
++	global_self->next_allocation += (items*size + 31) & ~31;	/* the window must lie like the write buffers for MMX (infutil.c) */
+ 	match_assert("c:\\halo\\SOURCE\\cache\\cache_files_decompress_windows.c", 701, global_self->next_allocation-global_self->zlib_buffer<global_self->zlib_buffer_size);
+@@ -478,2 +538,11 @@ static unsigned long __stdcall simple_cache_copy_thread(
+ 		begin_timing(_timing_copying);
++#ifndef PORT_PLAYER
++		{
++			unsigned long copies = port_copy_times.copies;
++
++			memset((void *)&port_copy_times, 0, sizeof(port_copy_times));
++			port_copy_times.copies = copies + 1;
++			port_copy_times.started_ms = GetTickCount();
++		}
++#endif
+ 
+@@ -495,2 +564,4 @@ static unsigned long __stdcall simple_cache_copy_thread(
+ 				self->async_write_bytes_left = self->write_bytes_left;
++				self->port_fill_bytes_left = self->write_bytes_left;
++				self->port_disk_writes = FALSE;
+ 				cache_copy_initialize_read_buffers(self);
+@@ -504,3 +575,3 @@ static unsigned long __stdcall simple_cache_copy_thread(
+ 						boolean blocked_on_read = !acquire_read_request(self, self->current_sequence_index);
+-						boolean blocked_on_write = self->write_requests_pending == NUMBER_OF_WRITE_BUFFERS && self->current_write_buffer_index == NONE;
++						boolean blocked_on_write = (self->write_requests_pending == NUMBER_OF_WRITE_BUFFERS || self->port_fill_bytes_left <= 0) && self->current_write_buffer_index == NONE;
+ 
+@@ -508,2 +579,4 @@ static unsigned long __stdcall simple_cache_copy_thread(
+ 						{
++							COPY_FROM(since);
++
+ 							if (blocked_on_read)
+@@ -522,2 +595,3 @@ static unsigned long __stdcall simple_cache_copy_thread(
+ 							end_timing(_timing_thread_blocked);
++							if (blocked_on_write) COPY_SPENT(since, waiting_write); else COPY_SPENT(since, waiting_read);
+ 
+@@ -557,2 +631,3 @@ static unsigned long __stdcall simple_cache_copy_thread(
  						match_vhalt("c:\\halo\\SOURCE\\cache\\cache_files_decompress_windows.c", 866, "timeout for asynchronous i/o");
 +						port_log("map copy: no answer from the drive for 10 s, code %d, %d bytes left to read, %d to write, %d KB free", 0, global_self->read_bytes_left, global_self->write_bytes_left, port_free_kb());
  						set_copy_error(_copy_read_failed_bit);
-@@ -849,2 +863,3 @@ static void cache_copy_run_decompression(
+@@ -578,2 +653,8 @@ static unsigned long __stdcall simple_cache_copy_thread(
+ 		end_timing(_timing_copying);
++#ifndef PORT_PLAYER
++		port_copy_times.total_ms = GetTickCount() - port_copy_times.started_ms;
++		port_log("map copy: %d ms, unpacking %d, waiting for reads %d, for writes %d, asking %d; disk reading %d (%d KB), writing %d (%d KB), %d turns, %d refused",
++			port_copy_times.total_ms, port_copy_times.unpacking / 716, port_copy_times.waiting_read / 716, port_copy_times.waiting_write / 716, port_copy_times.issuing / 716,
++			port_copy_times.disk_reading / 716, port_copy_times.read_kb, port_copy_times.disk_writing / 716, port_copy_times.written_kb, port_copy_times.turns, port_copy_times.refused);
++#endif
+ 		self->write_file_handle = NULL;
+@@ -694,3 +775,3 @@ static void cache_copy_initialize_read_buffers(
+ 
+-	for (read_buffer_index = 0; read_buffer_index < NUMBER_OF_READ_BUFFERS; read_buffer_index++)
++	for (read_buffer_index = 0; read_buffer_index < NUMBER_OF_READ_BUFFERS && self->read_bytes_left > 0; read_buffer_index++)
+ 	{
+@@ -700,3 +781,2 @@ static void cache_copy_initialize_read_buffers(
+ 		cache_copy_issue_read(self, read_buffer_index);
+-		BIT_VECTOR_SET_FLAG(self->overlapped_in_use_flags, overlapped_index, TRUE);
+ 	}
+@@ -713,3 +793,3 @@ static void cache_copy_update_write_buffers(
+ 	{
+-		if (self->write_requests_pending > 0 && self->current_write_request && BIT_VECTOR_TEST_FLAG(self->overlapped_completed_flags, _write_buffer_base + write_buffer_index))
++		if (BIT_VECTOR_TEST_FLAG(self->overlapped_completed_flags, _write_buffer_base + write_buffer_index))
+ 		{
+@@ -718,3 +798,2 @@ static void cache_copy_update_write_buffers(
+ 			self->write_requests_pending--;
+-			self->current_write_request = NULL;
+ 			match_assert("c:\\halo\\SOURCE\\cache\\cache_files_decompress_windows.c", 1075, self->write_requests_pending>=0);
+@@ -723,20 +802,3 @@ static void cache_copy_update_write_buffers(
+ 
+-	if (self->write_bytes_left && !self->current_write_request && self->write_requests_pending > 0)
+-	{
+-		if (self->current_write_buffer_index == NONE || self->write_requests[self->current_write_buffer_index].write_sequence_index > self->current_write_sequence_index)
+-		{
+-			for (write_buffer_index = 0; write_buffer_index < NUMBER_OF_WRITE_BUFFERS; write_buffer_index++)
+-			{
+-				if (self->current_write_buffer_index != write_buffer_index && self->write_requests[write_buffer_index].write_sequence_index == self->current_write_sequence_index)
+-				{
+-					self->current_write_request = &self->write_requests[write_buffer_index];
+-					cache_copy_issue_write(self, write_buffer_index);
+-					self->current_write_sequence_index++;
+-					break;
+-				}
+-			}
+-		}
+-	}
+-
+-	if (self->current_write_buffer_index == NONE && self->write_requests_pending < NUMBER_OF_WRITE_BUFFERS)
++	if (self->current_write_buffer_index == NONE && self->write_requests_pending < NUMBER_OF_WRITE_BUFFERS && self->port_fill_bytes_left > 0)
+ 	{
+@@ -749,2 +811,3 @@ static void cache_copy_update_write_buffers(
+ 				self->current_write_buffer_index = write_buffer_index;
++				self->port_fill_bytes_left -= get_write_buffer_size(self, write_buffer_index);
+ 				XPhysicalProtect(self->write_buffers[write_buffer_index], WRITE_FILE_BLOCK_SIZE, PAGE_READWRITE);
+@@ -759,2 +822,59 @@ static void cache_copy_update_write_buffers(
+ 
++	port_copy_schedule(self);
++
++	return;
++}
++
++/* Decides what the disk does next. The file that is read and the one that is written lie far apart, and the kernel sorts what waits by its place: with both sorts waiting a hard disk
++   would go to and fro for every piece. So only one sort is given to it at a time, and it stays with it as long as there is something to do:
++   it reads until all write buffers are full, then writes until none is */
++static void port_copy_schedule(
++	struct simple_decompressor_definition *self)
++{
++	short index;
++	boolean filling = self->current_write_buffer_index != NONE;
++	short full = self->next_write_sequence_index - self->current_write_sequence_index - (filling ? 1 : 0);
++	boolean writing = port_copy_running(self, _first_write_index, _last_write_index) > 0;
++	boolean reading = port_copy_running(self, _first_read_index, _last_read_index) > 0;
++	boolean can_read = FALSE;
++
++	if (get_copy_error_flags()) return;
++
++	if (self->read_bytes_left > 0)
++	{
++		for (index = 0; index < NUMBER_OF_READ_BUFFERS; index++) if (self->read_requests[index].read_sequence_index == NONE) can_read = TRUE;
++	}
++
++	if (writing || (!reading && full > 0 && (self->port_disk_writes || !filling || !can_read)))
++	{
++		if (full > 0 && !self->port_disk_writes)
++		{
++			self->port_disk_writes = TRUE;
++			COPY_COUNT(turns, 1);
++		}
++		for (; full > 0 && self->write_bytes_left > 0 && !get_copy_error_flags(); full--)
++		{
++			for (index = 0; index < NUMBER_OF_WRITE_BUFFERS; index++)
++			{
++				if (self->write_requests[index].write_sequence_index == self->current_write_sequence_index)
++				{
++					cache_copy_issue_write(self, index);
++					break;
++				}
++			}
++			self->current_write_sequence_index++;
++		}
++	}
++	else if (can_read && (filling || full == 0))
++	{
++		self->port_disk_writes = FALSE;
++		for (index = 0; index < NUMBER_OF_READ_BUFFERS && self->read_bytes_left > 0 && !get_copy_error_flags(); index++)
++		{
++			if (self->read_requests[index].read_sequence_index == NONE)
++			{
++				cache_copy_issue_read_request(self, &self->read_requests[index]);
++			}
++		}
++	}
++
+ 	return;
+@@ -780,2 +900,7 @@ static void cache_copy_run_decompression(
+ 			{
++				if (self->read_bytes_left <= 0 && self->current_sequence_index >= self->current_read_sequence_index && self->current_write_buffer_index != NONE && !get_copy_error_flags())
++				{	/* everything is read and unpacked, and the level is not complete */
++					port_log("map copy: the file ends too early, %d bytes left to write", self->write_bytes_left);
++					set_copy_error(_copy_decompression_failed_bit);
++				}
+ 				break;
+@@ -805,3 +930,8 @@ static void cache_copy_run_decompression(
+ 			int result;
++			unsigned int later = zlib_stream->avail_in > INFLATE_INPUT_SIZE ? zlib_stream->avail_in - INFLATE_INPUT_SIZE : 0;
+ 
++			if (copy_should_stop())
++			{
++				break;
++			}
+ 			give_up_time_if_necessary();
+@@ -814,3 +944,10 @@ static void cache_copy_run_decompression(
+ 
+-			result = inflate(zlib_stream, Z_NO_FLUSH);
++			zlib_stream->avail_in -= later;
++			{
++				COPY_FROM(since);
++
++				result = inflate(zlib_stream, Z_NO_FLUSH);
++				COPY_SPENT(since, unpacking);
++			}
++			zlib_stream->avail_in += later;
+ 			end_timing(_timing_zlib);
+@@ -849,2 +986,3 @@ static void cache_copy_run_decompression(
  							zlib_stream->msg ? zlib_stream->msg : ""));
 +					port_log("map copy: unpacking failed, code %d, %d bytes left to read, %d to write, %d KB free", result, global_self->read_bytes_left, global_self->write_bytes_left, port_free_kb());
  					set_copy_error(_copy_decompression_failed_bit);
-@@ -906,2 +921,3 @@ void __stdcall cache_copy_FileIOCompletionRoutine(
+@@ -878,2 +1016,14 @@ void __stdcall cache_copy_FileIOCompletionRoutine(
+ 			BIT_VECTOR_SET_FLAG(overlapped_completed_flags, overlapped_index, TRUE);
++#ifndef PORT_PLAYER
++			if (overlapped_index <= _last_read_index)
++			{
++				port_copy_times.disk_reading += (COPY_NOW() - port_copy_times.read_since) >> 10;
++				port_copy_times.read_since = COPY_NOW();
++			}
++			else if (overlapped_index >= _first_write_index && overlapped_index <= _last_write_index)
++			{
++				port_copy_times.disk_writing += (COPY_NOW() - port_copy_times.write_since) >> 10;
++				port_copy_times.write_since = COPY_NOW();
++			}
++#endif
+ 		}
+@@ -896,2 +1046,4 @@ void __stdcall cache_copy_FileIOCompletionRoutine(
+ 	{
++		/* it has ended, badly: the end of the copy must not wait 10 s for each of them */
++		if (overlapped_index >= 0 && overlapped_index < NUMBER_OF_OVERLAPPED_STRUCTURES) BIT_VECTOR_SET_FLAG(overlapped_in_use_flags, overlapped_index, FALSE);
+ 		match_vhalt(
+@@ -906,2 +1058,3 @@ void __stdcall cache_copy_FileIOCompletionRoutine(
  		{
 +			port_log("map copy: a write came back bad, code %d, %d bytes left to read, %d to write, %d KB free", dwErrorCode, global_self->read_bytes_left, global_self->write_bytes_left, port_free_kb());
  			set_copy_error(_copy_write_failed_bit);
-@@ -910,2 +926,3 @@ void __stdcall cache_copy_FileIOCompletionRoutine(
+@@ -910,2 +1063,3 @@ void __stdcall cache_copy_FileIOCompletionRoutine(
  		{
 +			port_log("map copy: a read came back bad, code %d, %d bytes left to read, %d to write, %d KB free", dwErrorCode, global_self->read_bytes_left, global_self->write_bytes_left, port_free_kb());
  			set_copy_error(_copy_read_failed_bit);
-@@ -929,2 +946,3 @@ static void cache_copy_issue_read_internal(
+@@ -929,2 +1083,5 @@ static void cache_copy_issue_read_internal(
  	unsigned long last_error;
 +	long tries = 0;
++
++	COPY_FROM(since);
  
-@@ -950,3 +968,3 @@ static void cache_copy_issue_read_internal(
+@@ -933,2 +1090,5 @@ static void cache_copy_issue_read_internal(
+ 	overlapped_index = _read_buffer_base + read_buffer_index;
++#ifndef PORT_PLAYER
++	if (!port_copy_running(self, _first_read_index, _last_read_index)) port_copy_times.read_since = since;
++#endif
+ 	file_handle = self->read_file_handle;
+@@ -950,3 +1110,3 @@ static void cache_copy_issue_read_internal(
  	}
 -	while (!success && (last_error == ERROR_INVALID_USER_BUFFER || last_error == ERROR_NOT_ENOUGH_MEMORY || last_error == ERROR_NO_SYSTEM_RESOURCES));
 +	while (port_copy_refused(!success && (last_error == ERROR_INVALID_USER_BUFFER || last_error == ERROR_NOT_ENOUGH_MEMORY || last_error == ERROR_NO_SYSTEM_RESOURCES), &tries, "read", last_error));
  
-@@ -955,2 +973,3 @@ static void cache_copy_issue_read_internal(
+@@ -955,2 +1115,4 @@ static void cache_copy_issue_read_internal(
  		match_vhalt("c:\\halo\\SOURCE\\cache\\cache_files_decompress_windows.c", 1369, "couldn't issue an asynchronous read");
 +		port_log("map copy: a read was refused, code %d, %d bytes left to read, %d to write, %d KB free", last_error, global_self->read_bytes_left, global_self->write_bytes_left, port_free_kb());
++		BIT_VECTOR_SET_FLAG(self->overlapped_in_use_flags, overlapped_index, FALSE);	/* no answer will come */
  		set_copy_error(_copy_read_failed_bit);
-@@ -975,2 +994,3 @@ static void cache_copy_issue_write_internal(
+@@ -959,2 +1121,6 @@ static void cache_copy_issue_read_internal(
+ 	end_timing(_timing_read_file);
++	COPY_SPENT(since, issuing);
++	COPY_COUNT(reads, 1);
++	COPY_COUNT(read_kb, size >> 10);
++	COPY_COUNT(refused, tries);
+ 
+@@ -975,2 +1141,5 @@ static void cache_copy_issue_write_internal(
  	unsigned long last_error;
 +	long tries = 0;
++
++	COPY_FROM(since);
  
-@@ -996,3 +1016,3 @@ static void cache_copy_issue_write_internal(
+@@ -979,2 +1148,5 @@ static void cache_copy_issue_write_internal(
+ 	overlapped_index = _write_buffer_base + write_buffer_index;
++#ifndef PORT_PLAYER
++	if (!port_copy_running(self, _first_write_index, _last_write_index)) port_copy_times.write_since = since;
++#endif
+ 	file_handle = self->write_file_handle;
+@@ -996,3 +1168,3 @@ static void cache_copy_issue_write_internal(
  	}
 -	while (!success && (last_error == ERROR_INVALID_USER_BUFFER || last_error == ERROR_NOT_ENOUGH_MEMORY || last_error == ERROR_NO_SYSTEM_RESOURCES));
 +	while (port_copy_refused(!success && (last_error == ERROR_INVALID_USER_BUFFER || last_error == ERROR_NOT_ENOUGH_MEMORY || last_error == ERROR_NO_SYSTEM_RESOURCES), &tries, "write", last_error));
  
-@@ -1001,2 +1021,3 @@ static void cache_copy_issue_write_internal(
+@@ -1001,2 +1173,4 @@ static void cache_copy_issue_write_internal(
  		match_vhalt("c:\\halo\\SOURCE\\cache\\cache_files_decompress_windows.c", 1441, "couldn't issue an asynchronous write");
 +		port_log("map copy: a write was refused, code %d, %d bytes left to read, %d to write, %d KB free", last_error, global_self->read_bytes_left, global_self->write_bytes_left, port_free_kb());
++		BIT_VECTOR_SET_FLAG(self->overlapped_in_use_flags, overlapped_index, FALSE);	/* no answer will come */
  		set_copy_error(_copy_write_failed_bit);
-@@ -1009,2 +1030,22 @@ static void cache_copy_issue_write_internal(
+@@ -1005,2 +1179,6 @@ static void cache_copy_issue_write_internal(
+ 	end_timing(_timing_write_file);
++	COPY_SPENT(since, issuing);
++	COPY_COUNT(writes, 1);
++	COPY_COUNT(written_kb, size >> 10);
++	COPY_COUNT(refused, tries);
+ 
+@@ -1009,2 +1187,22 @@ static void cache_copy_issue_write_internal(
  
 +/* The kernel had no memory for a read or a write: again, but not for ever. This thread is above the game's own while a level loads, and SleepEx(0) only lets
 +   threads of the same priority run: the game stood still, without a word. 1 ms of sleep lets it run, and after about 10 s it is an error like any other */
@@ -1559,8 +1895,20 @@ index 79e42ea..e69bdfb 100644
 +}
 +
  static void cache_copy_issue_read_raw(
+@@ -1150,4 +1348,3 @@ static void release_read_request(
+ 	BIT_VECTOR_SET_FLAG(self->overlapped_completed_flags, _read_buffer_base + read_buffer_index, FALSE);
+-	request->read_sequence_index = NONE;
+-	cache_copy_issue_read_request(self, request);
++	request->read_sequence_index = NONE;	/* port_copy_schedule reads the next piece into it */
+ 
+@@ -1171,3 +1368,4 @@ static long get_write_buffer_size(
+ 
+-	return WRITE_FILE_BLOCK_SIZE;
++	/* the first one is shorter by the header: all others then begin at a multiple of 1 MB in the file, not 2 KB behind one, which costs disks with sectors of 4 KB extra work */
++	return self->write_requests[write_buffer_index].write_sequence_index == 0 ? WRITE_FILE_BLOCK_SIZE - (long)sizeof(self->header) : WRITE_FILE_BLOCK_SIZE;
+ }
 diff --git a/source/cache/cache_files_windows.c b/source/cache/cache_files_windows.c
-index 329aabd..2391533 100644
+index 329aabd..e77696c 100644
 --- a/source/cache/cache_files_windows.c
 +++ b/source/cache/cache_files_windows.c
 @@ -26,2 +26,12 @@ CACHE_FILES_WINDOWS.C
@@ -1587,7 +1935,11 @@ index 329aabd..2391533 100644
 +static volatile boolean pace6_held;	/* some wait for a place */
 +
  /* ---------- public code */
-@@ -173,2 +191,26 @@ boolean cache_file_open(
+@@ -169,2 +187,3 @@ boolean cache_file_open(
+ 	memcpy(header, &cached_map_file_get(map_file_index)->header, sizeof(*header));
++	cached_map_file_set_modification_date(map_file_index);	/* the place that gives way to another level is the one not played for the longest time, not the one copied first */
+ 
+@@ -173,2 +192,26 @@ boolean cache_file_open(
  
 +/* probe8: the level whose file is open; 0: none, or a level is being copied */
 +int port_probe8_map(
@@ -1614,27 +1966,27 @@ index 329aabd..2391533 100644
 +}
 +
  void cache_file_close(
-@@ -213,2 +255,4 @@ short cache_file_read(
+@@ -213,2 +256,4 @@ short cache_file_read(
  	request->buffer = buffer;
 +	pace6_order[request_index] = pace6_count++;
 +	pace6_asked[request_index] = PACE6_NOW();
  	request->pending = TRUE;
-@@ -216,2 +260,3 @@ short cache_file_read(
+@@ -216,2 +261,3 @@ short cache_file_read(
  	request->running = FALSE;
 +	port_probe8_asked(request_index, tag_index);
  	cache_file_windows_thread_wake();
-@@ -303,3 +348,3 @@ static void cached_map_issue_async_write(
+@@ -303,3 +349,3 @@ static void cached_map_issue_async_write(
  static void cached_map_issue_async_request(
 -	BOOL (__stdcall *async_request_function)(HANDLE, LPCVOID, DWORD, LPOVERLAPPED, LPOVERLAPPED_COMPLETION_ROUTINE),
 +	BOOL (__stdcall *async_request_function)(HANDLE, LPVOID, DWORD, LPOVERLAPPED, LPOVERLAPPED_COMPLETION_ROUTINE),
  	HANDLE file,
-@@ -390,2 +435,5 @@ void tags_header_register_vertex_and_index_buffers(
+@@ -390,2 +436,5 @@ void tags_header_register_vertex_and_index_buffers(
  
 +	port_lists_clear();
 +	port_slim8_at = port_slim8_size = 0;
 +	if (port_opt[O_slim8]) slim8_pack(tags_header, port_opt[O_slim8] == 2 && !slim8_cheats() ? 2 : 1);
  	for (vertex_buffer_index = 0; vertex_buffer_index < tags_header->vertex_buffer_count; vertex_buffer_index++)
-@@ -408,2 +456,19 @@ void tags_header_register_vertex_and_index_buffers(
+@@ -408,2 +457,19 @@ void tags_header_register_vertex_and_index_buffers(
  
 +#ifdef SLIM8_TEST	/* offline check only: the frozen game's map is loaded already */
 +void port_slim8_test(void)
@@ -1654,24 +2006,24 @@ index 329aabd..2391533 100644
 +#endif
 +
  void tags_header_deregister_vertex_and_index_buffers(
-@@ -414,2 +479,4 @@ void tags_header_deregister_vertex_and_index_buffers(
+@@ -414,2 +480,4 @@ void tags_header_deregister_vertex_and_index_buffers(
  
 +	port_slim8_at = port_slim8_size = 0;
 +	port_lists_clear();
  	for (vertex_buffer_index = 0; vertex_buffer_index < tags_header->vertex_buffer_count; vertex_buffer_index++)
-@@ -492,2 +559,3 @@ static short cache_request_next_free_index(
+@@ -492,2 +560,3 @@ static short cache_request_next_free_index(
  	boolean warned = FALSE;
 +	unsigned disk9;
  
-@@ -499,2 +567,3 @@ static short cache_request_next_free_index(
+@@ -499,2 +568,3 @@ static short cache_request_next_free_index(
  			{
 +				if (warned) port_wait_note(DISK9_FULL, disk9, 0, 0);
  				return request_index;
-@@ -505,2 +574,3 @@ static short cache_request_next_free_index(
+@@ -505,2 +575,3 @@ static short cache_request_next_free_index(
  		{
 +			disk9 = PACE6_NOW();
  			warned = TRUE;
-@@ -523,3 +593,9 @@ static void cache_requests_flush(
+@@ -523,3 +594,9 @@ static void cache_requests_flush(
  
 -		while (request->pending);
 +		while (request->pending)
@@ -1682,7 +2034,7 @@ index 329aabd..2391533 100644
 +			}
 +		}
  	}
-@@ -746,5 +822,17 @@ boolean cache_files_precache_map_begin(
+@@ -746,5 +823,17 @@ boolean cache_files_precache_map_begin(
  		long buffer_size = cache_copy_buffer_size(blocking);
 -		void *buffer = texture_cache_steal_memory(buffer_size);
 -		short map_file_index = cached_map_files_find_free_map(header.size, header.scenario_type);
@@ -1703,18 +2055,18 @@ index 329aabd..2391533 100644
 +		map_file = cached_map_file_get(map_file_index);
 +		port_log("map copy: '%s' to place %d, %d KB", stripped_name, map_file_index, header.size >> 10);
  
-@@ -830,2 +918,3 @@ void cache_files_precache_map_end(
+@@ -830,2 +919,3 @@ void cache_files_precache_map_end(
  	cache_copy_end();
 +	port_log("map copy: thread ended");
  	texture_cache_return_memory();
-@@ -1045,3 +1134,5 @@ static unsigned long __stdcall cache_file_windows_thread_proc(
+@@ -1045,3 +1135,5 @@ static unsigned long __stdcall cache_file_windows_thread_proc(
  
 -		while (WaitForSingleObjectEx(cache_file_globals.sleep_event, INFINITE, TRUE) == WAIT_IO_COMPLETION);
 +		while (WaitForSingleObjectEx(cache_file_globals.sleep_event, INFINITE, TRUE) == WAIT_IO_COMPLETION && !pace6_held);
 +
 +		pace6_held = FALSE;
  
-@@ -1053,3 +1144,26 @@ static unsigned long __stdcall cache_file_windows_thread_proc(
+@@ -1053,3 +1145,26 @@ static unsigned long __stdcall cache_file_windows_thread_proc(
  
 -			for (request_index = 0; request_index < MAXIMUM_SIMULTANEOUS_CACHE_REQUESTS; request_index++)
 +			if (port_opt[O_pace6_reads])
@@ -1742,12 +2094,12 @@ index 329aabd..2391533 100644
 +			}
 +			else for (request_index = 0; request_index < MAXIMUM_SIMULTANEOUS_CACHE_REQUESTS; request_index++)
  			{
-@@ -1070,2 +1184,4 @@ static unsigned long __stdcall cache_file_windows_thread_proc(
+@@ -1070,2 +1185,4 @@ static unsigned long __stdcall cache_file_windows_thread_proc(
  				best_request->running = TRUE;
 +				pace6_running++;
 +				port_probe8_issued((int)(best_request - cache_file_globals.requests));
  				cached_map_issue_async_read(
-@@ -1096,2 +1212,11 @@ static void __stdcall cache_file_read_io_completion_routine(
+@@ -1096,2 +1213,11 @@ static void __stdcall cache_file_read_io_completion_routine(
  	match_assert("c:\\halo\\SOURCE\\cache\\cache_files_windows.c", MATCH_LINE_NTSC(1338, 1389), finished_request->overlapped.hEvent);
 +	pace6_running--;
 +	port_probe8_done((int)(finished_request - cache_file_globals.requests), pace6_asked[finished_request - cache_file_globals.requests], finished_request->overlapped.Offset, bytes_transferred, finished_request->overlapped.hEvent, pace6_running);
@@ -2387,7 +2739,7 @@ index df02c8c..e14d92a 100644
 +
  			if (!TEST_FLAG(point->flags, _contrail_point_living_dead_bit))
 diff --git a/source/effects/decals.c b/source/effects/decals.c
-index 39373ea..707c387 100644
+index 39373ea..12775e0 100644
 --- a/source/effects/decals.c
 +++ b/source/effects/decals.c
 @@ -205,2 +205,6 @@ static real_rectangle2d *decal_sprite_get_bounds(
@@ -2479,7 +2831,7 @@ index 39373ea..707c387 100644
 @@ -926,3 +952,3 @@ static void decal_clip_to_surface(
  							short queue_index;
 -							long adjacent_surface_index = edge->surface_indices[!forward];
-+							long adjacent_surface_index = COL_EDGE_SURFACE(edge, !forward);
++							long adjacent_surface_index = COL_EDGE_SURFACE_OR_NONE(edge, !forward);
  
 @@ -949,3 +975,3 @@ static void decal_clip_to_surface(
  				points = clipped_points;
@@ -2522,7 +2874,7 @@ index 39373ea..707c387 100644
 @@ -1023,3 +1049,3 @@ static void decal_clip_to_surface(
  						short queue_index;
 -						long adjacent_surface_index = edge->surface_indices[!forward];
-+						long adjacent_surface_index = COL_EDGE_SURFACE(edge, !forward);
++						long adjacent_surface_index = COL_EDGE_SURFACE_OR_NONE(edge, !forward);
  
 @@ -1040,5 +1066,5 @@ static void decal_clip_to_surface(
  
@@ -3244,29 +3596,74 @@ index 62508e7..6557aad 100644
 +		}
  		game_frame(game_time_get_speed() * time_delta_sec);
 diff --git a/source/game/player_control.c b/source/game/player_control.c
-index 06e776d..984ad7d 100644
+index 06e776d..9c0797d 100644
 --- a/source/game/player_control.c
 +++ b/source/game/player_control.c
-@@ -382,3 +382,3 @@ static void get_local_player_input_blob(
+@@ -140,2 +140,5 @@ static void player_control_action_test_check_reset_input_blob(struct input_blob
+ static void get_local_player_input_blob(short local_player_index, real seconds_elapsed, struct input_blob *input);
++/* The game counts some things per turn of its main loop, which was a 30th of a second or longer. At 60 pictures a second a turn is half of that: counted as such, 1 at most */
++#define PORT_TURN(seconds) MIN((seconds) * 30.f, 1.f)
++static real port_turn = 1.f, port_action_held[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS], port_level_time[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS];
+ static void player_control_modify_desired_angles(short local_player_index, real delta_yaw, real delta_pitch);
+@@ -382,3 +385,3 @@ static void get_local_player_input_blob(
  				{
 -					struct unit_datum *parent = unit_get(unit->object.parent_object_index, _object_mask_unit);
 +					struct unit_datum *parent = ((struct unit_datum *)object_get_and_verify_type(unit->object.parent_object_index, _object_mask_unit));
  					struct unit_definition *definition = unit_definition_get(parent->definition_index);
-@@ -614,2 +614,3 @@ static void get_local_player_input_blob(
+@@ -550,3 +553,4 @@ static void get_local_player_input_blob(
+ 				SET_FLAG(input->unit_control_flags, _unit_control_action_bit, buttons[_button_action_reload]);
+-				SET_FLAG(input->unit_control_flags, _unit_control_swap_weapons_bit, buttons[_button_action_reload] >= constants->minimum_weapon_swap_ticks);
++				port_action_held[local_player_index] = buttons[_button_action_reload] ? MIN(port_action_held[local_player_index] + PORT_TURN(seconds_elapsed), 255.f) : 0.f;
++				SET_FLAG(input->unit_control_flags, _unit_control_swap_weapons_bit, port_action_held[local_player_index] > constants->minimum_weapon_swap_ticks - .25f);
+ 				SET_FLAG(input->unit_control_flags, _unit_control_integrated_light_bit, buttons[_button_flashlight]);
+@@ -614,2 +618,3 @@ static void get_local_player_input_blob(
  
 +#include "../../../port/bot.h"
  static void handle_one_player_input(
-@@ -625,2 +626,3 @@ static void handle_one_player_input(
+@@ -625,2 +630,3 @@ static void handle_one_player_input(
  	get_local_player_input_blob(local_player_index, seconds_elapsed, &input);
 +	port_bot(local_player_index, seconds_elapsed, &input);
  
-@@ -947,3 +949,3 @@ static void player_control_modify_desired_angles(
+@@ -698,3 +704,5 @@ static void handle_one_player_input(
+ 		{
++			port_turn = PORT_TURN(seconds_elapsed);
+ 			player_control_modify_desired_angles(local_player_index, input.facing_delta.yaw, input.facing_delta.pitch);
++			port_turn = 1.f;
+ 		}
+@@ -705,3 +713,4 @@ static void handle_one_player_input(
+ 			{
+-				player->autolevel_ticks = (char)PIN(player->autolevel_ticks + 1, 0, CHAR_MAX);
++				port_level_time[local_player_index] = MIN(port_level_time[local_player_index] + PORT_TURN(seconds_elapsed), CHAR_MAX);
++				player->autolevel_ticks = (char)PIN(port_level_time[local_player_index] + .25f, 0, CHAR_MAX);
+ 				player->use_autolevel = player->autolevel_ticks > constants->minimum_autolevel_enabled_ticks;
+@@ -711,2 +720,3 @@ static void handle_one_player_input(
+ 				player->autolevel_ticks = 0;
++				port_level_time[local_player_index] = 0.f;
+ 				player->use_autolevel = FALSE;
+@@ -947,3 +957,3 @@ static void player_control_modify_desired_angles(
  	{
 -		struct unit_datum const *unit = unit_get(camera_info.unit_index, _object_mask_unit);
 +		struct unit_datum const *unit = ((struct unit_datum *)object_get_and_verify_type(camera_info.unit_index, _object_mask_unit));
  		struct unit_definition const *definition = unit_definition_get(unit->definition_index);
+@@ -1038,3 +1048,3 @@ static void player_control_modify_desired_angles(
+ 
+-				interpolate_scalar(&player->desired_angles.pitch, autolevel_pitch, pitch_error * autolevel_scale * magnitude3d(&unit->object.translational_velocity));
++				interpolate_scalar(&player->desired_angles.pitch, autolevel_pitch, pitch_error * autolevel_scale * magnitude3d(&unit->object.translational_velocity) * port_turn);
+ 			}
+@@ -1042,3 +1052,3 @@ static void player_control_modify_desired_angles(
+ 			{
+-				interpolate_scalar(&player->desired_angles.pitch, autolevel_pitch, pitch_error * constants->look_autolevel_scale * magnitude3d(&unit->object.translational_velocity));
++				interpolate_scalar(&player->desired_angles.pitch, autolevel_pitch, pitch_error * constants->look_autolevel_scale * magnitude3d(&unit->object.translational_velocity) * port_turn);
+ 			}
+@@ -1049,4 +1059,4 @@ static void player_control_modify_desired_angles(
+ 
+-	interpolate_scalar(&player->pitch_minimum, pitch_minimum, _pi / 256.f);
+-	interpolate_scalar(&player->pitch_maximum, pitch_maximum, _pi / 256.f);
++	interpolate_scalar(&player->pitch_minimum, pitch_minimum, _pi / 256.f * port_turn);
++	interpolate_scalar(&player->pitch_maximum, pitch_maximum, _pi / 256.f * port_turn);
+ 	player->desired_angles.pitch += delta_pitch;
 diff --git a/source/game/player_queues_new.c b/source/game/player_queues_new.c
-index 85bc922..b0ba0cc 100644
+index 85bc922..251e99d 100644
 --- a/source/game/player_queues_new.c
 +++ b/source/game/player_queues_new.c
 @@ -27,3 +27,4 @@ enum
@@ -3333,7 +3730,11 @@ index 85bc922..b0ba0cc 100644
 +	}
 +
  	if (update_client_globals.queues)
-@@ -577,3 +603,6 @@ static struct update *update_client_get_update(
+@@ -329,2 +355,3 @@ void update_client_start(
+ 	match_assert("c:\\halo\\SOURCE\\game\\player_queues_new.c", 360, update_client_globals.initialized);
++	if (game_connection() != _game_connection_local) port_client_updates_grow();	/* now, not in the middle of a match, where an update would be lost if the memory was not there */
+ 
+@@ -577,3 +604,6 @@ static struct update *update_client_get_update(
  {
 -	return (update_number >= update_client_globals.next_update_number_to_dequeue && update_number < update_client_globals.next_update_number_to_dequeue + MAXIMUM_NUMBER_OF_CLIENT_UPDATES) ? &update_client_globals.updates[update_number & (MAXIMUM_NUMBER_OF_CLIENT_UPDATES - 1)] : NULL;
 +	long ahead = update_number - update_client_globals.next_update_number_to_dequeue;
@@ -3614,26 +4015,285 @@ index c681cee..0ebf810 100644
 +	port_anchor = 0.f;
  	terminal_draw();
 diff --git a/source/interface/marketing_and_strategic_business_development.c b/source/interface/marketing_and_strategic_business_development.c
-index 9d1370c..12753b8 100644
+index 9d1370c..0cece90 100644
 --- a/source/interface/marketing_and_strategic_business_development.c
 +++ b/source/interface/marketing_and_strategic_business_development.c
-@@ -57,2 +57,3 @@ boolean xbox_demos_available(
- #include "rasterizer/xbox/rasterizer_xbox.h"
-+void port_large_off(void);
- 
-@@ -66,5 +67,5 @@ void xbox_demos_launch(
- 		clean_up_for_image_launch();
+@@ -1,136 +1,139 @@
+-/*
+-MARKETING_AND_STRATEGIC_BUSINESS_DEVELOPMENT.C
+-*/
+-
+-/* ---------- headers */
+-
+-#include "cseries.h"
+-#include "marketing_and_strategic_business_development.h"
+-#include "interface.h"
+-#include "ui_widget.h"
+-#include "ai_scenario_definitions.h"
+-#include "game_globals.h"
+-#include "damage.h"
+-#include "breakable_surfaces.h"
+-#include "scenario.h"
+-#include "network_game_globals.h"
+-#include "unicode.h"
+-#include "input.h"
+-#include "sound_manager.h"
+-#include "player_profile.h"
+-#include "saved_game_files.h"
+-#include "physical_memory_map.h"
+-
+-/* ---------- prototypes */
+-
+-static void clean_up_for_image_launch(void);
+-
+-/* ---------- globals */
+-
+-static boolean bss_00453ccc;
+-static boolean data_002fd5a0 = TRUE;
+-
+-/* ---------- public code */
+-
+-boolean xbox_demos_available(
+-	void)
+-{
+-	struct file_reference file;
+-	
+-	if (data_002fd5a0==TRUE)
+-	{
+-		if (file_reference_create_from_path(&file, "d:\\XDemos\\XDemos.xbe", FALSE))
+-		{
+-			if (file_exists(&file))
+-			{
+-				bss_00453ccc = TRUE;
+-			}
+-		}
+-
+-		data_002fd5a0 = FALSE;
+-	}
+-
+-	return bss_00453ccc;
+-}
+-
+-/* must include here to preserve order */
+-#include "rasterizer/xbox/rasterizer_xbox.h"
+-
+-void xbox_demos_launch(
+-	void)
+-{
+-	if (xbox_demos_available())
+-	{
+-		LAUNCH_DATA launch_data = {0};
+-
+-		clean_up_for_image_launch();
 -		XLaunchNewImageA("d:\\XDemos\\XDemos.xbe", &launch_data);
-+		port_large_off(), XLaunchNewImageA("d:\\XDemos\\XDemos.xbe", &launch_data);
- 
+-
 -		XLaunchNewImageA(NULL, &launch_data);
-+		port_large_off(), XLaunchNewImageA(NULL, &launch_data);
- 
-@@ -107,3 +108,3 @@ void xbox_dashboard_launch(
- 
+-
+-		while (TRUE)
+-		{
+-			;
+-		}
+-	}
+-	else
+-	{
+-		error(_error_silent, "XDEMOS not found!");
+-	}
+-
+-	return;
+-}
+-
+-void xbox_dashboard_launch(
+-	void)
+-{
+-	LAUNCH_DATA launch_data = {0};
+-	long abort_error;
+-
+-	clean_up_for_image_launch();
+-
+-	abort_error = dashboard_abort_error;
+-	switch (abort_error)
+-	{
+-	case 0x21:
+-	case 0x22:
+-	{
+-		((PLD_LAUNCH_DASHBOARD)&launch_data)->dwReason = XLD_LAUNCH_DASHBOARD_MEMORY;
+-		break;
+-	}
+-	case 0x23:
+-	{
+-		((PLD_LAUNCH_DASHBOARD)&launch_data)->dwReason = XLD_LAUNCH_DASHBOARD_MAIN_MENU;
+-		break;
+-	}
+-	}
+-
 -	XLaunchNewImageA(NULL, &launch_data);
-+	port_large_off(), XLaunchNewImageA(NULL, &launch_data);
- 
+-
+-	while (TRUE)
+-	{
+-		;
+-	}
+-
+-	return;
+-}
+-
+-/* ---------- private code */
+-
+-static void clean_up_for_image_launch(
+-	void)
+-{
+-	error(_error_silent, "preparing for XLaunchNewImage()...");
+-	saved_game_files_take_mutex();
+-
+-	if (cache_files_precache_in_progress())
+-	{
+-		error(_error_silent, "stopping map file precaching...");
+-		cache_files_precache_map_end();
+-	}
+-
+-	if (FAILED(IDirect3DDevice8_PersistDisplay(global_d3d_device)))
+-	{
+-		match_vhalt("c:\\halo\\SOURCE\\interface\\marketing_and_strategic_business_development.c", 64, "IDirect3DDevice8_PersistDisplay() failed in clean_up_for_image_launch()");
+-	}
+-}
++/*
++MARKETING_AND_STRATEGIC_BUSINESS_DEVELOPMENT.C
++*/
++
++/* ---------- headers */
++
++#include "cseries.h"
++#include "marketing_and_strategic_business_development.h"
++#include "interface.h"
++#include "ui_widget.h"
++#include "ai_scenario_definitions.h"
++#include "game_globals.h"
++#include "damage.h"
++#include "breakable_surfaces.h"
++#include "scenario.h"
++#include "network_game_globals.h"
++#include "unicode.h"
++#include "input.h"
++#include "sound_manager.h"
++#include "player_profile.h"
++#include "saved_game_files.h"
++#include "physical_memory_map.h"
++
++/* ---------- prototypes */
++
++static void clean_up_for_image_launch(void);
++
++/* ---------- globals */
++
++static boolean bss_00453ccc;
++static boolean data_002fd5a0 = TRUE;
++
++/* ---------- public code */
++
++boolean xbox_demos_available(
++	void)
++{
++	struct file_reference file;
++	
++	if (data_002fd5a0==TRUE)
++	{
++		if (file_reference_create_from_path(&file, "d:\\XDemos\\XDemos.xbe", FALSE))
++		{
++			if (file_exists(&file))
++			{
++				bss_00453ccc = TRUE;
++			}
++		}
++
++		data_002fd5a0 = FALSE;
++	}
++
++	return bss_00453ccc;
++}
++
++/* must include here to preserve order */
++#include "rasterizer/xbox/rasterizer_xbox.h"
++void port_large_off(void);
++
++void port_clock_stock(void);
++
++void xbox_demos_launch(
++	void)
++{
++	if (xbox_demos_available())
++	{
++		LAUNCH_DATA launch_data = {0};
++
++		clean_up_for_image_launch();
++		port_clock_stock(), port_large_off(), XLaunchNewImageA("d:\\XDemos\\XDemos.xbe", &launch_data);
++
++		port_large_off(), XLaunchNewImageA(NULL, &launch_data);
++
++		while (TRUE)
++		{
++			;
++		}
++	}
++	else
++	{
++		error(_error_silent, "XDEMOS not found!");
++	}
++
++	return;
++}
++
++void xbox_dashboard_launch(
++	void)
++{
++	LAUNCH_DATA launch_data = {0};
++	long abort_error;
++
++	clean_up_for_image_launch();
++
++	abort_error = dashboard_abort_error;
++	switch (abort_error)
++	{
++	case 0x21:
++	case 0x22:
++	{
++		((PLD_LAUNCH_DASHBOARD)&launch_data)->dwReason = XLD_LAUNCH_DASHBOARD_MEMORY;
++		break;
++	}
++	case 0x23:
++	{
++		((PLD_LAUNCH_DASHBOARD)&launch_data)->dwReason = XLD_LAUNCH_DASHBOARD_MAIN_MENU;
++		break;
++	}
++	}
++
++	port_clock_stock(), port_large_off(), XLaunchNewImageA(NULL, &launch_data);
++
++	while (TRUE)
++	{
++		;
++	}
++
++	return;
++}
++
++/* ---------- private code */
++
++static void clean_up_for_image_launch(
++	void)
++{
++	error(_error_silent, "preparing for XLaunchNewImage()...");
++	saved_game_files_take_mutex();
++
++	if (cache_files_precache_in_progress())
++	{
++		error(_error_silent, "stopping map file precaching...");
++		cache_files_precache_map_end();
++	}
++
++	if (FAILED(IDirect3DDevice8_PersistDisplay(global_d3d_device)))
++	{
++		match_vhalt("c:\\halo\\SOURCE\\interface\\marketing_and_strategic_business_development.c", 64, "IDirect3DDevice8_PersistDisplay() failed in clean_up_for_image_launch()");
++	}
++}
 diff --git a/source/interface/motion_sensor.c b/source/interface/motion_sensor.c
 index d0e1c5a..531ed02 100644
 --- a/source/interface/motion_sensor.c
@@ -3711,7 +4371,7 @@ index d0e1c5a..531ed02 100644
 +					render_blip(sensor, _blip_type_custom, _hud_blip_type_medium, &blip_pos, relative_scale, fade, radius, sine(-sensor->yaw), cosine(-sensor->yaw));
  				}
 diff --git a/source/interface/progress_bar.c b/source/interface/progress_bar.c
-index 6048ed6..fece628 100644
+index 6048ed6..b880a08 100644
 --- a/source/interface/progress_bar.c
 +++ b/source/interface/progress_bar.c
 @@ -99,2 +99,24 @@ unsigned long current_time;
@@ -3739,17 +4399,31 @@ index 6048ed6..fece628 100644
 +}
 +
  static boolean progress_bar_enabled = TRUE;	/* fake name */
-@@ -410,3 +432,3 @@ static void this_is_awful(
+@@ -241,2 +263,3 @@ void progress_bar_begin(
+ 	progress_bar_active = TRUE;
++	{ extern int port_loading_waited; port_loading_waited = 1; }	/* no sleep before the first picture: it waits for the screen soon enough */
+ 	SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+@@ -410,3 +433,3 @@ static void this_is_awful(
  	texture->Lock = 0;
 -	texture->Size =
 +	texture->Size = port_hd ? surface->Size :
  		(RASTERIZER_TARGET_RENDER_PRIMARY_WIDTH - 1) |
-@@ -418,3 +440,3 @@ static void this_is_awful(
+@@ -418,3 +441,3 @@ static void this_is_awful(
  		(2 << D3DFORMAT_DIMENSION_SHIFT) |
 -		(D3DFMT_LIN_A8R8G8B8 << D3DFORMAT_FORMAT_SHIFT) |
 +		(port_hd ? surface->Format & 0xff00 : D3DFMT_LIN_A8R8G8B8 << D3DFORMAT_FORMAT_SHIFT) |
  		(1 << D3DFORMAT_MIPMAP_SHIFT);
-@@ -428,6 +450,9 @@ static void do_convoluation_coords(
+@@ -424,2 +447,9 @@ static void this_is_awful(
+ 
++extern void __stdcall port_SetScissors(unsigned long, int, D3DRECT const *) __asm__("_D3DDevice_SetScissors@12");
++int port_loading_waited;
++/* The loading screen moves by a step per picture, made for the 30 to 37 pictures a second it had with its sleep. At 60 every step is that much smaller (0.6); at 30 it is the game's own (1).
++   All belong together: the zoom, the fade, the light of the logo (each picture adds to what is left of those before), the smoothing and the wobble */
++static real port_pace = 1.f;
++static real port_from_x, port_from_y;		/* where the picture that is read begins on the screen */
++
+ static void do_convoluation_coords(
+@@ -428,6 +458,9 @@ static void do_convoluation_coords(
  {
 -	IDirect3DDevice8_SetVertexData2f(global_d3d_device, D3DVSDE_TEXCOORD0, x - convolution_offset, convolution_offset + y);
 -	IDirect3DDevice8_SetVertexData2f(global_d3d_device, D3DVSDE_TEXCOORD1, x - convolution_offset, y - convolution_offset);
@@ -3758,25 +4432,103 @@ index 6048ed6..fece628 100644
 +	/* the previous frame is read from the screen buffer, which can be larger than the frame that is drawn */
 +	real const sx = port_hd ? (real)(port_narrow ? PORT_SCREEN_W : PORT_OUT_W) / RASTERIZER_TARGET_RENDER_PRIMARY_WIDTH : 1.f, sy = port_hd ? (real)PORT_OUT_H / RASTERIZER_TARGET_RENDER_PRIMARY_HEIGHT : 1.f;
 +
-+	IDirect3DDevice8_SetVertexData2f(global_d3d_device, D3DVSDE_TEXCOORD0, (x - convolution_offset) * sx, (convolution_offset + y) * sy);
-+	IDirect3DDevice8_SetVertexData2f(global_d3d_device, D3DVSDE_TEXCOORD1, (x - convolution_offset) * sx, (y - convolution_offset) * sy);
-+	IDirect3DDevice8_SetVertexData2f(global_d3d_device, D3DVSDE_TEXCOORD2, (convolution_offset + x) * sx, (y - convolution_offset) * sy);
-+	IDirect3DDevice8_SetVertexData2f(global_d3d_device, D3DVSDE_TEXCOORD3, (convolution_offset + x) * sx, (convolution_offset + y) * sy);
++	IDirect3DDevice8_SetVertexData2f(global_d3d_device, D3DVSDE_TEXCOORD0, (x - convolution_offset) * sx - port_from_x, (convolution_offset + y) * sy - port_from_y);
++	IDirect3DDevice8_SetVertexData2f(global_d3d_device, D3DVSDE_TEXCOORD1, (x - convolution_offset) * sx - port_from_x, (y - convolution_offset) * sy - port_from_y);
++	IDirect3DDevice8_SetVertexData2f(global_d3d_device, D3DVSDE_TEXCOORD2, (convolution_offset + x) * sx - port_from_x, (y - convolution_offset) * sy - port_from_y);
++	IDirect3DDevice8_SetVertexData2f(global_d3d_device, D3DVSDE_TEXCOORD3, (convolution_offset + x) * sx - port_from_x, (convolution_offset + y) * sy - port_from_y);
  
-@@ -465,2 +490,6 @@ static void draw_fade_layer(
+@@ -448,13 +481,13 @@ static void draw_fade_layer(
+ 	IDirect3DDevice8_SetVertexData4f(global_d3d_device, D3DVSDE_DIFFUSE, 254.f / 255.f, 254.f / 255.f, 1.f, alpha);
+-	do_convoluation_coords(3.f, 0.f);
+-	y0 = (1.f - y_offset) / 128.f + 1.f;
+-	x0 = (-1.f - x_offset) / 128.f - 1.f;
++	do_convoluation_coords(3.f * port_pace, 0.f);
++	y0 = (1.f - y_offset) * port_pace / 128.f + 1.f;
++	x0 = (-1.f - x_offset) * port_pace / 128.f - 1.f;
+ 	IDirect3DDevice8_SetVertexData4f(global_d3d_device, D3DVSDE_VERTEX, x0, y0, .5f, 1.f);
+-	do_convoluation_coords(637.f, 0.f);
+-	x1 = (1.f - x_offset) / 128.f + 1.f;
++	do_convoluation_coords(640.f - 3.f * port_pace, 0.f);
++	x1 = (1.f - x_offset) * port_pace / 128.f + 1.f;
+ 	IDirect3DDevice8_SetVertexData4f(global_d3d_device, D3DVSDE_VERTEX, x1, y0, .5f, 1.f);
+-	do_convoluation_coords(637.f, RASTERIZER_TARGET_RENDER_PRIMARY_HEIGHT);
+-	y1 = (-1.f - y_offset) / 128.f - 1.f;
++	do_convoluation_coords(640.f - 3.f * port_pace, RASTERIZER_TARGET_RENDER_PRIMARY_HEIGHT);
++	y1 = (-1.f - y_offset) * port_pace / 128.f - 1.f;
+ 	IDirect3DDevice8_SetVertexData4f(global_d3d_device, D3DVSDE_VERTEX, x1, y1, .5f, 1.f);
+-	do_convoluation_coords(3.f, RASTERIZER_TARGET_RENDER_PRIMARY_HEIGHT);
++	do_convoluation_coords(3.f * port_pace, RASTERIZER_TARGET_RENDER_PRIMARY_HEIGHT);
+ 	IDirect3DDevice8_SetVertexData4f(global_d3d_device, D3DVSDE_VERTEX, x0, y1, .5f, 1.f);
+@@ -465,2 +498,6 @@ static void draw_fade_layer(
  
 +extern D3DSurface port_color, port_depth;
 +extern void port_middle_of(D3DSurface *to, D3DSurface const *whole);	/* port/hd.h: a 4:3 picture in the middle of a wide screen */
 +static D3DSurface port_front_middle, port_back_middle;
 +
  void progress_bar_enable(
-@@ -573,3 +602,4 @@ static void progress_bar_render(
+@@ -484,5 +521,10 @@ static void progress_bar_render(
+ 	static real wobble = 0.f;
++	real fade;
+ 
+-	wobble += .01f;
+-	t = (real)((sine(wobble) * .05 + t - last_t) * .2 + last_t);
++#ifndef PORT_PLAYER
++	{ extern void port_load_note(int); port_load_note(0); }
++#endif
++	port_pace = port_refresh == 60 && port_opt[O_fps60] ? .6f : 1.f;
++	wobble += .01f * port_pace;
++	t = (real)((sine(wobble) * .05 + t - last_t) * (port_pace == 1.f ? .2 : 1. - pow(.8, port_pace)) + last_t);
+ 
+@@ -496,2 +538,8 @@ static void progress_bar_render(
+ 	color.blue = (real)pow(sin(t * 3.14159), .9f);
++	fade = t < .9f ? .9f : .9f - (t - .9f) * 9.f;
++	if (port_pace != 1.f)
++	{
++		color.blue *= (1.f - (real)pow(.9, port_pace)) * 10.f;		/* smaller steps leave more of the pictures before: as bright in the end */
++		fade = fade > 0.f ? (real)pow(fade, port_pace) : 0.f;
++	}
+ 	color.green = color.blue;
+@@ -567,2 +615,7 @@ static void progress_bar_render(
+ 
++	{	/* with smaller steps of fading the last few levels of grey would round to themselves for ever: 7 of 255 instead of the game's 4. One level less in every eighth picture ends that */
++		static unsigned long count;
++
++		blur_shader.PSConstant0[0] = port_pace != 1.f && !(++count & 7) ? 0x00010101 : 0;
++	}
+ 	// Set Blur Effect, used on the previous frame (front buffer, the current surface)
+@@ -573,3 +626,4 @@ static void progress_bar_render(
  	// Data hack on the front_buffer to make it a usable texture
 -	this_is_awful(&front_buffer_texture, front_buffer);
 +	if (port_side) { port_middle_of(&port_front_middle, front_buffer); }
 +	this_is_awful(&front_buffer_texture, port_side ? &port_front_middle : front_buffer);
  
-@@ -605,2 +635,8 @@ static void progress_bar_render(
+@@ -587,9 +641,18 @@ static void progress_bar_render(
+ 	// Draw the fade effect with the blur
+-	if (t < .9f)
+-	{
+-		draw_fade_layer(0.f, 0.f, .9f);
+-	}
+-	else
+-	{
+-		draw_fade_layer(0.f, 0.f, .9f - (t - .9f) * 9.f);
++	draw_fade_layer(0.f, 0.f, fade);
++
++	{	/* the same again for the corner where the counter stands, from what was below it: it would leave a trail too */
++		extern int port_count_under(D3DBaseTexture **from, D3DRECT *place, int *x, int *y);
++		D3DBaseTexture *from; D3DRECT place; int x, y;
++
++		if (port_count_under(&from, &place, &x, &y))
++		{
++			if (from) for (stage = 0; stage < NUMBER_OF_TEXTURE_STAGES; stage++) IDirect3DDevice8_SetTexture(global_d3d_device, stage, from);
++			port_SetScissors(1, FALSE, &place);
++			IDirect3DDevice8_Clear(global_d3d_device, 1, &place, D3DCLEAR_TARGET, 0, 1.f, 0);
++			port_from_x = (real)x; port_from_y = (real)y;
++			draw_fade_layer(0.f, 0.f, fade);
++			port_from_x = port_from_y = 0.f;
++			port_SetScissors(0, FALSE, NULL);
++		}
+ 	}
+@@ -605,2 +668,8 @@ static void progress_bar_render(
  
 +	{
 +		D3DMATRIX port_projection = progress_bar_projection;
@@ -3785,11 +4537,20 @@ index 6048ed6..fece628 100644
 +		IDirect3DDevice8_SetTransform(global_d3d_device, D3DTS_PROJECTION, &port_projection);
 +	}
  	draw_initial_layer(&color, t);
-@@ -618,2 +654,3 @@ static void progress_bar_render(
+@@ -618,3 +687,12 @@ static void progress_bar_render(
  
 +	{ extern void port_vertex_programs_forget(void); port_vertex_programs_forget(); }
++#ifndef PORT_PLAYER
++	{ extern void port_load_note(int); port_load_note(1); }
++#endif
  	IDirect3DDevice8_BlockUntilVerticalBlank(global_d3d_device);
-@@ -665,11 +702,4 @@ static void progress_bar_uncompress_grayscale_buffer(
++	if (!port_opt[O_fps60] && port_refresh == 60) IDirect3DDevice8_BlockUntilVerticalBlank(global_d3d_device);	/* the player wants 30 */
++	port_loading_waited = 1;
++#ifndef PORT_PLAYER
++	{ extern void port_load_note(int); port_load_note(2); }
++#endif
+ 
+@@ -665,11 +743,4 @@ static void progress_bar_uncompress_grayscale_buffer(
  
 -	IDirect3DDevice8_CreateTexture(
 -		global_d3d_device,
@@ -3803,12 +4564,12 @@ index 6048ed6..fece628 100644
 +	port_lent = port_lists_lend();
 +	port_loading_texture(0, width, height, 0, texture);
  	IDirect3DTexture8_LockRect(*texture, 0, &locked_rect, NULL, 0);
-@@ -702,3 +732,3 @@ static void progress_bar_create_mask_texture(
+@@ -702,3 +773,3 @@ static void progress_bar_create_mask_texture(
  
 -	IDirect3DDevice8_CreateTexture(global_d3d_device, PROGRESS_BAR_MASK_TEXTURE_WIDTH, PROGRESS_BAR_MASK_TEXTURE_HEIGHT, 1, 0, D3DFMT_LIN_A8B8G8R8, 0, &progress_bar_mask_texture);
 +	port_loading_texture(1, PROGRESS_BAR_MASK_TEXTURE_WIDTH, PROGRESS_BAR_MASK_TEXTURE_HEIGHT, 384 * 1024, &progress_bar_mask_texture);
  	IDirect3DTexture8_LockRect(progress_bar_mask_texture, 0, &locked_rect, NULL, 0);
-@@ -743,2 +773,8 @@ void progress_bar_eachframe(
+@@ -743,2 +814,8 @@ void progress_bar_eachframe(
  
 +		if (port_lent)
 +		{
@@ -3817,12 +4578,27 @@ index 6048ed6..fece628 100644
 +		}
 +
  		if (progress_bar_texture)
-@@ -755,2 +791,4 @@ void progress_bar_eachframe(
+@@ -755,2 +832,4 @@ void progress_bar_eachframe(
  
 +		port_lists_take_back();
 +
  		if (progress_bar_texture)
-@@ -950,5 +988,6 @@ static void progress_bar_make_stuff_ready(
+@@ -817,3 +896,3 @@ static void progress_bar_make_stuff_ready(
+ 	blur_shader.PSCombinerCount = PS_COMBINERCOUNT(
+-		3,
++		4,
+ 		PS_COMBINERCOUNT_MUX_LSB | PS_COMBINERCOUNT_SAME_C0 | PS_COMBINERCOUNT_SAME_C1);
+@@ -849,2 +928,9 @@ static void progress_bar_make_stuff_ready(
+ 		PS_COMBINEROUTPUT_IDENTITY | PS_COMBINEROUTPUT_AB_MULTIPLY | PS_COMBINEROUTPUT_CD_MULTIPLY | PS_COMBINEROUTPUT_AB_CD_SUM);
++	/* what is left of the pictures before, less the constant: see progress_bar_render */
++	blur_shader.PSRGBInputs[3] = PS_COMBINERINPUTS(
++		PS_REGISTER_R0 | PS_CHANNEL_RGB | PS_INPUTMAPPING_SIGNED_IDENTITY,
++		PS_REGISTER_ONE,
++		PS_REGISTER_C0 | PS_CHANNEL_RGB | PS_INPUTMAPPING_SIGNED_NEGATE,
++		PS_REGISTER_ONE);
++	blur_shader.PSRGBOutputs[3] = blur_shader.PSRGBOutputs[2];
+ 	blur_shader.PSAlphaInputs[0] = PS_COMBINERINPUTS(
+@@ -950,5 +1036,6 @@ static void progress_bar_make_stuff_ready(
  		IDirect3DDevice8_GetBackBuffer(global_d3d_device, -1, D3DBACKBUFFER_TYPE_MONO, &front_buffer);
 -		IDirect3DDevice8_SetRenderTarget(global_d3d_device, front_buffer, depth_buffer);
 +		if (port_side) { port_middle_of(&port_front_middle, front_buffer); port_middle_of(&port_back_middle, back_buffer); front_buffer = &port_front_middle; back_buffer = &port_back_middle; }
@@ -3882,7 +4658,7 @@ index 61b540a..ffa946a 100644
 +void port_screen_input(struct widget_instance *list, short function);
  void ui_widgets_dispose(void);
 diff --git a/source/interface/ui_widget_event_handler_functions.c b/source/interface/ui_widget_event_handler_functions.c
-index e1d3aec..a176075 100644
+index e1d3aec..e62ae74 100644
 --- a/source/interface/ui_widget_event_handler_functions.c
 +++ b/source/interface/ui_widget_event_handler_functions.c
 @@ -641,3 +641,7 @@ boolean ui_widget_event_handler_function_invoke(
@@ -3894,6 +4670,14 @@ index e1d3aec..a176075 100644
 +	}
 +	else if (function >= 0 && function < NUMBEROF(event_handler_function_list))
  	{
+@@ -874,2 +878,3 @@ static boolean solo_level_set_next_map_name(
+ 		main_defer_map_map_change();
++		main_copy_early(1);
+ 	}
+@@ -4713,2 +4718,3 @@ static boolean new_campaign_decision(
+ 					main_defer_map_map_change();
++					main_copy_early(1);
+ 				}
 diff --git a/source/interface/ui_widget_game_data_input_functions.c b/source/interface/ui_widget_game_data_input_functions.c
 index ec6a598..9f7d375 100644
 --- a/source/interface/ui_widget_game_data_input_functions.c
@@ -3996,7 +4780,7 @@ index f4aea41..b55aa8c 100644
 +#endif
  	}
 diff --git a/source/main/main.c b/source/main/main.c
-index 9963887..cfc6384 100644
+index 9963887..72149da 100644
 --- a/source/main/main.c
 +++ b/source/main/main.c
 @@ -230,3 +230,3 @@ void main_loop(
@@ -4035,14 +4819,44 @@ index 9963887..cfc6384 100644
  
 +			port_stamp(P_wait);
  			main_rasterizer_throttle();
-@@ -991,3 +999,5 @@ static void main_queue_map_private(
+@@ -561,2 +569,18 @@ void main_defer_map_map_change(
+ 
++extern int port_setup13_holds;	/* port/setup13.c */
++/* The single player level that was chosen in the menu is copied while the player still chooses the difficulty (1) or the menu fades out (2), as the menu for several consoles always did it
++   (main_set_multiplayer_map_name). The loading screen takes over what is not finished: game_precache_new_map. Nothing happens when the level is in the cache.
++   Not at true 1080p: the copy would take the depth buffer away from the menu (main_queue_map_private) */
++void main_copy_early(
++	int when)
++{
++	if ((port_opt[O_around_early] & when) && main_globals.main_menu_scenario_loaded && game_connection()==_game_connection_local &&
++		!PORT_TRUE1080 && !port_setup13_holds && !bink_playback_active())
++	{
++		game_precache_new_map(main_globals.soloplayer_map_name, FALSE);
++	}
++
++	return;
++}
++
+ void main_set_multiplayer_map_name(
+@@ -991,3 +1015,5 @@ static void main_queue_map_private(
  
 -	if (!cache_files_precache_in_progress())
 +	/* true 1080p: the copy would take the depth buffer away in the middle of play. The level is copied when it is wanted, behind the loading screen */
 +	if (PORT_TRUE1080) main_globals.queue_map = FALSE;
 +	else if (!cache_files_precache_in_progress())
  	{
-@@ -1426,2 +1436,13 @@ short main_get_window_count(
+@@ -1340,2 +1366,5 @@ void compute_window_bounds(
+ 
++extern void port_sound_fade_later(int later);
++extern int port_sound_fading(void);
++extern void port_sound_fade_end(void);
+ void main_pregame_render(
+@@ -1351,3 +1380,3 @@ void main_pregame_render(
+ #endif
+-	sound_render();
++	if (!port_sound_fading()) sound_render();
+ 
+@@ -1426,2 +1455,13 @@ short main_get_window_count(
  
 +/* option pair4_sound: the sound manager's turn comes 30 times a second, as in the original game, not in each of the 60 pictures: it sits out a picture without a game
 +   step, never two in a row. (A function of its own: main_game_render keeps its shape, so that the compiler's profile still fits it) */
@@ -4056,78 +4870,100 @@ index 9963887..cfc6384 100644
 +}
 +
  static void main_game_render(
-@@ -1441,3 +1462,3 @@ static void main_game_render(
+@@ -1441,3 +1481,3 @@ static void main_game_render(
  #endif
 -	sound_render();
 +	port_sound_render();
  
-@@ -1583,2 +1604,3 @@ static void main_new_map(
+@@ -1583,2 +1623,3 @@ static void main_new_map(
  
 +extern void port_log(char const *, ...);
  static void main_change_map_name(
-@@ -1623,6 +1645,10 @@ static void main_change_map_name(
+@@ -1596,2 +1637,3 @@ static void main_change_map_name(
+ 				ui_widgets_set_fade_value(0.f);
++				main_copy_early(2);
+ 			}
+@@ -1623,6 +1665,13 @@ static void main_change_map_name(
  			options.difficulty = global_difficulty_level;
 +			port_log("map change: to %s", options.map_name);
++			port_sound_fade_later(TRUE);
  			game_dispose_from_old_map();
++			port_sound_fade_later(FALSE);
  			game_precache_new_map(options.map_name, TRUE);
++			port_sound_fade_end();
 +			port_log("map change: copy done, unload");
  			game_unload();
 +			port_log("map change: load");
  			main_new_map(&options);
 +			port_log("map change: loaded");
  
-@@ -1693,3 +1719,5 @@ static void main_saving_map_private(
+@@ -1693,3 +1742,5 @@ static void main_saving_map_private(
  {
 +	port_pace6_keep = (port_opt[O_pace6_save] & 2) && main_globals.halt_time_scale && !main_globals.restart_time;
  	game_state_save();
 +	port_pace6_keep = 0;
  	hud_autosave(FALSE);
-@@ -1762,3 +1790,6 @@ static void main_switch_to_structure_bsp_private(
+@@ -1703,3 +1754,13 @@ static void main_save_map_private(
+ {
+-	if (!game_time_get_paused())
++	static real turns;	/* all below is counted in turns of 30 a second */
++	boolean count = TRUE;
++
++	if (main_globals.save_map_safely)
++	{
++		turns += MIN(main_globals.seconds_elapsed * 30.f, 1.f);
++		count = turns > .99f;
++		if (count) turns = 0.f;
++	}
++
++	if (count && !game_time_get_paused())
+ 	{
+@@ -1762,3 +1823,6 @@ static void main_switch_to_structure_bsp_private(
  {
 +	unsigned pace6 = PACE6_NOW();
 +
  	scenario_switch_structure_bsp(main_globals.switch_to_structure_bsp_index);
 +	port_pace6_note(PACE6_BSP, pace6, main_globals.switch_to_structure_bsp_index);
  	main_globals.switch_to_structure_bsp_index = NONE;
-@@ -2077,3 +2108,3 @@ static void main_update_time(
+@@ -2077,3 +2141,3 @@ static void main_update_time(
  			short interval;
 -			short minimum_interval = VBLANKS_PER_SECOND/(rasterizer_globals.refresh_rate ? rasterizer_globals.refresh_rate : TICKS_PER_SECOND);
 +			short minimum_interval = MAX(1, port_refresh/(rasterizer_globals.refresh_rate ? rasterizer_globals.refresh_rate : port_opt[O_fps60] ? 60 : TICKS_PER_SECOND));
  
-@@ -2145,3 +2176,3 @@ static void main_update_time(
+@@ -2145,3 +2209,3 @@ static void main_update_time(
  
 -				frame_rate = best_interval==0 ? 999 : VBLANKS_PER_SECOND/best_interval;
 +				frame_rate = best_interval==0 ? 999 : port_refresh/best_interval;
  
-@@ -2225,3 +2256,3 @@ static void main_update_time(
+@@ -2225,3 +2289,3 @@ static void main_update_time(
  	{
 -		seconds_elapsed = (target_display_vblank_index-main_globals.last_vblank_index)*(1.f/VBLANKS_PER_SECOND);
 +		seconds_elapsed = (target_display_vblank_index-main_globals.last_vblank_index)*(1.f/port_refresh);
  	}
-@@ -2248,2 +2279,3 @@ static void main_update_time(
+@@ -2248,2 +2312,3 @@ static void main_update_time(
  	main_globals.last_vblank_index = target_display_vblank_index;
 +	if (port_opt[O_fixed] && port_opt[O_fixed] < 100) seconds_elapsed = port_opt[O_fixed]*(1.f/60.f);   /* 100: the real clock, but recorded */
  	main_globals.seconds_elapsed = seconds_elapsed;
-@@ -2257,2 +2289,4 @@ static void main_update_time(
+@@ -2257,2 +2322,4 @@ static void main_update_time(
  
 +int port_shown[8];
 +extern int port_queue;
  void main_rasterizer_throttle(
-@@ -2267,2 +2301,3 @@ void main_rasterizer_throttle(
+@@ -2267,2 +2334,3 @@ void main_rasterizer_throttle(
  
 +	port_refresh_measure((long)rasterizer_globals.vblank_index);
  	main_globals.last_achievable_vblank_index = rasterizer_globals.vblank_index+1;
-@@ -2275,3 +2310,3 @@ void main_rasterizer_throttle(
+@@ -2275,3 +2343,3 @@ void main_rasterizer_throttle(
  	{
 -		__int64 vblank_to_begin_present = main_globals.last_vblank_index-1;
 +		__int64 vblank_to_begin_present = main_globals.last_vblank_index-1-(port_opt[O_fps60] ? port_opt[O_ahead] + port_queue : 0);
  
-@@ -2473,3 +2508,3 @@ void main_framerate_render(
+@@ -2473,3 +2541,3 @@ void main_framerate_render(
  			{
 -				frame_rate = VBLANKS_PER_SECOND/main_globals.vblank_interval_current;
 +				frame_rate = port_refresh/main_globals.vblank_interval_current;
  			}
-@@ -2660,2 +2695,8 @@ void __cdecl main_vertical_blank_interrupt_handler(
+@@ -2660,2 +2728,8 @@ void __cdecl main_vertical_blank_interrupt_handler(
  	rasterizer_globals.vblank_index++;
 +	if (main_globals.vblank_flip_counter)
 +	{
@@ -4136,6 +4972,14 @@ index 9963887..cfc6384 100644
 +		if (n) { port_shown[MIN(up, 7)]++; up = 0; if (n > 1) port_shown[0] += n - 1; }
 +	}
  
+diff --git a/source/main/main.h b/source/main/main.h
+index a8800d7..426c6f2 100644
+--- a/source/main/main.h
++++ b/source/main/main.h
+@@ -40,2 +40,3 @@ void main_set_map_name(char const *name);
+ void main_defer_map_map_change(void);
++void main_copy_early(int when);
+ void main_set_multiplayer_map_name(char const *name);
 diff --git a/source/math/periodic_functions.c b/source/math/periodic_functions.c
 index cf98237..9662406 100644
 --- a/source/math/periodic_functions.c
@@ -4411,6 +5255,761 @@ index da71648..a2cb883 100644
  void lruv_block_touch(struct lruv_cache *cache, long block_index);
 +void port_lruv_block_old(struct lruv_cache *cache, long block_index);
  boolean lruv_block_touched(struct lruv_cache *cache, long block_index);
+diff --git a/source/memory/zlib/infblock.c b/source/memory/zlib/infblock.c
+index f4920fa..1ccc76c 100644
+--- a/source/memory/zlib/infblock.c
++++ b/source/memory/zlib/infblock.c
+@@ -104,2 +104,3 @@ uInt w;
+   }
++  w += w / 8 * 7;       /* inffast.c writes a few bytes too far, and the larger the window the seldomer it is emptied. The largest that MIN_ZLIB_BUFFER_SIZE has room for */
+   if ((s->window = (Bytef *)ZALLOC(z, 1, w)) == Z_NULL)
+diff --git a/source/memory/zlib/infcodes.c b/source/memory/zlib/infcodes.c
+index d4e5ee9..fcfa69e 100644
+--- a/source/memory/zlib/infcodes.c
++++ b/source/memory/zlib/infcodes.c
+@@ -105,6 +105,6 @@ int r;
+ #ifndef SLOW
+-      if (m >= 258 && n >= 10)
++      if (m >= FAST_OUT && n >= FAST_IN)
+       {
+         UPDATE
+-        r = inflate_fast(c->lbits, c->dbits, c->ltree, c->dtree, s, z);
++        r = inflate_fast(c->lbits, c->dbits, c->ltree, c->dtree, s, z, &c->len, &c->sub.copy.dist);
+         LOAD
+@@ -112,3 +112,5 @@ int r;
+         {
+-          c->mode = r == Z_STREAM_END ? WASH : BADCODE;
++          c->mode = r == Z_STREAM_END ? WASH : r == FAST_MATCH ? COPY : BADCODE;
++          if (r == FAST_MATCH)
++            r = Z_OK;
+           break;
+diff --git a/source/memory/zlib/inffast.c b/source/memory/zlib/inffast.c
+index 61a78ee..e49ceab 100644
+--- a/source/memory/zlib/inffast.c
++++ b/source/memory/zlib/inffast.c
+@@ -5,2 +5,8 @@
+ 
++/* Altered from zlib 1.1.3 for the copying of maps on the console's Pentium III. What comes out is the same to the byte:
++   - the bit buffer is filled by one unaligned read of four bytes instead of a loop over bytes, up to two literals per filling
++   - an entry of the tables is one word of four bytes (inftrees.h), so that they fit the first cache, and the low byte is the count the shift wants
++   - matches are copied four bytes at a time. Up to 7 bytes behind a match are overwritten: the window is larger than 32 KB (infblock.c), so nothing that a later match may ask for is lost
++   - it goes on until only a few bytes of the window are left; a match that does not fit is handed to inflate_codes */
++
+ #include "zutil.h"
+@@ -14,16 +20,19 @@ struct inflate_codes_state {int dummy;}; /* for buggy compilers */
+ 
+-/* simplify the use of the inflate_huft type with some defines */
+-#define exop word.what.Exop
+-#define bits word.what.Bits
++typedef uInt __attribute__((aligned(1), may_alias)) any_uInt;
++#define OFTEN(x) __builtin_expect(!!(x), 1)
++#define RARE(x) __builtin_expect(!!(x), 0)
+ 
+-/* macros for bit input with no checking and for returning unused bytes */
+-#define GRABBITS(j) {while(k<(j)){b|=((uLong)NEXTBYTE)<<k;k+=8;}}
+-#define UNGRAB {c=z->avail_in-n;c=(k>>3)<c?k>>3:c;n+=c;p-=c;k-=c<<3;}
++/* Only the low five bits of k count (0 to 31 bits are in b), so whole table entries can be taken off it. After FILL there are 24 to 31. The bits of b above k are already those that come next */
++#define FILL {b |= *(any_uInt *)p << (k & 31); p += (~k >> 3) & 3; k |= 24;}
++#define DUMP(e) {b >>= (e) & 31; k -= (e);}
++#define OP(e) ((e) >> 8 & 0xff)
++#define ENTRY(t) (*(any_uInt const *)(t))
+ 
+-/* Called with number of bytes left to write in window at least 258
+-   (the maximum string length) and number of input bytes available
+-   at least ten.  The ten bytes are six bytes for the longest length/
+-   distance pair plus four bytes for overloading the bit buffer. */
++/* k modulo 32 again, whole bytes that were not used given back, nothing above the k bits */
++#define LEAVE_FAST(result) { \
++  k &= 31; c = p - z->next_in; if (c > k >> 3) c = k >> 3; p -= c; k -= c << 3; b &= ((uLong)1 << k) - 1; \
++  n = z->avail_in - (p - z->next_in); UPDATE return result; }
+ 
+-int inflate_fast(bl, bd, tl, td, s, z)
++/* Called with at least FAST_OUT bytes left to write in the window and FAST_IN bytes of input. FAST_MATCH: *length and *distance are a match still to be copied */
++int inflate_fast(bl, bd, tl, td, s, z, length, distance)
+ uInt bl, bd;
+@@ -33,5 +42,5 @@ inflate_blocks_statef *s;
+ z_streamp z;
++uInt *length, *distance;
+ {
+-  inflate_huft *t;      /* temporary pointer */
+-  uInt e;               /* extra bits or operation */
++  uInt e;               /* table entry, then extra bits */
+   uLong b;              /* bit buffer */
+@@ -47,124 +56,139 @@ z_streamp z;
+   Bytef *r;             /* copy source pointer */
++  Bytef *last_in, *last_out, *end_out;
++  inflate_huft *t;
+ 
+-  /* load input, output, bit values */
+   LOAD
+-
+-  /* initialize masks */
+   ml = inflate_mask[bl];
+   md = inflate_mask[bd];
++  last_in = p + n - FAST_IN;
++  end_out = q + m;
++  last_out = end_out - FAST_OUT;
+ 
+-  /* do until not enough input or output space for fast loop */
+-  do {                          /* assume called with m >= 258 && n >= 10 */
+-    /* get literal/length code */
+-    GRABBITS(20)                /* max bits for literal/length code */
+-    if ((e = (t = tl + ((uInt)b & ml))->exop) == 0)
++  do {
++    FILL
++    e = ENTRY(tl + (b & ml));
++    if (!(e & 0xff00))
+     {
+-      DUMPBITS(t->bits)
+-      Tracevv((stderr, t->base >= 0x20 && t->base < 0x7f ?
+-                "inflate:         * literal '%c'\n" :
+-                "inflate:         * literal 0x%02x\n", t->base));
+-      *q++ = (Byte)t->base;
+-      m--;
+-      continue;
+-    }
+-    do {
+-      DUMPBITS(t->bits)
+-      if (e & 16)
++      DUMP(e)                   /* at most 9 */
++      *q++ = (Byte)(e >> 16);
++      e = ENTRY(tl + (b & ml));
++      if (!(e & 0xff00))
+       {
+-        /* get extra bits for length */
+-        e &= 15;
+-        c = t->base + ((uInt)b & inflate_mask[e]);
+-        DUMPBITS(e)
+-        Tracevv((stderr, "inflate:         * length %u\n", c));
+-
+-        /* decode distance base of block to copy */
+-        GRABBITS(15);           /* max bits for distance code */
+-        e = (t = td + ((uInt)b & md))->exop;
+-        do {
+-          DUMPBITS(t->bits)
+-          if (e & 16)
+-          {
+-            /* get extra bits to add to distance base */
+-            e &= 15;
+-            GRABBITS(e)         /* get extra bits (up to 13) */
+-            d = t->base + ((uInt)b & inflate_mask[e]);
+-            DUMPBITS(e)
+-            Tracevv((stderr, "inflate:         * distance %u\n", d));
+-
+-            /* do the copy */
+-            m -= c;
+-            if ((uInt)(q - s->window) >= d)     /* offset before dest */
+-            {                                   /*  just copy */
+-              r = q - d;
+-              *q++ = *r++;  c--;        /* minimum count is three, */
+-              *q++ = *r++;  c--;        /*  so unroll loop a little */
+-            }
+-            else                        /* else offset after destination */
+-            {
+-              e = d - (uInt)(q - s->window); /* bytes from offset to end */
+-              r = s->end - e;           /* pointer to offset */
+-              if (c > e)                /* if source crosses, */
+-              {
+-                c -= e;                 /* copy to end of window */
+-                do {
+-                  *q++ = *r++;
+-                } while (--e);
+-                r = s->window;          /* copy rest from start of window */
+-              }
+-            }
+-            do {                        /* copy all or what's left */
+-              *q++ = *r++;
+-            } while (--c);
+-            break;
+-          }
+-          else if ((e & 64) == 0)
+-          {
+-            t += t->base;
+-            e = (t += ((uInt)b & inflate_mask[e]))->exop;
+-          }
+-          else
+-          {
+-            z->msg = (char*)"invalid distance code";
+-            UNGRAB
+-            UPDATE
+-            return Z_DATA_ERROR;
+-          }
+-        } while (1);
+-        break;
++        DUMP(e)
++        *q++ = (Byte)(e >> 16);
++        continue;
+       }
+-      if ((e & 64) == 0)
++      FILL
++    }
++    if (!(e & 16 << 8))
++    {
++      if (!(e & 64 << 8))       /* next table; its entries hold what is left of a code of at most 15 bits */
+       {
+-        t += t->base;
+-        if ((e = (t += ((uInt)b & inflate_mask[e]))->exop) == 0)
++        t = tl + (b & ml);
++        do {
++          DUMP(e)
++          t += e >> 16;
++          t += b & inflate_mask[OP(e)];
++          e = ENTRY(t);
++        } while (!(e & (16 | 64) << 8) && e & 0xff00);
++        if (!(e & 0xff00))
+         {
+-          DUMPBITS(t->bits)
+-          Tracevv((stderr, t->base >= 0x20 && t->base < 0x7f ?
+-                    "inflate:         * literal '%c'\n" :
+-                    "inflate:         * literal 0x%02x\n", t->base));
+-          *q++ = (Byte)t->base;
+-          m--;
+-          break;
++          DUMP(e)
++          *q++ = (Byte)(e >> 16);
++          continue;
+         }
+       }
+-      else if (e & 32)
++      if (!(e & 16 << 8))
+       {
+-        Tracevv((stderr, "inflate:         * end of block\n"));
+-        UNGRAB
+-        UPDATE
+-        return Z_STREAM_END;
++        DUMP(e)
++        if (e & 32 << 8)        /* end of block */
++          LEAVE_FAST(Z_STREAM_END)
++        z->msg = (char*)"invalid literal/length code";
++        LEAVE_FAST(Z_DATA_ERROR)
+       }
+-      else
++    }
++
++    /* length: at most 15 + 5 bits */
++    DUMP(e)
++    c = e >> 16;
++    e = e >> 8 & 15;
++    c += b & inflate_mask[e];
++    DUMP(e)
++
++    FILL
++    t = td + (b & md);
++    e = ENTRY(t);
++    while (RARE(!(e & 16 << 8)))
++    {
++      DUMP(e)
++      if (e & 64 << 8)
+       {
+-        z->msg = (char*)"invalid literal/length code";
+-        UNGRAB
+-        UPDATE
+-        return Z_DATA_ERROR;
++        z->msg = (char*)"invalid distance code";
++        LEAVE_FAST(Z_DATA_ERROR)
+       }
+-    } while (1);
+-  } while (m >= 258 && n >= 10);
++      t += e >> 16;
++      t += b & inflate_mask[OP(e)];
++      e = ENTRY(t);
++    }
++    DUMP(e)
++    d = e >> 16;
++    e = e >> 8 & 15;
++    if (RARE((k & 31) < e))
++      FILL
++    d += b & inflate_mask[e];
++    DUMP(e)
++
++    if (RARE(c + 8 > (uInt)(end_out - q)))
++    {
++      *length = c;
++      *distance = d;
++      LEAVE_FAST(FAST_MATCH)
++    }
++    r = q - d;
++    if (RARE((uInt)(q - s->window) < d))
++    {
++      r += s->end - s->window;  /* from before the wrap: ahead of q by more than a match */
++      if (RARE((uInt)(s->end - r) < c))
++      {
++        *length = c;
++        *distance = d;
++        LEAVE_FAST(FAST_MATCH)
++      }
++    }
++    else if (d < c && d & 3)
++    { /* runs whose period is no multiple of four */
++      if (d <= 2)
++      {
++        e = d == 1 ? *r * 0x01010101u : *(unsigned short __attribute__((aligned(1), may_alias)) *)r * 0x00010001u;
++        r = q; q += c;
++        do {
++          *(any_uInt *)r = e;
++          r += 4;
++        } while (r < q);
++        continue;
++      }
++      do {
++        *q++ = *r++;
++      } while (--c);
++      continue;
++    }
++    /* a word read here was written as one word, or long ago */
++    c += (uInt)q;
++    *(any_uInt *)q = *(any_uInt *)r;
++    *(any_uInt *)(q + 4) = *(any_uInt *)(r + 4);
++    q += 8;
++    if ((uInt)q < c)
++    {
++      r += 8;
++      do {
++        *(any_uInt *)q = *(any_uInt *)r;
++        r += 4;
++        q += 4;
++      } while ((uInt)q < c);
++    }
++    q = (Bytef *)c;
++  } while (OFTEN(q <= last_out) && OFTEN(p <= last_in));
+ 
+   /* not enough input or output--restore pointers and return */
+-  UNGRAB
+-  UPDATE
+-  return Z_OK;
++  LEAVE_FAST(Z_OK)
+ }
+diff --git a/source/memory/zlib/inffast.h b/source/memory/zlib/inffast.h
+index 8facec5..3b94d25 100644
+--- a/source/memory/zlib/inffast.h
++++ b/source/memory/zlib/inffast.h
+@@ -16,2 +16,8 @@ extern int inflate_fast OF((
+     inflate_blocks_statef *,
+-    z_streamp ));
++    z_streamp ,
++    uInt *,                     /* length and distance of a match left over */
++    uInt *));
++
++#define FAST_IN 16              /* what one round may read, with the read ahead */
++#define FAST_OUT 10             /* what one round may write without a match */
++#define FAST_MATCH 100          /* one more result of inflate_fast */
+diff --git a/source/memory/zlib/inffixed.h b/source/memory/zlib/inffixed.h
+index 77f7e76..08b03ec 100644
+--- a/source/memory/zlib/inffixed.h
++++ b/source/memory/zlib/inffixed.h
+@@ -12,140 +12,140 @@ local uInt fixed_bd = 5;
+ local inflate_huft fixed_tl[] = {
+-    {{{96,7}},256}, {{{0,8}},80}, {{{0,8}},16}, {{{84,8}},115},
+-    {{{82,7}},31}, {{{0,8}},112}, {{{0,8}},48}, {{{0,9}},192},
+-    {{{80,7}},10}, {{{0,8}},96}, {{{0,8}},32}, {{{0,9}},160},
+-    {{{0,8}},0}, {{{0,8}},128}, {{{0,8}},64}, {{{0,9}},224},
+-    {{{80,7}},6}, {{{0,8}},88}, {{{0,8}},24}, {{{0,9}},144},
+-    {{{83,7}},59}, {{{0,8}},120}, {{{0,8}},56}, {{{0,9}},208},
+-    {{{81,7}},17}, {{{0,8}},104}, {{{0,8}},40}, {{{0,9}},176},
+-    {{{0,8}},8}, {{{0,8}},136}, {{{0,8}},72}, {{{0,9}},240},
+-    {{{80,7}},4}, {{{0,8}},84}, {{{0,8}},20}, {{{85,8}},227},
+-    {{{83,7}},43}, {{{0,8}},116}, {{{0,8}},52}, {{{0,9}},200},
+-    {{{81,7}},13}, {{{0,8}},100}, {{{0,8}},36}, {{{0,9}},168},
+-    {{{0,8}},4}, {{{0,8}},132}, {{{0,8}},68}, {{{0,9}},232},
+-    {{{80,7}},8}, {{{0,8}},92}, {{{0,8}},28}, {{{0,9}},152},
+-    {{{84,7}},83}, {{{0,8}},124}, {{{0,8}},60}, {{{0,9}},216},
+-    {{{82,7}},23}, {{{0,8}},108}, {{{0,8}},44}, {{{0,9}},184},
+-    {{{0,8}},12}, {{{0,8}},140}, {{{0,8}},76}, {{{0,9}},248},
+-    {{{80,7}},3}, {{{0,8}},82}, {{{0,8}},18}, {{{85,8}},163},
+-    {{{83,7}},35}, {{{0,8}},114}, {{{0,8}},50}, {{{0,9}},196},
+-    {{{81,7}},11}, {{{0,8}},98}, {{{0,8}},34}, {{{0,9}},164},
+-    {{{0,8}},2}, {{{0,8}},130}, {{{0,8}},66}, {{{0,9}},228},
+-    {{{80,7}},7}, {{{0,8}},90}, {{{0,8}},26}, {{{0,9}},148},
+-    {{{84,7}},67}, {{{0,8}},122}, {{{0,8}},58}, {{{0,9}},212},
+-    {{{82,7}},19}, {{{0,8}},106}, {{{0,8}},42}, {{{0,9}},180},
+-    {{{0,8}},10}, {{{0,8}},138}, {{{0,8}},74}, {{{0,9}},244},
+-    {{{80,7}},5}, {{{0,8}},86}, {{{0,8}},22}, {{{192,8}},0},
+-    {{{83,7}},51}, {{{0,8}},118}, {{{0,8}},54}, {{{0,9}},204},
+-    {{{81,7}},15}, {{{0,8}},102}, {{{0,8}},38}, {{{0,9}},172},
+-    {{{0,8}},6}, {{{0,8}},134}, {{{0,8}},70}, {{{0,9}},236},
+-    {{{80,7}},9}, {{{0,8}},94}, {{{0,8}},30}, {{{0,9}},156},
+-    {{{84,7}},99}, {{{0,8}},126}, {{{0,8}},62}, {{{0,9}},220},
+-    {{{82,7}},27}, {{{0,8}},110}, {{{0,8}},46}, {{{0,9}},188},
+-    {{{0,8}},14}, {{{0,8}},142}, {{{0,8}},78}, {{{0,9}},252},
+-    {{{96,7}},256}, {{{0,8}},81}, {{{0,8}},17}, {{{85,8}},131},
+-    {{{82,7}},31}, {{{0,8}},113}, {{{0,8}},49}, {{{0,9}},194},
+-    {{{80,7}},10}, {{{0,8}},97}, {{{0,8}},33}, {{{0,9}},162},
+-    {{{0,8}},1}, {{{0,8}},129}, {{{0,8}},65}, {{{0,9}},226},
+-    {{{80,7}},6}, {{{0,8}},89}, {{{0,8}},25}, {{{0,9}},146},
+-    {{{83,7}},59}, {{{0,8}},121}, {{{0,8}},57}, {{{0,9}},210},
+-    {{{81,7}},17}, {{{0,8}},105}, {{{0,8}},41}, {{{0,9}},178},
+-    {{{0,8}},9}, {{{0,8}},137}, {{{0,8}},73}, {{{0,9}},242},
+-    {{{80,7}},4}, {{{0,8}},85}, {{{0,8}},21}, {{{80,8}},258},
+-    {{{83,7}},43}, {{{0,8}},117}, {{{0,8}},53}, {{{0,9}},202},
+-    {{{81,7}},13}, {{{0,8}},101}, {{{0,8}},37}, {{{0,9}},170},
+-    {{{0,8}},5}, {{{0,8}},133}, {{{0,8}},69}, {{{0,9}},234},
+-    {{{80,7}},8}, {{{0,8}},93}, {{{0,8}},29}, {{{0,9}},154},
+-    {{{84,7}},83}, {{{0,8}},125}, {{{0,8}},61}, {{{0,9}},218},
+-    {{{82,7}},23}, {{{0,8}},109}, {{{0,8}},45}, {{{0,9}},186},
+-    {{{0,8}},13}, {{{0,8}},141}, {{{0,8}},77}, {{{0,9}},250},
+-    {{{80,7}},3}, {{{0,8}},83}, {{{0,8}},19}, {{{85,8}},195},
+-    {{{83,7}},35}, {{{0,8}},115}, {{{0,8}},51}, {{{0,9}},198},
+-    {{{81,7}},11}, {{{0,8}},99}, {{{0,8}},35}, {{{0,9}},166},
+-    {{{0,8}},3}, {{{0,8}},131}, {{{0,8}},67}, {{{0,9}},230},
+-    {{{80,7}},7}, {{{0,8}},91}, {{{0,8}},27}, {{{0,9}},150},
+-    {{{84,7}},67}, {{{0,8}},123}, {{{0,8}},59}, {{{0,9}},214},
+-    {{{82,7}},19}, {{{0,8}},107}, {{{0,8}},43}, {{{0,9}},182},
+-    {{{0,8}},11}, {{{0,8}},139}, {{{0,8}},75}, {{{0,9}},246},
+-    {{{80,7}},5}, {{{0,8}},87}, {{{0,8}},23}, {{{192,8}},0},
+-    {{{83,7}},51}, {{{0,8}},119}, {{{0,8}},55}, {{{0,9}},206},
+-    {{{81,7}},15}, {{{0,8}},103}, {{{0,8}},39}, {{{0,9}},174},
+-    {{{0,8}},7}, {{{0,8}},135}, {{{0,8}},71}, {{{0,9}},238},
+-    {{{80,7}},9}, {{{0,8}},95}, {{{0,8}},31}, {{{0,9}},158},
+-    {{{84,7}},99}, {{{0,8}},127}, {{{0,8}},63}, {{{0,9}},222},
+-    {{{82,7}},27}, {{{0,8}},111}, {{{0,8}},47}, {{{0,9}},190},
+-    {{{0,8}},15}, {{{0,8}},143}, {{{0,8}},79}, {{{0,9}},254},
+-    {{{96,7}},256}, {{{0,8}},80}, {{{0,8}},16}, {{{84,8}},115},
+-    {{{82,7}},31}, {{{0,8}},112}, {{{0,8}},48}, {{{0,9}},193},
+-    {{{80,7}},10}, {{{0,8}},96}, {{{0,8}},32}, {{{0,9}},161},
+-    {{{0,8}},0}, {{{0,8}},128}, {{{0,8}},64}, {{{0,9}},225},
+-    {{{80,7}},6}, {{{0,8}},88}, {{{0,8}},24}, {{{0,9}},145},
+-    {{{83,7}},59}, {{{0,8}},120}, {{{0,8}},56}, {{{0,9}},209},
+-    {{{81,7}},17}, {{{0,8}},104}, {{{0,8}},40}, {{{0,9}},177},
+-    {{{0,8}},8}, {{{0,8}},136}, {{{0,8}},72}, {{{0,9}},241},
+-    {{{80,7}},4}, {{{0,8}},84}, {{{0,8}},20}, {{{85,8}},227},
+-    {{{83,7}},43}, {{{0,8}},116}, {{{0,8}},52}, {{{0,9}},201},
+-    {{{81,7}},13}, {{{0,8}},100}, {{{0,8}},36}, {{{0,9}},169},
+-    {{{0,8}},4}, {{{0,8}},132}, {{{0,8}},68}, {{{0,9}},233},
+-    {{{80,7}},8}, {{{0,8}},92}, {{{0,8}},28}, {{{0,9}},153},
+-    {{{84,7}},83}, {{{0,8}},124}, {{{0,8}},60}, {{{0,9}},217},
+-    {{{82,7}},23}, {{{0,8}},108}, {{{0,8}},44}, {{{0,9}},185},
+-    {{{0,8}},12}, {{{0,8}},140}, {{{0,8}},76}, {{{0,9}},249},
+-    {{{80,7}},3}, {{{0,8}},82}, {{{0,8}},18}, {{{85,8}},163},
+-    {{{83,7}},35}, {{{0,8}},114}, {{{0,8}},50}, {{{0,9}},197},
+-    {{{81,7}},11}, {{{0,8}},98}, {{{0,8}},34}, {{{0,9}},165},
+-    {{{0,8}},2}, {{{0,8}},130}, {{{0,8}},66}, {{{0,9}},229},
+-    {{{80,7}},7}, {{{0,8}},90}, {{{0,8}},26}, {{{0,9}},149},
+-    {{{84,7}},67}, {{{0,8}},122}, {{{0,8}},58}, {{{0,9}},213},
+-    {{{82,7}},19}, {{{0,8}},106}, {{{0,8}},42}, {{{0,9}},181},
+-    {{{0,8}},10}, {{{0,8}},138}, {{{0,8}},74}, {{{0,9}},245},
+-    {{{80,7}},5}, {{{0,8}},86}, {{{0,8}},22}, {{{192,8}},0},
+-    {{{83,7}},51}, {{{0,8}},118}, {{{0,8}},54}, {{{0,9}},205},
+-    {{{81,7}},15}, {{{0,8}},102}, {{{0,8}},38}, {{{0,9}},173},
+-    {{{0,8}},6}, {{{0,8}},134}, {{{0,8}},70}, {{{0,9}},237},
+-    {{{80,7}},9}, {{{0,8}},94}, {{{0,8}},30}, {{{0,9}},157},
+-    {{{84,7}},99}, {{{0,8}},126}, {{{0,8}},62}, {{{0,9}},221},
+-    {{{82,7}},27}, {{{0,8}},110}, {{{0,8}},46}, {{{0,9}},189},
+-    {{{0,8}},14}, {{{0,8}},142}, {{{0,8}},78}, {{{0,9}},253},
+-    {{{96,7}},256}, {{{0,8}},81}, {{{0,8}},17}, {{{85,8}},131},
+-    {{{82,7}},31}, {{{0,8}},113}, {{{0,8}},49}, {{{0,9}},195},
+-    {{{80,7}},10}, {{{0,8}},97}, {{{0,8}},33}, {{{0,9}},163},
+-    {{{0,8}},1}, {{{0,8}},129}, {{{0,8}},65}, {{{0,9}},227},
+-    {{{80,7}},6}, {{{0,8}},89}, {{{0,8}},25}, {{{0,9}},147},
+-    {{{83,7}},59}, {{{0,8}},121}, {{{0,8}},57}, {{{0,9}},211},
+-    {{{81,7}},17}, {{{0,8}},105}, {{{0,8}},41}, {{{0,9}},179},
+-    {{{0,8}},9}, {{{0,8}},137}, {{{0,8}},73}, {{{0,9}},243},
+-    {{{80,7}},4}, {{{0,8}},85}, {{{0,8}},21}, {{{80,8}},258},
+-    {{{83,7}},43}, {{{0,8}},117}, {{{0,8}},53}, {{{0,9}},203},
+-    {{{81,7}},13}, {{{0,8}},101}, {{{0,8}},37}, {{{0,9}},171},
+-    {{{0,8}},5}, {{{0,8}},133}, {{{0,8}},69}, {{{0,9}},235},
+-    {{{80,7}},8}, {{{0,8}},93}, {{{0,8}},29}, {{{0,9}},155},
+-    {{{84,7}},83}, {{{0,8}},125}, {{{0,8}},61}, {{{0,9}},219},
+-    {{{82,7}},23}, {{{0,8}},109}, {{{0,8}},45}, {{{0,9}},187},
+-    {{{0,8}},13}, {{{0,8}},141}, {{{0,8}},77}, {{{0,9}},251},
+-    {{{80,7}},3}, {{{0,8}},83}, {{{0,8}},19}, {{{85,8}},195},
+-    {{{83,7}},35}, {{{0,8}},115}, {{{0,8}},51}, {{{0,9}},199},
+-    {{{81,7}},11}, {{{0,8}},99}, {{{0,8}},35}, {{{0,9}},167},
+-    {{{0,8}},3}, {{{0,8}},131}, {{{0,8}},67}, {{{0,9}},231},
+-    {{{80,7}},7}, {{{0,8}},91}, {{{0,8}},27}, {{{0,9}},151},
+-    {{{84,7}},67}, {{{0,8}},123}, {{{0,8}},59}, {{{0,9}},215},
+-    {{{82,7}},19}, {{{0,8}},107}, {{{0,8}},43}, {{{0,9}},183},
+-    {{{0,8}},11}, {{{0,8}},139}, {{{0,8}},75}, {{{0,9}},247},
+-    {{{80,7}},5}, {{{0,8}},87}, {{{0,8}},23}, {{{192,8}},0},
+-    {{{83,7}},51}, {{{0,8}},119}, {{{0,8}},55}, {{{0,9}},207},
+-    {{{81,7}},15}, {{{0,8}},103}, {{{0,8}},39}, {{{0,9}},175},
+-    {{{0,8}},7}, {{{0,8}},135}, {{{0,8}},71}, {{{0,9}},239},
+-    {{{80,7}},9}, {{{0,8}},95}, {{{0,8}},31}, {{{0,9}},159},
+-    {{{84,7}},99}, {{{0,8}},127}, {{{0,8}},63}, {{{0,9}},223},
+-    {{{82,7}},27}, {{{0,8}},111}, {{{0,8}},47}, {{{0,9}},191},
+-    {{{0,8}},15}, {{{0,8}},143}, {{{0,8}},79}, {{{0,9}},255}
++    {{{7,96}},256}, {{{8,0}},80}, {{{8,0}},16}, {{{8,84}},115},
++    {{{7,82}},31}, {{{8,0}},112}, {{{8,0}},48}, {{{9,0}},192},
++    {{{7,80}},10}, {{{8,0}},96}, {{{8,0}},32}, {{{9,0}},160},
++    {{{8,0}},0}, {{{8,0}},128}, {{{8,0}},64}, {{{9,0}},224},
++    {{{7,80}},6}, {{{8,0}},88}, {{{8,0}},24}, {{{9,0}},144},
++    {{{7,83}},59}, {{{8,0}},120}, {{{8,0}},56}, {{{9,0}},208},
++    {{{7,81}},17}, {{{8,0}},104}, {{{8,0}},40}, {{{9,0}},176},
++    {{{8,0}},8}, {{{8,0}},136}, {{{8,0}},72}, {{{9,0}},240},
++    {{{7,80}},4}, {{{8,0}},84}, {{{8,0}},20}, {{{8,85}},227},
++    {{{7,83}},43}, {{{8,0}},116}, {{{8,0}},52}, {{{9,0}},200},
++    {{{7,81}},13}, {{{8,0}},100}, {{{8,0}},36}, {{{9,0}},168},
++    {{{8,0}},4}, {{{8,0}},132}, {{{8,0}},68}, {{{9,0}},232},
++    {{{7,80}},8}, {{{8,0}},92}, {{{8,0}},28}, {{{9,0}},152},
++    {{{7,84}},83}, {{{8,0}},124}, {{{8,0}},60}, {{{9,0}},216},
++    {{{7,82}},23}, {{{8,0}},108}, {{{8,0}},44}, {{{9,0}},184},
++    {{{8,0}},12}, {{{8,0}},140}, {{{8,0}},76}, {{{9,0}},248},
++    {{{7,80}},3}, {{{8,0}},82}, {{{8,0}},18}, {{{8,85}},163},
++    {{{7,83}},35}, {{{8,0}},114}, {{{8,0}},50}, {{{9,0}},196},
++    {{{7,81}},11}, {{{8,0}},98}, {{{8,0}},34}, {{{9,0}},164},
++    {{{8,0}},2}, {{{8,0}},130}, {{{8,0}},66}, {{{9,0}},228},
++    {{{7,80}},7}, {{{8,0}},90}, {{{8,0}},26}, {{{9,0}},148},
++    {{{7,84}},67}, {{{8,0}},122}, {{{8,0}},58}, {{{9,0}},212},
++    {{{7,82}},19}, {{{8,0}},106}, {{{8,0}},42}, {{{9,0}},180},
++    {{{8,0}},10}, {{{8,0}},138}, {{{8,0}},74}, {{{9,0}},244},
++    {{{7,80}},5}, {{{8,0}},86}, {{{8,0}},22}, {{{8,192}},0},
++    {{{7,83}},51}, {{{8,0}},118}, {{{8,0}},54}, {{{9,0}},204},
++    {{{7,81}},15}, {{{8,0}},102}, {{{8,0}},38}, {{{9,0}},172},
++    {{{8,0}},6}, {{{8,0}},134}, {{{8,0}},70}, {{{9,0}},236},
++    {{{7,80}},9}, {{{8,0}},94}, {{{8,0}},30}, {{{9,0}},156},
++    {{{7,84}},99}, {{{8,0}},126}, {{{8,0}},62}, {{{9,0}},220},
++    {{{7,82}},27}, {{{8,0}},110}, {{{8,0}},46}, {{{9,0}},188},
++    {{{8,0}},14}, {{{8,0}},142}, {{{8,0}},78}, {{{9,0}},252},
++    {{{7,96}},256}, {{{8,0}},81}, {{{8,0}},17}, {{{8,85}},131},
++    {{{7,82}},31}, {{{8,0}},113}, {{{8,0}},49}, {{{9,0}},194},
++    {{{7,80}},10}, {{{8,0}},97}, {{{8,0}},33}, {{{9,0}},162},
++    {{{8,0}},1}, {{{8,0}},129}, {{{8,0}},65}, {{{9,0}},226},
++    {{{7,80}},6}, {{{8,0}},89}, {{{8,0}},25}, {{{9,0}},146},
++    {{{7,83}},59}, {{{8,0}},121}, {{{8,0}},57}, {{{9,0}},210},
++    {{{7,81}},17}, {{{8,0}},105}, {{{8,0}},41}, {{{9,0}},178},
++    {{{8,0}},9}, {{{8,0}},137}, {{{8,0}},73}, {{{9,0}},242},
++    {{{7,80}},4}, {{{8,0}},85}, {{{8,0}},21}, {{{8,80}},258},
++    {{{7,83}},43}, {{{8,0}},117}, {{{8,0}},53}, {{{9,0}},202},
++    {{{7,81}},13}, {{{8,0}},101}, {{{8,0}},37}, {{{9,0}},170},
++    {{{8,0}},5}, {{{8,0}},133}, {{{8,0}},69}, {{{9,0}},234},
++    {{{7,80}},8}, {{{8,0}},93}, {{{8,0}},29}, {{{9,0}},154},
++    {{{7,84}},83}, {{{8,0}},125}, {{{8,0}},61}, {{{9,0}},218},
++    {{{7,82}},23}, {{{8,0}},109}, {{{8,0}},45}, {{{9,0}},186},
++    {{{8,0}},13}, {{{8,0}},141}, {{{8,0}},77}, {{{9,0}},250},
++    {{{7,80}},3}, {{{8,0}},83}, {{{8,0}},19}, {{{8,85}},195},
++    {{{7,83}},35}, {{{8,0}},115}, {{{8,0}},51}, {{{9,0}},198},
++    {{{7,81}},11}, {{{8,0}},99}, {{{8,0}},35}, {{{9,0}},166},
++    {{{8,0}},3}, {{{8,0}},131}, {{{8,0}},67}, {{{9,0}},230},
++    {{{7,80}},7}, {{{8,0}},91}, {{{8,0}},27}, {{{9,0}},150},
++    {{{7,84}},67}, {{{8,0}},123}, {{{8,0}},59}, {{{9,0}},214},
++    {{{7,82}},19}, {{{8,0}},107}, {{{8,0}},43}, {{{9,0}},182},
++    {{{8,0}},11}, {{{8,0}},139}, {{{8,0}},75}, {{{9,0}},246},
++    {{{7,80}},5}, {{{8,0}},87}, {{{8,0}},23}, {{{8,192}},0},
++    {{{7,83}},51}, {{{8,0}},119}, {{{8,0}},55}, {{{9,0}},206},
++    {{{7,81}},15}, {{{8,0}},103}, {{{8,0}},39}, {{{9,0}},174},
++    {{{8,0}},7}, {{{8,0}},135}, {{{8,0}},71}, {{{9,0}},238},
++    {{{7,80}},9}, {{{8,0}},95}, {{{8,0}},31}, {{{9,0}},158},
++    {{{7,84}},99}, {{{8,0}},127}, {{{8,0}},63}, {{{9,0}},222},
++    {{{7,82}},27}, {{{8,0}},111}, {{{8,0}},47}, {{{9,0}},190},
++    {{{8,0}},15}, {{{8,0}},143}, {{{8,0}},79}, {{{9,0}},254},
++    {{{7,96}},256}, {{{8,0}},80}, {{{8,0}},16}, {{{8,84}},115},
++    {{{7,82}},31}, {{{8,0}},112}, {{{8,0}},48}, {{{9,0}},193},
++    {{{7,80}},10}, {{{8,0}},96}, {{{8,0}},32}, {{{9,0}},161},
++    {{{8,0}},0}, {{{8,0}},128}, {{{8,0}},64}, {{{9,0}},225},
++    {{{7,80}},6}, {{{8,0}},88}, {{{8,0}},24}, {{{9,0}},145},
++    {{{7,83}},59}, {{{8,0}},120}, {{{8,0}},56}, {{{9,0}},209},
++    {{{7,81}},17}, {{{8,0}},104}, {{{8,0}},40}, {{{9,0}},177},
++    {{{8,0}},8}, {{{8,0}},136}, {{{8,0}},72}, {{{9,0}},241},
++    {{{7,80}},4}, {{{8,0}},84}, {{{8,0}},20}, {{{8,85}},227},
++    {{{7,83}},43}, {{{8,0}},116}, {{{8,0}},52}, {{{9,0}},201},
++    {{{7,81}},13}, {{{8,0}},100}, {{{8,0}},36}, {{{9,0}},169},
++    {{{8,0}},4}, {{{8,0}},132}, {{{8,0}},68}, {{{9,0}},233},
++    {{{7,80}},8}, {{{8,0}},92}, {{{8,0}},28}, {{{9,0}},153},
++    {{{7,84}},83}, {{{8,0}},124}, {{{8,0}},60}, {{{9,0}},217},
++    {{{7,82}},23}, {{{8,0}},108}, {{{8,0}},44}, {{{9,0}},185},
++    {{{8,0}},12}, {{{8,0}},140}, {{{8,0}},76}, {{{9,0}},249},
++    {{{7,80}},3}, {{{8,0}},82}, {{{8,0}},18}, {{{8,85}},163},
++    {{{7,83}},35}, {{{8,0}},114}, {{{8,0}},50}, {{{9,0}},197},
++    {{{7,81}},11}, {{{8,0}},98}, {{{8,0}},34}, {{{9,0}},165},
++    {{{8,0}},2}, {{{8,0}},130}, {{{8,0}},66}, {{{9,0}},229},
++    {{{7,80}},7}, {{{8,0}},90}, {{{8,0}},26}, {{{9,0}},149},
++    {{{7,84}},67}, {{{8,0}},122}, {{{8,0}},58}, {{{9,0}},213},
++    {{{7,82}},19}, {{{8,0}},106}, {{{8,0}},42}, {{{9,0}},181},
++    {{{8,0}},10}, {{{8,0}},138}, {{{8,0}},74}, {{{9,0}},245},
++    {{{7,80}},5}, {{{8,0}},86}, {{{8,0}},22}, {{{8,192}},0},
++    {{{7,83}},51}, {{{8,0}},118}, {{{8,0}},54}, {{{9,0}},205},
++    {{{7,81}},15}, {{{8,0}},102}, {{{8,0}},38}, {{{9,0}},173},
++    {{{8,0}},6}, {{{8,0}},134}, {{{8,0}},70}, {{{9,0}},237},
++    {{{7,80}},9}, {{{8,0}},94}, {{{8,0}},30}, {{{9,0}},157},
++    {{{7,84}},99}, {{{8,0}},126}, {{{8,0}},62}, {{{9,0}},221},
++    {{{7,82}},27}, {{{8,0}},110}, {{{8,0}},46}, {{{9,0}},189},
++    {{{8,0}},14}, {{{8,0}},142}, {{{8,0}},78}, {{{9,0}},253},
++    {{{7,96}},256}, {{{8,0}},81}, {{{8,0}},17}, {{{8,85}},131},
++    {{{7,82}},31}, {{{8,0}},113}, {{{8,0}},49}, {{{9,0}},195},
++    {{{7,80}},10}, {{{8,0}},97}, {{{8,0}},33}, {{{9,0}},163},
++    {{{8,0}},1}, {{{8,0}},129}, {{{8,0}},65}, {{{9,0}},227},
++    {{{7,80}},6}, {{{8,0}},89}, {{{8,0}},25}, {{{9,0}},147},
++    {{{7,83}},59}, {{{8,0}},121}, {{{8,0}},57}, {{{9,0}},211},
++    {{{7,81}},17}, {{{8,0}},105}, {{{8,0}},41}, {{{9,0}},179},
++    {{{8,0}},9}, {{{8,0}},137}, {{{8,0}},73}, {{{9,0}},243},
++    {{{7,80}},4}, {{{8,0}},85}, {{{8,0}},21}, {{{8,80}},258},
++    {{{7,83}},43}, {{{8,0}},117}, {{{8,0}},53}, {{{9,0}},203},
++    {{{7,81}},13}, {{{8,0}},101}, {{{8,0}},37}, {{{9,0}},171},
++    {{{8,0}},5}, {{{8,0}},133}, {{{8,0}},69}, {{{9,0}},235},
++    {{{7,80}},8}, {{{8,0}},93}, {{{8,0}},29}, {{{9,0}},155},
++    {{{7,84}},83}, {{{8,0}},125}, {{{8,0}},61}, {{{9,0}},219},
++    {{{7,82}},23}, {{{8,0}},109}, {{{8,0}},45}, {{{9,0}},187},
++    {{{8,0}},13}, {{{8,0}},141}, {{{8,0}},77}, {{{9,0}},251},
++    {{{7,80}},3}, {{{8,0}},83}, {{{8,0}},19}, {{{8,85}},195},
++    {{{7,83}},35}, {{{8,0}},115}, {{{8,0}},51}, {{{9,0}},199},
++    {{{7,81}},11}, {{{8,0}},99}, {{{8,0}},35}, {{{9,0}},167},
++    {{{8,0}},3}, {{{8,0}},131}, {{{8,0}},67}, {{{9,0}},231},
++    {{{7,80}},7}, {{{8,0}},91}, {{{8,0}},27}, {{{9,0}},151},
++    {{{7,84}},67}, {{{8,0}},123}, {{{8,0}},59}, {{{9,0}},215},
++    {{{7,82}},19}, {{{8,0}},107}, {{{8,0}},43}, {{{9,0}},183},
++    {{{8,0}},11}, {{{8,0}},139}, {{{8,0}},75}, {{{9,0}},247},
++    {{{7,80}},5}, {{{8,0}},87}, {{{8,0}},23}, {{{8,192}},0},
++    {{{7,83}},51}, {{{8,0}},119}, {{{8,0}},55}, {{{9,0}},207},
++    {{{7,81}},15}, {{{8,0}},103}, {{{8,0}},39}, {{{9,0}},175},
++    {{{8,0}},7}, {{{8,0}},135}, {{{8,0}},71}, {{{9,0}},239},
++    {{{7,80}},9}, {{{8,0}},95}, {{{8,0}},31}, {{{9,0}},159},
++    {{{7,84}},99}, {{{8,0}},127}, {{{8,0}},63}, {{{9,0}},223},
++    {{{7,82}},27}, {{{8,0}},111}, {{{8,0}},47}, {{{9,0}},191},
++    {{{8,0}},15}, {{{8,0}},143}, {{{8,0}},79}, {{{9,0}},255}
+   };
+ local inflate_huft fixed_td[] = {
+-    {{{80,5}},1}, {{{87,5}},257}, {{{83,5}},17}, {{{91,5}},4097},
+-    {{{81,5}},5}, {{{89,5}},1025}, {{{85,5}},65}, {{{93,5}},16385},
+-    {{{80,5}},3}, {{{88,5}},513}, {{{84,5}},33}, {{{92,5}},8193},
+-    {{{82,5}},9}, {{{90,5}},2049}, {{{86,5}},129}, {{{192,5}},24577},
+-    {{{80,5}},2}, {{{87,5}},385}, {{{83,5}},25}, {{{91,5}},6145},
+-    {{{81,5}},7}, {{{89,5}},1537}, {{{85,5}},97}, {{{93,5}},24577},
+-    {{{80,5}},4}, {{{88,5}},769}, {{{84,5}},49}, {{{92,5}},12289},
+-    {{{82,5}},13}, {{{90,5}},3073}, {{{86,5}},193}, {{{192,5}},24577}
++    {{{5,80}},1}, {{{5,87}},257}, {{{5,83}},17}, {{{5,91}},4097},
++    {{{5,81}},5}, {{{5,89}},1025}, {{{5,85}},65}, {{{5,93}},16385},
++    {{{5,80}},3}, {{{5,88}},513}, {{{5,84}},33}, {{{5,92}},8193},
++    {{{5,82}},9}, {{{5,90}},2049}, {{{5,86}},129}, {{{5,192}},24577},
++    {{{5,80}},2}, {{{5,87}},385}, {{{5,83}},25}, {{{5,91}},6145},
++    {{{5,81}},7}, {{{5,89}},1537}, {{{5,85}},97}, {{{5,93}},24577},
++    {{{5,80}},4}, {{{5,88}},769}, {{{5,84}},49}, {{{5,92}},12289},
++    {{{5,82}},13}, {{{5,90}},3073}, {{{5,86}},193}, {{{5,192}},24577}
+   };
+diff --git a/source/memory/zlib/inftrees.h b/source/memory/zlib/inftrees.h
+index 85853e0..bef08b8 100644
+--- a/source/memory/zlib/inftrees.h
++++ b/source/memory/zlib/inftrees.h
+@@ -18,8 +18,8 @@ struct inflate_huft_s {
+     struct {
++      Byte Bits;        /* number of bits in this code or subcode. First: inffast.c shifts by the whole word */
+       Byte Exop;        /* number of extra bits or operation */
+-      Byte Bits;        /* number of bits in this code or subcode */
+     } what;
+-    uInt pad;           /* pad structure to a power of 2 (4 bytes for */
+-  } word;               /*  16-bit, 8 bytes for 32-bit int's) */
+-  uInt base;            /* literal, length base, distance base,
++    unsigned short pad;
++  } word;
++  unsigned short base;  /* (at most 24577) literal, length base, distance base,
+                            or table offset */
+diff --git a/source/memory/zlib/infutil.c b/source/memory/zlib/infutil.c
+index 824dab5..dfbe3f0 100644
+--- a/source/memory/zlib/infutil.c
++++ b/source/memory/zlib/infutil.c
+@@ -21,2 +21,92 @@ uInt inflate_mask[17] = {
+ 
++/* Copies n bytes and returns their adler32 going on from check. 8 bytes at a time with MMX, past the caches: the window is in them already, the output would only push it out.
++   In 1024 bytes the sums of the 8 columns stay below 32768, which pmaddwd needs, and the rest below 2^32 */
++static uLong copy_check(uLong check, Bytef *to, const Bytef *from, uInt n)
++{
++  static short const weights[8] __attribute__((aligned(8), used)) = { 8, 7, 6, 5, 4, 3, 2, 1 };
++  uInt head = -(uInt)to & 31;
++
++  if (n < 128 || ((uInt)to ^ (uInt)from) & 7)
++  {
++    zmemcpy(to, from, n);
++    return adler32(check, from, n);
++  }
++  if (head)
++  {
++    zmemcpy(to, from, head);
++    check = adler32(check, from, head);
++    to += head; from += head; n -= head;
++  }
++  {
++    uInt s1 = check & 0xffff, s2 = check >> 16;
++
++    while (n >= 32)
++    {
++      uInt part = n < 1024 ? n & ~31u : 1024, sum, columns;
++      const Bytef *stop = from + part;
++
++      n -= part;
++      __asm__ volatile(
++        "movd %[s1], %%mm0\n\t"
++        "pxor %%mm1, %%mm1\n\t"
++        "pxor %%mm2, %%mm2\n\t"
++        "pxor %%mm3, %%mm3\n\t"
++        "pxor %%mm7, %%mm7\n"
++        "1:\n\t"
++        "prefetcht0 128(%[from])\n\t"
++#define EIGHT(at) \
++        "movq " at "(%[from]), %%mm4\n\t" \
++        "paddd %%mm0, %%mm1\n\t" \
++        "movq %%mm4, %%mm5\n\t" \
++        "movq %%mm4, %%mm6\n\t" \
++        "movntq %%mm4, " at "(%[to])\n\t" \
++        "punpcklbw %%mm7, %%mm4\n\t" \
++        "punpckhbw %%mm7, %%mm5\n\t" \
++        "psadbw %%mm7, %%mm6\n\t" \
++        "paddw %%mm4, %%mm2\n\t" \
++        "paddw %%mm5, %%mm3\n\t" \
++        "paddd %%mm6, %%mm0\n\t"
++        EIGHT("0") EIGHT("8") EIGHT("16") EIGHT("24")
++#undef EIGHT
++        "addl $32, %[from]\n\t"
++        "addl $32, %[to]\n\t"
++        "cmpl %[stop], %[from]\n\t"
++        "jb 1b\n\t"
++        "pmaddwd %[w], %%mm2\n\t"
++        "pmaddwd 8+%[w], %%mm3\n\t"
++        "pslld $3, %%mm1\n\t"
++        "paddd %%mm3, %%mm2\n\t"
++        "movq %%mm2, %%mm4\n\t"
++        "punpckhdq %%mm4, %%mm4\n\t"
++        "paddd %%mm4, %%mm2\n\t"
++        "paddd %%mm1, %%mm2\n\t"
++        "movd %%mm0, %[sum]\n\t"
++        "movd %%mm2, %[columns]"
++        : [from] "+r"(from), [to] "+r"(to), [sum] "=&r"(sum), [columns] "=&r"(columns)
++        : [s1] "m"(s1), [stop] "m"(stop), [w] "m"(weights)
++        : "memory", "cc", "mm0", "mm1", "mm2", "mm3", "mm4", "mm5", "mm6", "mm7");
++      s1 = sum % 65521;
++      s2 = (s2 + columns) % 65521;
++    }
++    __asm__ volatile("sfence; emms" : : : "memory");
++    check = s2 << 16 | s1;
++  }
++  if (n)
++  {
++    zmemcpy(to, from, n);
++    check = adler32(check, from, n);
++  }
++  return check;
++}
++
++#define COPY_CHECK(to, from, n) { \
++  if (s->checkfn == adler32) \
++    z->adler = s->check = copy_check(s->check, to, from, n); \
++  else \
++  { \
++    if (s->checkfn != Z_NULL) \
++      z->adler = s->check = (*s->checkfn)(s->check, from, n); \
++    zmemcpy(to, from, n); \
++  }}
++
+ /* copy as much as possible from the sliding window to the output area */
+@@ -44,8 +134,4 @@ int r;
+ 
+-  /* update check information */
+-  if (s->checkfn != Z_NULL)
+-    z->adler = s->check = (*s->checkfn)(s->check, q, n);
+-
+-  /* copy as far as end of window */
+-  zmemcpy(p, q, n);
++  /* update check information, copy as far as end of window */
++  COPY_CHECK(p, q, n)
+   p += n;
+@@ -70,8 +156,4 @@ int r;
+ 
+-    /* update check information */
+-    if (s->checkfn != Z_NULL)
+-      z->adler = s->check = (*s->checkfn)(s->check, q, n);
+-
+-    /* copy */
+-    zmemcpy(p, q, n);
++    /* update check information, copy */
++    COPY_CHECK(p, q, n)
+     p += n;
 diff --git a/source/models/model_animation_definitions.c b/source/models/model_animation_definitions.c
 index d6510ec..3643c51 100644
 --- a/source/models/model_animation_definitions.c
@@ -6051,7 +7650,7 @@ index 1a56bff..f4374af 100644
 -					color.alpha = (1.f - brightness_t) * frame->color_hither.alpha + frame->color_yon.alpha * brightness_t;
  					color.alpha *= brightness;
 diff --git a/source/physics/breakable_surfaces.c b/source/physics/breakable_surfaces.c
-index 203c477..6982ce1 100644
+index 203c477..c29b02d 100644
 --- a/source/physics/breakable_surfaces.c
 +++ b/source/physics/breakable_surfaces.c
 @@ -266,4 +266,4 @@ static void breakable_surface_effect(
@@ -6087,7 +7686,7 @@ index 203c477..6982ce1 100644
 +				struct collision_edge const *collision_edge = COL_EDGE(&collision_bsp->edges, edge_index);
 +				boolean reverse = (COL_EDGE_SURFACE(collision_edge, 1) == surface_index);
 +				real_point3d const *vertex_point = &TAG_BLOCK_GET_ELEMENT(&collision_bsp->vertices, COL_EDGE_VERTEX(collision_edge, !reverse), struct collision_vertex)->point;
-+				long adjacent_surface_index = COL_EDGE_SURFACE(collision_edge, !reverse);
++				long adjacent_surface_index = COL_EDGE_SURFACE_OR_NONE(collision_edge, !reverse);
  
 @@ -308,3 +308,3 @@ static void breakable_surface_effect(
  				{
@@ -6213,7 +7812,7 @@ index 232c76f..a2d5e15 100644
 +#include "../../../port/bsp8_node.h"	/* struct bsp3d_node: 12 bytes, or 8 */
  
 diff --git a/source/physics/collision_bsp.c b/source/physics/collision_bsp.c
-index 9ee1337..7df2a5f 100644
+index 9ee1337..ed8a2bc 100644
 --- a/source/physics/collision_bsp.c
 +++ b/source/physics/collision_bsp.c
 @@ -88,2 +88,6 @@ struct test_sphere_data
@@ -6440,21 +8039,21 @@ index 9ee1337..7df2a5f 100644
 @@ -442,3 +468,3 @@ boolean collision_surface_test_line2d(
  					result->enter_edge_index = edge_index;
 -					result->enter_surface_index = edge->surface_indices[!side];
-+					result->enter_surface_index = COL_EDGE_SURFACE(edge, !side);
++					result->enter_surface_index = COL_EDGE_SURFACE_OR_NONE(edge, !side);
  				}
 @@ -449,3 +475,3 @@ boolean collision_surface_test_line2d(
  				result->exit_edge_index = edge_index;
 -				result->exit_surface_index = edge->surface_indices[!side];
-+				result->exit_surface_index = COL_EDGE_SURFACE(edge, !side);
++				result->exit_surface_index = COL_EDGE_SURFACE_OR_NONE(edge, !side);
  			}
 @@ -456,8 +482,8 @@ boolean collision_surface_test_line2d(
  			result->enter_edge_index = edge_index;
 -			result->enter_surface_index = edge->surface_indices[!side];
-+			result->enter_surface_index = COL_EDGE_SURFACE(edge, !side);
++			result->enter_surface_index = COL_EDGE_SURFACE_OR_NONE(edge, !side);
  			result->exit_t = -FLT_MAX;
  			result->exit_edge_index = edge_index;
 -			result->exit_surface_index = edge->surface_indices[!side];
-+			result->exit_surface_index = COL_EDGE_SURFACE(edge, !side);
++			result->exit_surface_index = COL_EDGE_SURFACE_OR_NONE(edge, !side);
  		}
 -		edge_index = edge->edge_indices[side];
 +		edge_index = COL_EDGE_EDGE(edge, side);
@@ -7596,7 +9195,7 @@ index 7e4bdd1..9dd268b 100644
 +		rasterizer_frame_statistics_temp_buffer = NULL;
  	}
 diff --git a/source/rasterizer/rasterizer_lights.c b/source/rasterizer/rasterizer_lights.c
-index b4ca9b8..2ed03ef 100644
+index b4ca9b8..4933c86 100644
 --- a/source/rasterizer/rasterizer_lights.c
 +++ b/source/rasterizer/rasterizer_lights.c
 @@ -44,3 +44,16 @@ static real lens_flare_evaluate_corona_rotation_function(short function, struct
@@ -7622,7 +9221,11 @@ index b4ca9b8..2ed03ef 100644
 -		return &local_lens_flare_occlusion_test_results2[structure_lens_flare_index][window_index];
 +		return port_flare_seen(structure_lens_flare_index, window_index);
  	}
-@@ -148,4 +161,5 @@ void rasterizer_lights_reset_for_new_map(
+@@ -145,2 +158,3 @@ static real lens_flare_evaluate_corona_rotation_function(
+ 
++static struct { byte *occlusion; long pixels; } port_flares[2][MAXIMUM_LENS_FLARES_PER_FRAME]; static long port_flare_count[2]; static int port_flare_set;
+ void rasterizer_lights_reset_for_new_map(
+@@ -148,5 +162,7 @@ void rasterizer_lights_reset_for_new_map(
  {
 -	memset(local_lens_flare_occlusion_test_results, 0, (MAXIMUM_LIGHTS_PER_MAP+1)*sizeof(*local_lens_flare_occlusion_test_results));
 -	memset(local_lens_flare_occlusion_test_results2, 0, sizeof(local_lens_flare_occlusion_test_results2));
@@ -7630,17 +9233,15 @@ index b4ca9b8..2ed03ef 100644
 +	memset(port_few_flares, 0, sizeof(port_few_flares)); port_no_flares = FALSE;
 +	if (port_all_flares) memset(port_all_flares, 0, PORT_ALL_FLARES * MAXIMUM_WINDOWS);
  	local_lens_flare_count = 0;
-@@ -155,2 +169,3 @@ void rasterizer_lights_reset_for_new_map(
++	port_flare_count[0] = port_flare_count[1] = 0;
  
-+static struct { byte *occlusion; long pixels; } port_flares[2][MAXIMUM_LENS_FLARES_PER_FRAME]; static long port_flare_count[2]; static int port_flare_set;
- void rasterizer_lights_begin_for_new_frame(
-@@ -164,2 +179,5 @@ void rasterizer_lights_begin_for_new_frame(
+@@ -164,2 +180,5 @@ void rasterizer_lights_begin_for_new_frame(
  
 +		/* the answers for the last picture are not there yet: asking for them kept the processor waiting for the graphics chip.
 +		   Take those of the picture before it, and remember what this one asked */
 +		int asked = port_flare_set; port_flare_set ^= 1;
  		for (lens_flare_index = 0; lens_flare_index<local_lens_flare_count; lens_flare_index++)
-@@ -167,9 +185,16 @@ void rasterizer_lights_begin_for_new_frame(
+@@ -167,9 +186,16 @@ void rasterizer_lights_begin_for_new_frame(
  			struct rasterizer_lens_flare_submit_parameters *lens_flare_parameters = lens_flare_parameters_get(lens_flare_index);
 -			byte *occlusion = lens_flare_occlusion_test_results_get(lens_flare_parameters);
 +			port_flares[asked][lens_flare_index].occlusion = lens_flare_occlusion_test_results_get(lens_flare_parameters);
@@ -7661,11 +9262,11 @@ index b4ca9b8..2ed03ef 100644
 +				long result = rasterizer_widget_get_occlusion_test_result(lens_flare_index + port_flare_set * MAXIMUM_LENS_FLARES_PER_FRAME);
 +				long occlusion_pixels = pixels;
  
-@@ -196,2 +221,3 @@ void rasterizer_lights_begin_for_new_frame(
+@@ -196,2 +222,3 @@ void rasterizer_lights_begin_for_new_frame(
  
 +		port_flare_count[port_flare_set] = 0;
  		local_lens_flare_count = 0;
-@@ -356,2 +382,33 @@ void rasterizer_lights_end(
+@@ -356,2 +383,33 @@ void rasterizer_lights_end(
  
 +/* move these lines (480 per picture) apart until all that the flares of this picture need is between them: their occlusion tests, and the surroundings of
 +   the sun, which are copied from the picture for its glow */
@@ -7699,12 +9300,12 @@ index b4ca9b8..2ed03ef 100644
 +}
 +
  void rasterizer_lens_flares_submit_occlusion_tests(
-@@ -392,3 +449,3 @@ void rasterizer_lens_flares_submit_occlusion_tests(
+@@ -392,3 +450,3 @@ void rasterizer_lens_flares_submit_occlusion_tests(
  
 -				lens_flare_parameters->internal__occlusion_pixels = rasterizer_widget_submit_occlusion_test(&point, radius, lens_flare_index);
 +				lens_flare_parameters->internal__occlusion_pixels = rasterizer_widget_submit_occlusion_test(&point, radius, lens_flare_index + port_flare_set * MAXIMUM_LENS_FLARES_PER_FRAME);
  			}
-@@ -569,3 +626,3 @@ void rasterizer_lens_flares_draw(
+@@ -569,3 +627,3 @@ void rasterizer_lens_flares_draw(
  								}
 -								rasterizer_widget_draw_sprite3d(&point, radius, &reflection_scale, reflection_rotation*(_pi/180.f), color);
 +								if (color>>24 || !(port_opt[O_small6] & 64)) rasterizer_widget_draw_sprite3d(&point, radius, &reflection_scale, reflection_rotation*(_pi/180.f), color);
@@ -7974,7 +9575,7 @@ index 447dd29..e3b23ff 100644
 +	qsort(transparent_geometry_group_sorted_indices, transparent_geometry_group_count, sizeof(short), port_sort_compare);
  
 diff --git a/source/rasterizer/xbox/rasterizer_xbox.c b/source/rasterizer/xbox/rasterizer_xbox.c
-index e160c96..3e3d96c 100644
+index e160c96..13f11d8 100644
 --- a/source/rasterizer/xbox/rasterizer_xbox.c
 +++ b/source/rasterizer/xbox/rasterizer_xbox.c
 @@ -29,2 +29,3 @@ RASTERIZER_XBOX.C
@@ -8108,43 +9709,55 @@ index e160c96..3e3d96c 100644
  	global_window_parameters.fog = *fog;
 +	{ extern boolean port_fog_screen_known; port_fog_screen_known = FALSE; }
  
-@@ -1007,3 +1053,5 @@ void _rasterizer_present(
+@@ -1007,3 +1053,17 @@ void _rasterizer_present(
  
++#ifndef PORT_PLAYER
++	{ extern void port_load_note(int); port_load_note(3); }
++#endif
 +	if (port_hd) port_scale_to_screen();
++#ifndef PORT_PLAYER
++	{ extern void port_load_note(int); port_load_note(4); }
++#endif
  	D3DCALL(success, IDirect3DDevice8_Present(global_d3d_device, NULL, NULL, window_globals.hWndPresentTarget, NULL));
++#ifndef PORT_PLAYER
++	{ extern void port_load_note(int); port_load_note(5); }
++#endif
 +	port_after_present();
++#ifndef PORT_PLAYER
++	{ extern void port_load_note(int); port_load_note(6); }
++#endif
  	rasterizer_globals.frame_index++;
-@@ -1151,3 +1199,3 @@ boolean rasterizer_set_texture_direct(
+@@ -1151,3 +1211,3 @@ boolean rasterizer_set_texture_direct(
  		{
 -			bitmap = bitmap_group_try_and_get_bitmap(bitmap_group_index, (short)(bitmap_index % bitmap_count));
 +			bitmap = bitmap_group_try_and_get_bitmap(bitmap_group_index, (short)((unsigned long)(long)bitmap_index < (unsigned long)bitmap_count ? bitmap_index : bitmap_index % bitmap_count));
  		}
-@@ -1185,3 +1233,3 @@ boolean rasterizer_set_texture_direct_non_blocking(
+@@ -1185,3 +1245,3 @@ boolean rasterizer_set_texture_direct_non_blocking(
  		{
 -			bitmap = bitmap_group_try_and_get_bitmap(bitmap_group_index, (short)(bitmap_index % bitmap_count));
 +			bitmap = bitmap_group_try_and_get_bitmap(bitmap_group_index, (short)((unsigned long)(long)bitmap_index < (unsigned long)bitmap_count ? bitmap_index : bitmap_index % bitmap_count));
  		}
-@@ -1230,3 +1278,3 @@ point2d *rasterizer_set_texture(
+@@ -1230,3 +1290,3 @@ point2d *rasterizer_set_texture(
  		{
 -			bitmap = bitmap_group_try_and_get_bitmap(bitmap_group_index, (short)(bitmap_index % bitmap_count));
 +			bitmap = bitmap_group_try_and_get_bitmap(bitmap_group_index, (short)((unsigned long)(long)bitmap_index < (unsigned long)bitmap_count ? bitmap_index : bitmap_index % bitmap_count));
  
-@@ -1295,3 +1343,3 @@ boolean rasterizer_set_texture_non_blocking(
+@@ -1295,3 +1355,3 @@ boolean rasterizer_set_texture_non_blocking(
  		{
 -			bitmap = bitmap_group_try_and_get_bitmap(bitmap_group_index, (short)(bitmap_index % bitmap_count));
 +			bitmap = bitmap_group_try_and_get_bitmap(bitmap_group_index, (short)((unsigned long)(long)bitmap_index < (unsigned long)bitmap_count ? bitmap_index : bitmap_index % bitmap_count));
  
-@@ -1389,2 +1437,3 @@ IDirect3DSurface8 *rasterizer_get_target(
+@@ -1389,2 +1449,3 @@ IDirect3DSurface8 *rasterizer_get_target(
  
 +int port_sky_fills;
  void rasterizer_set_target(
-@@ -1451,3 +1500,4 @@ void rasterizer_set_target(
+@@ -1451,3 +1512,4 @@ void rasterizer_set_target(
  
 -	IDirect3DDevice8_SetRenderTarget(global_d3d_device, d3d_surface, zbuffer ? d3d_surface_z : NULL);
 +	port_block_end();
 +	IDirect3DDevice8_SetRenderTarget(global_d3d_device, d3d_surface, zbuffer && !port_depth_lent ? d3d_surface_z : NULL); port_surface_again();
  
-@@ -1469,5 +1519,13 @@ void rasterizer_set_target(
+@@ -1469,5 +1531,13 @@ void rasterizer_set_target(
  
 +	if (port_native && rasterizer_target == _rasterizer_target_render_primary)
 +	{
@@ -8159,7 +9772,7 @@ index e160c96..3e3d96c 100644
 +	if (rasterizer_target == _rasterizer_target_render_primary) port_band_again();
 +	else if (port_band_on) port_window_slices_end();		/* the strips beside the bars belong to the picture only */
  
-@@ -1480,5 +1538,11 @@ void rasterizer_set_target(
+@@ -1480,5 +1550,11 @@ void rasterizer_set_target(
  			clear_flags = D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL;
 +			if (port_native && port_opt[O_noclear] && rasterizer_target == _rasterizer_target_render_primary && port_sky_fills)
 +			{
@@ -8172,23 +9785,23 @@ index e160c96..3e3d96c 100644
 +		if (port_depth_lent) clear_flags &= ~(D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL);
 +		if (clear_flags) IDirect3DDevice8_Clear(global_d3d_device, 0, NULL, clear_flags, clear_color, 1.f, 0);
  	}
-@@ -1505,2 +1569,3 @@ void rasterizer_set_target_as_texture(
+@@ -1505,2 +1581,3 @@ void rasterizer_set_target_as_texture(
  
 +		if (port_native) render_primary_texture->Data = global_d3d_surface_render_primary->Data;
  		if (!render_primary_texture->Data)
-@@ -1513,4 +1578,4 @@ void rasterizer_set_target_as_texture(
+@@ -1513,4 +1590,4 @@ void rasterizer_set_target_as_texture(
  			render_primary_texture->Lock = 0;
 -			render_primary_texture->Size = RASTERIZER_TARGET_RENDER_PRIMARY_SIZE;
 -			render_primary_texture->Format = RASTERIZER_TARGET_RENDER_PRIMARY_FORMAT;
 +			render_primary_texture->Size = PORT_PRIMARY_SIZE;
 +			render_primary_texture->Format = PORT_PRIMARY_FORMAT;
  			D3DCALL(success, IDirect3DSurface8_Release(d3d_backbuffer));
-@@ -1620,3 +1685,3 @@ void rasterizer_secondary_render_target_debug(
+@@ -1620,3 +1697,3 @@ void rasterizer_secondary_render_target_debug(
  
 -		memset(&pixel_shader, 0, sizeof(pixel_shader));
 +		port_clear_pixel_shader();
  		pixel_shader.PSTextureModes = PS_TEXTUREMODES(PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE);
-@@ -1692,5 +1757,36 @@ void rasterizer_set_pixel_shader(
+@@ -1692,5 +1769,36 @@ void rasterizer_set_pixel_shader(
  		boolean unique_c1 = (pixel_shader->PSCombinerCount & (PS_COMBINERCOUNT_UNIQUE_C1<<8)) != 0;
 +		unsigned long *p;
 +
@@ -8227,11 +9840,11 @@ index e160c96..3e3d96c 100644
 +		{
 +		IDirect3DDevice8_SetRenderState(global_d3d_device, D3DRS_PSCOMBINERCOUNT, port_opt[O_combiners] ? (pixel_shader->PSCombinerCount & ~15ul) | 1 : pixel_shader->PSCombinerCount);
  		IDirect3DDevice8_SetRenderState(global_d3d_device, D3DRS_PSINPUTTEXTURE, pixel_shader->PSInputTexture);
-@@ -1719,2 +1815,3 @@ void rasterizer_set_pixel_shader(
+@@ -1719,2 +1827,3 @@ void rasterizer_set_pixel_shader(
  		}
 +		}
  
-@@ -1750,18 +1847,18 @@ void rasterizer_set_model_skinning(
+@@ -1750,18 +1859,18 @@ void rasterizer_set_model_skinning(
  	{
 -		real scale = skinning->node_matrices[node_index].scale;
 +		/* rows of scale * (forward, left, up), and the position */
@@ -8265,17 +9878,17 @@ index e160c96..3e3d96c 100644
 +		t = _mm_shuffle_ps(a, b, _MM_SHUFFLE(1, 1, 2, 2));
 +		_mm_storeu_ps(constants + 8, _mm_shuffle_ps(t, c, _MM_SHUFFLE(3, 0, 2, 0)));
  	}
-@@ -1778,2 +1875,5 @@ void rasterizer_set_model_skinning(
+@@ -1778,2 +1887,5 @@ void rasterizer_set_model_skinning(
  
 +#include "../../../../port/draw6_on.h"
 +extern int port_no_lights_there;	/* xdk_fast.c */
 +
  void rasterizer_set_model_lighting_point_light(
-@@ -1833,2 +1933,3 @@ void rasterizer_set_model_lighting_distant_light(
+@@ -1833,2 +1945,3 @@ void rasterizer_set_model_lighting_distant_light(
  		lighting_constants->distant_lights[light_num].color = light->color;
 +		lighting_constants->distant_lights[light_num].pad0 = lighting_constants->distant_lights[light_num].pad1 = 0.f;	/* never read by a vertex program; the original sent stack leftovers */
  	}
-@@ -1865,2 +1966,18 @@ void rasterizer_set_model_lighting(
+@@ -1865,2 +1978,18 @@ void rasterizer_set_model_lighting(
  
 +		if (DRAW6(4) && lighting->point_light_count <= 0 && port_no_lights_there && lighting->distant_light_count == 2 && !rasterizer_debug_options.statistics_mode)
 +		{	/* the point lights' constants still stand on the chip: only what comes after them */
@@ -8294,11 +9907,11 @@ index e160c96..3e3d96c 100644
 +		}
 +
  		for (light_num = 0; light_num < MAXIMUM_RENDERED_POINT_LIGHTS; light_num++)
-@@ -1876,2 +1993,3 @@ void rasterizer_set_model_lighting(
+@@ -1876,2 +2005,3 @@ void rasterizer_set_model_lighting(
  		vsh_constants__vertexlight.ambient = lighting->ambient_color;
 +		vsh_constants__vertexlight.pad = 0.f;
  	}
-@@ -1879,2 +1997,3 @@ void rasterizer_set_model_lighting(
+@@ -1879,2 +2009,3 @@ void rasterizer_set_model_lighting(
  	IDirect3DDevice8_SetVertexShaderConstant(global_d3d_device, VSH_CONSTANTS__VERTEXLIGHT_OFFSET, &vsh_constants__vertexlight, VSH_CONSTANTS__VERTEXLIGHT_COUNT);
 +	port_no_lights_there = lighting->point_light_count <= 0 && !(rasterizer_debug_options.model_lighting_ambient > 0.f);
  
@@ -8445,7 +10058,7 @@ index 609706b..26ee0d3 100644
 +
  			if (local_framebuffer_blend_function != shader->framebuffer_blend_function)
 diff --git a/source/rasterizer/xbox/rasterizer_xbox_draw_primitives.c b/source/rasterizer/xbox/rasterizer_xbox_draw_primitives.c
-index 2e02d66..d19c8f9 100644
+index 2e02d66..7bff475 100644
 --- a/source/rasterizer/xbox/rasterizer_xbox_draw_primitives.c
 +++ b/source/rasterizer/xbox/rasterizer_xbox_draw_primitives.c
 @@ -20,2 +20,4 @@ RASTERIZER_XBOX_DRAW_PRIMITIVES.C
@@ -8491,11 +10104,19 @@ index 2e02d66..d19c8f9 100644
 +	memset((void *)dynamic_triangles.d3d_index_buffer->Data, 0xa7, sizeof(struct rasterizer_triangle)*RASTERIZER_MAXIMUM_DYNAMIC_TRIANGLES);
 +#endif
  	if (rasterizer_debug_options.splitscreen_VB_optimization_enabled)
-@@ -270,2 +293,3 @@ void rasterizer_dynamic_geometry_dispose(
+@@ -264,2 +287,7 @@ void rasterizer_dynamic_geometry_dispose(
+ 
++	if (port_third_unlit_vb)
++	{
++		IDirect3DVertexBuffer8_Release(port_third_unlit_vb);
++		port_third_unlit_vb = NULL;
++	}
+ 	if (aux_dynamic_unlit_vb)
+@@ -270,2 +298,3 @@ void rasterizer_dynamic_geometry_dispose(
  
 +	if (dynamic_triangles.d3d_index_buffer == &port_index_buffer) dynamic_triangles.d3d_index_buffer = NULL;
  	if (dynamic_triangles.d3d_index_buffer)
-@@ -402,2 +426,8 @@ void _rasterizer_dynamic_triangles_delete(
+@@ -402,2 +431,8 @@ void _rasterizer_dynamic_triangles_delete(
  
 +/* how many corners of this kind can be used up for something that could do without: half of the room stays */
 +long port_dynamic_vertices_spare(short type)
@@ -8504,7 +10125,7 @@ index 2e02d66..d19c8f9 100644
 +}
 +
  long _rasterizer_dynamic_vertices_new(
-@@ -482,3 +512,7 @@ static IDirect3DVertexBuffer8 *rasterizer_dynamic_vertices_get_buffer(
+@@ -482,3 +517,7 @@ static IDirect3DVertexBuffer8 *rasterizer_dynamic_vertices_get_buffer(
  
 -	if (group == &dynamic_vertices.groups[_rasterizer_vertex_type_dynamic_unlit] && (rasterizer_globals.frame_index & 1))
 +	if (group == &dynamic_vertices.groups[_rasterizer_vertex_type_dynamic_unlit] && port_third_unlit_vb && rasterizer_globals.frame_index % 3 != 0)
@@ -8513,17 +10134,17 @@ index 2e02d66..d19c8f9 100644
 +	}
 +	else if (group == &dynamic_vertices.groups[_rasterizer_vertex_type_dynamic_unlit] && !port_third_unlit_vb && (rasterizer_globals.frame_index & 1))
  	{
-@@ -755,3 +789,3 @@ void rasterizer_draw_dynamic_triangles_static_vertices(
+@@ -755,3 +794,3 @@ void rasterizer_draw_dynamic_triangles_static_vertices(
  		dynamic_triangle_buffer = &dynamic_triangles.buffers[dynamic_triangle_buffer_index];
 -		vertex_size = rasterizer_geometry_get_vertex_size(vertex_buffer->type);
 +		vertex_size = SLIM8(vertex_buffer) ? SLIM8_STRIDE : rasterizer_geometry_get_vertex_size(vertex_buffer->type);
  
-@@ -954,3 +988,3 @@ void rasterizer_draw_static_triangles_static_vertices(
+@@ -954,3 +993,3 @@ void rasterizer_draw_static_triangles_static_vertices(
  
 -		vertex_size = rasterizer_geometry_get_vertex_size(vertex_buffer->type);
 +		vertex_size = SLIM8(vertex_buffer) ? SLIM8_STRIDE : rasterizer_geometry_get_vertex_size(vertex_buffer->type);
  		local_triangle_count = MIN(triangle_count, RASTERIZER_MAXIMUM_PRIMITIVES_PER_DRAW_COMMAND);
-@@ -964,8 +998,4 @@ void rasterizer_draw_static_triangles_static_vertices(
+@@ -964,8 +1003,4 @@ void rasterizer_draw_static_triangles_static_vertices(
  			0));
 -		D3DCALL(success, IDirect3DDevice8_DrawIndexedPrimitive(global_d3d_device,
 -			d3d_primitive_type_table[triangle_buffer->type],
@@ -9095,7 +10716,7 @@ index 3a9e805..e0d3703 100644
 +				}
  				break;
 diff --git a/source/rasterizer/xbox/rasterizer_xbox_environment_fog.c b/source/rasterizer/xbox/rasterizer_xbox_environment_fog.c
-index aa87e23..27b0932 100644
+index aa87e23..fa854d1 100644
 --- a/source/rasterizer/xbox/rasterizer_xbox_environment_fog.c
 +++ b/source/rasterizer/xbox/rasterizer_xbox_environment_fog.c
 @@ -19,2 +19,3 @@ RASTERIZER_XBOX_ENVIRONMENT_FOG.C
@@ -9135,14 +10756,14 @@ index aa87e23..27b0932 100644
 -		memset(&pixel_shader, 0, sizeof(pixel_shader));
 +		port_clear_pixel_shader();
  		pixel_shader.PSTextureModes = PS_TEXTUREMODES(PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE);
-@@ -300,2 +314,51 @@ void _rasterizer_environment_fog_begin(
+@@ -300,2 +314,52 @@ void _rasterizer_environment_fog_begin(
  
 +/* Where is there no fog at all? 0: cannot say, 2: nowhere is any, 1: in front of u_limit on the first plane (u: how far into the distance table)
 +   and, if v_matters, on the outer side of the second. The first column of the distance table and the first row of the depth table are 0. */
 +void *_texture_cache_bitmap_get_hardware_format(struct bitmap_data const *bitmap, boolean block, boolean load);
 +int port_fog_free(real_plane3d *u, real *u_limit, real_plane3d *v, boolean *v_matters)
 +{
-+	static unsigned long seen[2]; static boolean usable;
++	extern int port_tags_changed; static int tags; static unsigned long seen[2]; static boolean usable;
 +	struct bitmap_data *a, *p;
 +	struct render_fog const *fog = &global_window_parameters.fog;
 +	unsigned long const *ha, *hp;
@@ -9156,6 +10777,7 @@ index aa87e23..27b0932 100644
 +	if (!a || !p) return 0;
 +	ha = _texture_cache_bitmap_get_hardware_format(a, FALSE, FALSE); hp = _texture_cache_bitmap_get_hardware_format(p, FALSE, FALSE);		/* just bound, so they are there */
 +	if (!ha || !hp) return 0;
++	if (tags != port_tags_changed) { tags = port_tags_changed; seen[0] = 0; }
 +	if (seen[0] != ha[1] || seen[1] != hp[1])
 +	{
 +		unsigned char const *ta = (unsigned char const *)(0x80000000 | ha[1]), *tp = (unsigned char const *)(0x80000000 | hp[1]);
@@ -9187,25 +10809,25 @@ index aa87e23..27b0932 100644
 +}
 +
  void _rasterizer_environment_fog_draw(
-@@ -309,2 +372,3 @@ void _rasterizer_environment_fog_draw(
+@@ -309,2 +373,3 @@ void _rasterizer_environment_fog_draw(
  	match_assert("c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox_environment_fog.c", 423, global_d3d_device);
 +	port_holes(TEST_FLAG(shader_environment_get(shader)->environment.flags, _shader_environment_alpha_tested_bit) != 0);
  
-@@ -319,2 +383,3 @@ void _rasterizer_environment_fog_draw(
+@@ -319,2 +384,3 @@ void _rasterizer_environment_fog_draw(
  		rasterizer_set_vertex_shader_permutation(_vertex_shader_environment_fog, vertex_buffer->type, shader_get_vertex_shader_permutation(shader));
 +		if (port_fog_nearest >= 0.f) port_fog_limit(port_fog_nearest);
  		rasterizer_draw_dynamic_triangles_static_vertices(
-@@ -654,3 +719,3 @@ void _rasterizer_environment_fog_screen_begin(
+@@ -654,3 +720,3 @@ void _rasterizer_environment_fog_screen_begin(
  
 -			memset(&pixel_shader, 0, sizeof(pixel_shader));
 +			port_clear_pixel_shader();
  
-@@ -854,3 +919,3 @@ void _rasterizer_environment_fog_screen_end(
+@@ -854,3 +920,3 @@ void _rasterizer_environment_fog_screen_end(
  
 -		memset(&pixel_shader, 0, sizeof(pixel_shader));
 +		port_clear_pixel_shader();
  		pixel_shader.PSTextureModes = PS_TEXTUREMODES(
-@@ -910,3 +975,3 @@ void _rasterizer_environment_fog_screen_end(
+@@ -910,3 +976,3 @@ void _rasterizer_environment_fog_screen_end(
  
 -			memset(&pixel_shader, 0, sizeof(pixel_shader));
 +			port_clear_pixel_shader();
@@ -11864,7 +13486,7 @@ index 5fc1457..4a10cf0 100644
 +		if (port_opt[O_skylast] && port_full_window()) { port_sky_model = sky->model.index; port_sky_matrices = node_matrices; port_sky_values = shader_values; return; }
  		rasterizer_models_begin(TRUE);
 diff --git a/source/render/render_sprite.c b/source/render/render_sprite.c
-index a0000ae..7f0c3f6 100644
+index a0000ae..a735d12 100644
 --- a/source/render/render_sprite.c
 +++ b/source/render/render_sprite.c
 @@ -14,2 +14,7 @@ RENDER_SPRITE.C
@@ -11912,7 +13534,7 @@ index a0000ae..7f0c3f6 100644
 +static signed char port_usual;	/* port_usual_projection */
 +
  /* ---------- public code */
-@@ -226,2 +259,15 @@ __inline real build_sprite_compute_vertex_fade(
+@@ -226,2 +259,16 @@ __inline real build_sprite_compute_vertex_fade(
  
 +/* groups.py: this picture's sprites by how opaque they are (0, 1, 2-3, 4-7, ... 128-255): how many, and how many screens they cover */
 +__attribute__((used)) struct { long count; real area, largest; } port_sprites[9], port_sprites_last[9];
@@ -11927,8 +13549,9 @@ index a0000ae..7f0c3f6 100644
 +		!(data->flags & (FLAG(_build_sprites_first_person_bit) | FLAG(_build_sprites_screen_space_bit)));
 +}
 +
++static void port_trims_forget(void);
  void build_sprite_prepare_for_window(
-@@ -243,2 +289,15 @@ void build_sprite_prepare_for_window(
+@@ -243,2 +290,15 @@ void build_sprite_prepare_for_window(
  
 +	if (port_opt[O_groups]) { memcpy(port_sprites_last, port_sprites, sizeof port_sprites); memset(port_sprites, 0, sizeof port_sprites); }
 +	{	/* late: on for the next two seconds, then slowly back to all of the smoke for as long as pictures stay on time */
@@ -11944,12 +13567,17 @@ index a0000ae..7f0c3f6 100644
 +	}
 +	smoke5_on = SMOKE5_ON && smoke5_grid.nx <= SMOKE5_W && smoke5_grid.ny <= SMOKE5_H;
  	build_sprite_globals.screen_coverage = 0.f;
-@@ -273,2 +332,4 @@ static short build_sprite_get_group(
+@@ -248,2 +308,4 @@ void build_sprite_prepare_for_window(
+ 
++	port_trims_forget();
++
+ 	return;
+@@ -273,2 +335,4 @@ static short build_sprite_get_group(
  			struct build_sprite_group *group = &data->groups[group_index];
 +			extern long port_dynamic_vertices_spare(short type);
 +			short port_more = 0;
  
-@@ -279,2 +340,8 @@ static short build_sprite_get_group(
+@@ -279,2 +343,8 @@ static short build_sprite_get_group(
  			{
 +				if (port_opt[O_x27] && port_opt[O_trim] && data->shader && data->shader->effect.framebuffer_blend_function == _shader_framebuffer_blend_function_alpha_blend && !TEST_FLAG(data->flags, _build_sprites_screen_space_bit))
 +				{
@@ -11958,25 +13586,25 @@ index a0000ae..7f0c3f6 100644
 +				}
 +
  				rasterizer_globals.current_lock_operation = _rasterizer_lock_sprite;
-@@ -284,3 +351,3 @@ static short build_sprite_get_group(
+@@ -284,3 +354,3 @@ static short build_sprite_get_group(
  						_rasterizer_vertex_type_dynamic_unlit,
 -					NUMBER_OF_VERTICES_PER_SPRITE * data->maximum_sprite_count);
 +					NUMBER_OF_VERTICES_PER_SPRITE * (data->maximum_sprite_count + port_more));
  
-@@ -288,2 +355,3 @@ static short build_sprite_get_group(
+@@ -288,2 +358,3 @@ static short build_sprite_get_group(
  				{
 +					if ((unsigned long)group->vertex_buffer_index < SMOKE5_BUFFERS) smoke5_runs[group->vertex_buffer_index].count = 0;		/* the number may have been used before */
  					group->vertices = rasterizer_dynamic_vertices_lock(group->vertex_buffer_index);
-@@ -310,2 +378,4 @@ static short build_sprite_get_group(
+@@ -310,2 +381,4 @@ static short build_sprite_get_group(
  			group->sprite_count = 0;
 +			if (port_room_data != data || !group_index) { port_room_data = data; memset(port_room, 0, sizeof port_room); }
 +			if (group->vertices) port_room[group_index] = port_more;
  		}
-@@ -342,2 +412,3 @@ void build_sprites_begin(
+@@ -342,2 +415,3 @@ void build_sprites_begin(
  	data->centroid = *global_origin3d;
 +	port_usual = NONE;
  	SET_FLAG(data->flags, _build_sprites_valid_bit, TRUE);
-@@ -395,2 +466,7 @@ void build_sprites_end(
+@@ -395,2 +469,7 @@ void build_sprites_end(
  		}
 +		else if (port_opt[O_x24] && group->vertices)
 +		{
@@ -11984,7 +13612,7 @@ index a0000ae..7f0c3f6 100644
 +			rasterizer_dynamic_vertices_delete(group->vertex_buffer_index);
 +		}
  	}
-@@ -402,2 +478,222 @@ void build_sprites_end(
+@@ -402,2 +481,231 @@ void build_sprites_end(
  
 +/* Most smoke and dirt pictures are half empty, and an empty pixel costs the graphics chip as much as a full one. This finds, once per sprite, the
 +   smallest box that holds everything with any opacity; build_sprite then draws only that part. Only for alpha blending (additive effects ignore opacity). */
@@ -12076,6 +13704,15 @@ index a0000ae..7f0c3f6 100644
 +
 +/* the finished boxes of port_trim: the same answer without four divisions */
 +static struct { struct bitmap_group_sprite const *sprite; long pixels; real_rectangle2d box; unsigned short legs[4]; } port_boxes[256] __attribute__((aligned(32)));
++/* another map can have other pictures at the same addresses */
++static void port_trims_forget(void)
++{
++	extern int port_tags_changed; static int tags;
++
++	if (tags != port_tags_changed) { tags = port_tags_changed; memset(port_trims, 0, sizeof port_trims); memset(port_boxes, 0, sizeof port_boxes); }
++
++	return;
++}
 +static __inline __attribute__((always_inline)) boolean port_trim_known(struct bitmap_data const *bitmap, struct bitmap_group_sprite const *sprite, real_rectangle2d *box)
 +{
 +	int k = ((unsigned long)sprite >> 5) % NUMBEROF(port_boxes);
@@ -12207,17 +13844,17 @@ index a0000ae..7f0c3f6 100644
 +}
 +
  void build_sprite(
-@@ -452,3 +748,3 @@ void build_sprite(
+@@ -452,3 +760,3 @@ void build_sprite(
  
 -					if (group->sprite_count < data->maximum_sprite_count)
 +					if (group->sprite_count < data->maximum_sprite_count + PORT_ROOM(data, group_index))
  					{
-@@ -460,2 +756,4 @@ void build_sprite(
+@@ -460,2 +768,4 @@ void build_sprite(
  						byte alpha;
 +						boolean port_trimmed;
 +						real_rectangle2d port_box;
  						short vertex;
-@@ -464,4 +762,6 @@ void build_sprite(
+@@ -464,4 +774,6 @@ void build_sprite(
  						real rotation_cosine = 1.f;
 -
 -						bounding_rectangle = *global_null_rectangle3d;
@@ -12226,21 +13863,13 @@ index a0000ae..7f0c3f6 100644
 +						real unscaled;
 +						__m128 origin4;
  
-@@ -469,16 +769,39 @@ void build_sprite(
+@@ -469,16 +781,39 @@ void build_sprite(
  						{
 -							rotation_sine = sine(rotation);
 -							rotation_cosine = cosine(rotation);
 +							port_sine_cosine(rotation, &rotation_sine, &rotation_cosine);
- 						}
- 
--						build_sprite_transform_origin_and_direction(
--							data,
--							flags,
--							untransformed_origin,
--							untransformed_direction,
--							&origin,
--							&direction);
--						build_sprite_compute_basis(data, mode, flags, &origin, &direction, &basis);
++						}
++
 +						if (fast && mode == _build_sprite_normal)
 +						{
 +							if (TEST_FLAG(flags, _build_sprite_viewer_space_bit))
@@ -12265,8 +13894,16 @@ index a0000ae..7f0c3f6 100644
 +								&direction);
 +							build_sprite_compute_basis(data, mode, flags, &origin, &direction, &basis);
 +							origin4 = _mm_movelh_ps(_mm_unpacklo_ps(_mm_load_ss(&origin.x), _mm_load_ss(&origin.y)), _mm_load_ss(&origin.z));
-+						}
-+
+ 						}
+ 
+-						build_sprite_transform_origin_and_direction(
+-							data,
+-							flags,
+-							untransformed_origin,
+-							untransformed_direction,
+-							&origin,
+-							&direction);
+-						build_sprite_compute_basis(data, mode, flags, &origin, &direction, &basis);
 +						unscaled = scale;
  						build_sprite_compute_scale(data, mode, flags, &origin, bitmap, &scale);
  
@@ -12276,7 +13913,7 @@ index a0000ae..7f0c3f6 100644
 +						}
 +
  						if (data->shader &&
-@@ -494,3 +817,8 @@ void build_sprite(
+@@ -494,3 +829,8 @@ void build_sprite(
  
 -						color_pixel = real_argb_color_to_pixel32(color);
 +						port_trimmed = port_opt[O_trim] && data->shader && data->shader->effect.framebuffer_blend_function == _shader_framebuffer_blend_function_alpha_blend &&
@@ -12286,7 +13923,7 @@ index a0000ae..7f0c3f6 100644
 +
 +						color_pixel = port_color(color, &color_alpha);
  
-@@ -504,5 +832,7 @@ void build_sprite(
+@@ -504,5 +844,7 @@ void build_sprite(
  						{
 -							alpha = (byte)(PIXEL32_ALPHA(color_pixel) * fade);
 +							alpha = (byte)(color_alpha * fade);
@@ -12295,7 +13932,7 @@ index a0000ae..7f0c3f6 100644
 +						if (port_trimmed && !alpha && port_opt[O_x13]) { port_box.x1 = port_box.x0; port_box.y1 = port_box.y0; }     /* faded out: draws nothing */
 +
  						color_pixel = PIXEL32_FROM_ARGB(
-@@ -513,2 +843,116 @@ void build_sprite(
+@@ -513,2 +855,116 @@ void build_sprite(
  
 +						if (fast)
 +						{
@@ -12412,7 +14049,7 @@ index a0000ae..7f0c3f6 100644
 +						bounding_rectangle = *global_null_rectangle3d;
 +
  						for (vertex = 0; vertex < NUMBER_OF_VERTICES_PER_SPRITE; vertex++)
-@@ -583,2 +1027,18 @@ void build_sprite(
+@@ -583,2 +1039,18 @@ void build_sprite(
  
 +								if (port_trimmed)	/* the size checks above still see the whole sprite */
 +								{
@@ -12431,17 +14068,17 @@ index a0000ae..7f0c3f6 100644
 +								}
 +
  								unlit_vertex->position = point;
-@@ -603,2 +1063,3 @@ void build_sprite(
+@@ -603,2 +1075,3 @@ void build_sprite(
  							build_sprite_globals.screen_coverage += coverage;
 +							if (port_opt[O_groups]) { int k = 0; while (k < 8 && alpha >> k) k++; port_sprites[k].count++; port_sprites[k].area += coverage; port_sprites[k].largest = MAX(port_sprites[k].largest, coverage); }
  
-@@ -754,2 +1215,4 @@ void build_sprite_rotational(
+@@ -754,2 +1227,4 @@ void build_sprite_rotational(
  
 +#include "../../../port/smoke5_particles.h"
 +
  /* ---------- private code */
 diff --git a/source/saved games/game_state.c b/source/saved games/game_state.c
-index 381f594..8e3f06a 100644
+index 381f594..5f801a4 100644
 --- a/source/saved games/game_state.c	
 +++ b/source/saved games/game_state.c	
 @@ -71,2 +71,4 @@ static FILE *game_state_allocation_file; /* fake name */
@@ -12464,7 +14101,7 @@ index 381f594..8e3f06a 100644
 +	port_pace6_finish();	/* all of the state is cleared */
 +	port_state_loaded++;
  	game_state_globals.locked = TRUE;
-@@ -282,5 +290,15 @@ void game_state_save(
+@@ -282,5 +290,16 @@ void game_state_save(
  	game_state_call_before_save_procs();
 -	main_stop_time();
 +
@@ -12473,6 +14110,7 @@ index 381f594..8e3f06a 100644
 +		main_stop_time();
 +	}
 +
++	port_pace6_lost = 0;
  	game_state_globals.saved_game_valid = game_state_write_to_file() != FALSE;
 -	main_start_time();
 +
@@ -12482,6 +14120,12 @@ index 381f594..8e3f06a 100644
 +		main_start_time();
 +	}
  
+@@ -292,3 +311,4 @@ void game_state_revert(
+ {
+-	if (game_state_globals.saved_game_valid || recover_saved_games_hack)
++	port_pace6_finish();	/* only now is it known whether the last one was written */
++	if ((game_state_globals.saved_game_valid && !port_pace6_lost) || recover_saved_games_hack)
+ 	{
 diff --git a/source/saved games/game_state_xbox.c b/source/saved games/game_state_xbox.c
 index 323575b..1823d15 100644
 --- a/source/saved games/game_state_xbox.c	
@@ -12684,7 +14328,7 @@ index d01f836..67c08b0 100644
 +				(byte *)channel->playing_permutation->cache_base_address + channel->playing_permutation->samples.size<=(byte *)physical_memory_get_sound_cache_base_address() + PORT_SOUND_CACHE_NOW)
  			{
 diff --git a/source/sound/sound_manager.c b/source/sound/sound_manager.c
-index 1d7c6db..fb79dc2 100644
+index 1d7c6db..2b6512d 100644
 --- a/source/sound/sound_manager.c
 +++ b/source/sound/sound_manager.c
 @@ -6,2 +6,4 @@ SOUND_MANAGER.C
@@ -12705,7 +14349,96 @@ index 1d7c6db..fb79dc2 100644
 +					}
 +
  					struct sound_pitch_range *range = TAG_BLOCK_GET_ELEMENT(&definition->pitch_ranges, sound->pitch_range_index, struct sound_pitch_range);
-@@ -2408,3 +2417,8 @@ void sound_render(
+@@ -2364,2 +2373,66 @@ static void prioritize_sounds(
+ 
++/* Every sound of the old level fades for 0.3 s before all is stopped. The game did nothing but that meanwhile, and the picture stood still. Where a loading screen follows at once
++   (port_sound_fade_later), its pictures carry the fade on instead (port_sound_fading) */
++static boolean port_fade_later, port_fade_on;
++static long port_fade_start;
++
++void port_sound_fade_later(
++	int later)
++{
++	port_fade_later = later != 0;
++
++	return;
++}
++
++static void sound_dispose_finish(
++	void)
++{
++	port_fade_on = FALSE;
++	sound_pause(FALSE);
++	sound_stop_all();
++
++	if (looping_sound_data)
++	{
++		data_delete_all(looping_sound_data);
++	}
++
++	return;
++}
++
++/* once per picture of the loading screen, in place of sound_render, which wants the level's objects for sounds that are still there. FALSE: nothing fades (any more) */
++int port_sound_fading(
++	void)
++{
++	if (port_fade_on)
++	{
++		if (system_milliseconds() - port_fade_start < 350)	/* a little longer than the fade: channels it has stopped are silent then, and the flush need not wait for them */
++		{
++			sound_idle();
++		}
++		else
++		{
++			sound_dispose_finish();
++		}
++	}
++
++	return port_fade_on;
++}
++
++/* before the level's memory goes: the rest of the fade, if there was no loading screen or a very short one */
++void port_sound_fade_end(
++	void)
++{
++	if (port_fade_on)
++	{
++		while (system_milliseconds() - port_fade_start < 300)
++		{
++			sound_idle();
++		}
++
++		sound_dispose_finish();
++	}
++
++	return;
++}
++
+ void sound_dispose_from_old_map(
+@@ -2379,2 +2452,10 @@ void sound_dispose_from_old_map(
+ 
++		if (sounds_fading && port_fade_later)
++		{
++			port_fade_start = start_time;
++			port_fade_on = TRUE;
++
++			return;
++		}
++
+ 		while (sounds_fading && system_milliseconds() < start_time + 300.f)
+@@ -2385,9 +2466,3 @@ void sound_dispose_from_old_map(
+ 
+-	sound_pause(FALSE);
+-	sound_stop_all();
+-
+-	if (looping_sound_data)
+-	{
+-		data_delete_all(looping_sound_data);
+-	}
++	sound_dispose_finish();
+ 
+@@ -2408,3 +2483,8 @@ void sound_render(
  			sound_update_time();
 -			sound_classes_update((long)sound_manager_globals.ticks_elapsed);
 +			{	/* at 60 pictures a second each one is half a tick: without keeping the rest, fades of sound classes stood still */
@@ -12715,7 +14448,7 @@ index 1d7c6db..fb79dc2 100644
 +			}
 +			mind6_begin();
  			refresh_listener();
-@@ -2414,2 +2428,3 @@ void sound_render(
+@@ -2414,2 +2494,3 @@ void sound_render(
  			update_channels();
 +			mind6_end();
  			sound_manager_globals.flip_flop = !sound_manager_globals.flip_flop;
@@ -16896,7 +18629,7 @@ index e1ec785..bdf1a74 100644
 +						normalize3d(&rotation_axis);
  						if (!valid_real_vector3d_axes3(&node_matrices[node->parent_node_index].forward, &node_matrices[node->parent_node_index].left, &node_matrices[node->parent_node_index].up))
 diff --git a/source/units/bipeds.c b/source/units/bipeds.c
-index acdab82..4f27120 100644
+index acdab82..4735466 100644
 --- a/source/units/bipeds.c
 +++ b/source/units/bipeds.c
 @@ -260,2 +260,11 @@ boolean biped_update(
@@ -16929,7 +18662,7 @@ index acdab82..4f27120 100644
 -					long adjacent_surface_index = edge->surface_indices[!reverse];
 +					struct collision_edge *edge = COL_EDGE(&bsp->edges, edge_index);
 +					boolean reverse = physics->existing_support_surface_index == COL_EDGE_SURFACE(edge, 1);
-+					long adjacent_surface_index = COL_EDGE_SURFACE(edge, !reverse);
++					long adjacent_surface_index = COL_EDGE_SURFACE_OR_NONE(edge, !reverse);
  
 @@ -2764,5 +2773,5 @@ static void biped_update_physics(
  					{

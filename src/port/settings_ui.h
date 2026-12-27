@@ -58,7 +58,7 @@ static boolean port_panel_process(void)
 		ui_play_audio_feedback_sound(_audio_feedback_cursor);
 	}
 	else if (port_panel.row == PORT_PANEL_ROWS && (new_ & a)) { port_settings_save(); port_settings_restart(); }
-	if (new_ & (b | y)) { port_panel.open = FALSE; port_settings_save(); ui_play_audio_feedback_sound(_audio_feedback_backward); }
+	if (new_ & (b | y)) { port_panel.open = FALSE; { extern void port_settings_trial(void); port_settings_trial(); } port_settings_save(); ui_play_audio_feedback_sound(_audio_feedback_backward); }
 	return TRUE;
 }
 static void port_panel_text(short x0, short y0, short x1, short justification, unsigned long color, char const *text)

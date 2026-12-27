@@ -34,14 +34,16 @@ void port_mem(char const *when)
 	unsigned long m[9] = { sizeof m }; MmQueryStatistics(m);
 	port_log("memory %s: %u KB free of %u KB, image %u KB", when, m[2]*4, m[1]*4, m[8]*4);
 }
+__declspec(dllimport) unsigned char EXP MmIsAddressValid(void *);
+static int there(unsigned long *p, int n) { return MmIsAddressValid(p) && MmIsAddressValid(p + n - 1); }
 long port_filter(struct _EXCEPTION_POINTERS *e)
 {
 	struct _CONTEXT *c = e->ContextRecord; struct _EXCEPTION_RECORD *r = e->ExceptionRecord; unsigned long *s; int i;
 	port_pace6_direct = 1; port_pace6_rest();
 	port_log("CRASH code %08X at %08X  info %08X %08X", r->ExceptionCode, r->ExceptionAddress, r->ExceptionInformation[0], r->ExceptionInformation[1]);
 	port_log("eax %08X ebx %08X ecx %08X edx %08X esi %08X edi %08X ebp %08X esp %08X", c->Eax, c->Ebx, c->Ecx, c->Edx, c->Esi, c->Edi, c->Ebp, c->Esp);
-	for (i = 0, s = (unsigned long *)c->Ebp; i < 24 && s && (unsigned long)s > 0x10000 && !((unsigned long)s & 3); i++) { port_log("  ret %08X", s[1]); if (s[0] <= (unsigned long)s) break; s = (unsigned long *)s[0]; }
-	for (i = 0, s = (unsigned long *)c->Esp; i < 48; i += 8) port_log("  %08X: %08X %08X %08X %08X %08X %08X %08X %08X", s+i, s[i], s[i+1], s[i+2], s[i+3], s[i+4], s[i+5], s[i+6], s[i+7]);
+	for (i = 0, s = (unsigned long *)c->Ebp; i < 24 && s && (unsigned long)s > 0x10000 && !((unsigned long)s & 3) && there(s, 2); i++) { port_log("  ret %08X", s[1]); if (s[0] <= (unsigned long)s) break; s = (unsigned long *)s[0]; }
+	for (i = 0, s = (unsigned long *)c->Esp; i < 48 && there(s + i, 8); i += 8) port_log("  %08X: %08X %08X %08X %08X %08X %08X %08X %08X", s+i, s[i], s[i+1], s[i+2], s[i+3], s[i+4], s[i+5], s[i+6], s[i+7]);
 	return 1;
 }
 
@@ -97,6 +99,6 @@ int __cdecl port_main(int c, char **v)
 #endif
 	__try { halo_main(0, 0); port_log("halo_main returned"); }
 	__except (port_filter(GetExceptionInformation())) { }
-	port_large_off(); HalReturnToFirmware(1);
+	{ extern void port_clock_crashed(void); port_clock_crashed(); } port_large_off(); HalReturnToFirmware(1);
 	return 0;
 }

@@ -126,10 +126,10 @@ int port_setup13_direct(void) { return g_direct; }		/* the choices are made alre
 /* ---- a level is loaded: is it the menu, and is what it needs there? 1: its free memory from..to stays free */
 int port_setup13_level(int menu, u32 map, u32 from, u32 to)
 {
-	int i; port_setup13_holds = 0; if (!menu || port_running[0] >= SIZES) return 0;
+	int i; port_setup13_holds = 0; if (!menu || !port_hd || port_size_shown() >= SIZES) return 0;		/* the original output keeps the original pictures */
 	g_map = map; for (i = 0; i < SIZES; i++) g_have[i] = look(i);
-	g_film = port_film14_there(); g_direct = g_have[port_running[0]];
-	if (g_direct && (!port_set[S_film] || port_running[1] || g_film >= port_set[S_film] * 30)) return 0;
+	g_film = port_film14_there(); g_direct = g_have[port_size_shown()];
+	if (g_direct && (!port_set[S_film] || port_running[1] || g_film == port_set[S_film] * 30)) return 0;
 	g_from = from + 4095 & ~4095ul; g_to = to & ~4095ul; if (g_to < g_from + 18 * 1048576) { port_log("setup: only %d KB free, left out", (int)(g_to - g_from) >> 10); return 0; }
 	port_log("setup: needed, %d KB free at %x", (int)(g_to - g_from) >> 10, g_from);
 	port_setup13_state = port_setup13_done = 0; return port_setup13_holds = 1;
@@ -220,7 +220,7 @@ void port_setup13_start(int mask, u8 const *dxt)
 {
 	void *h; int i; if (port_setup13_state == 1) return;
 	for (g_mask = g_all = i = 0; i < SIZES; i++) if (mask >> i & 1 && !g_have[i]) { g_mask |= 1 << i; g_all += g_cost[i]; }
-	g_job.fps = 0; g_job.stop = 0; if (port_set[S_film] && !port_running[1] && g_film < port_set[S_film] * 30) { g_job.fps = port_set[S_film] * 30; g_all += g_film_cost[port_set[S_film]]; }
+	g_job.fps = 0; g_job.stop = 0; if (port_set[S_film] && !port_running[1] && g_film != port_set[S_film] * 30) { g_job.fps = port_set[S_film] * 30; g_all += g_film_cost[port_set[S_film]]; }
 	if (!g_all || !port_setup13_holds) { port_setup13_state = 2; return; }
 	if (g_job.fps)				/* the film needs more memory than the level leaves: a part of the textures', as for playing one */
 	{
@@ -236,6 +236,6 @@ void port_setup13_start(int mask, u8 const *dxt)
 /* the game's thread, when the work is over: gives back what was lent */
 void port_setup13_end(void)
 {
-	port_setup13_holds = 0; if (port_set[S_film] && g_film < port_set[S_film] * 30 && !port_running[1]) { port_set[S_film] = 0; port_settings_save(); }		/* stopped or failed: the original film, and no second try at every start */
+	port_setup13_holds = 0; if (port_set[S_film] && g_film != port_set[S_film] * 30 && !port_running[1]) { port_set[S_film] = 0; port_settings_save(); }		/* stopped or failed: the original film, and no second try at every start */
 	if (g_lent) { texture_cache_return_memory(); g_lent = 0; port_bink_memory(); port_state8_films(0); }
 }

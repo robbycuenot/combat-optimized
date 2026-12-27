@@ -15,9 +15,9 @@ static int small6_quad(struct rasterizer_dynamic_screen_geometry_parameters cons
 	if (SMALL6(2) && !(v[0].color | v[1].color | v[2].color | v[3].color)) return 2;			/* black, alpha 0: adds nothing and takes nothing away */
 	k = small6_picture(parameters->map[0]);
 	if (!k || !k->pure) return 0;
+	if (SMALL6(2) && k->x1 <= k->x0) return 2;
 	if (SMALL6(1) && k->pure == 2) SetTextureStageStateSmart(0, D3DTSS_ALPHAKILL, D3DTALPHAKILL_ENABLE);
 	if (!SMALL6(2)) return 0;
-	if (k->x1 <= k->x0) return 2;
 	if (port_band_on || !port_full_window() || parameters->map_texture_scale[0].i != 1.f || parameters->map_texture_scale[0].j != 1.f || parameters->map_scale[0].i != 1.f || parameters->map_scale[0].j != 1.f ||
 		v[0].position.x != v[3].position.x || v[1].position.x != v[2].position.x || v[0].position.y != v[1].position.y || v[2].position.y != v[3].position.y ||
 		v[0].texcoord.x != v[3].texcoord.x || v[1].texcoord.x != v[2].texcoord.x || v[0].texcoord.y != v[1].texcoord.y || v[2].texcoord.y != v[3].texcoord.y ||

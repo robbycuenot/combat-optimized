@@ -19,7 +19,7 @@ static void sharp12_work(struct sharp12_picture *p)
 
 	if (when == port_pictures) return;
 	if (!p->state && (sharp12_busy || port_pictures < p->wait)) return;
-	if (!p->state && strstr(tag_get_name(p->source->tag_index), "main_menu\\halo_logo") && (sharp12_file = port_setup13_open(port_running[0], sharp12_info)))
+	if (!p->state && strstr(tag_get_name(p->source->tag_index), "main_menu\\halo_logo") && (sharp12_file = port_setup13_open(port_size_shown(), sharp12_info)))
 	{
 		p->wait = port_pictures + 30; p->x0 = p->y0 = 0;
 		if (sharp12_info[3] > SHARP12_LARGEST || !(to = port_texture_own(&p->own, sharp12_info[3], p->source->tag_index))) { port_setup13_close(sharp12_file); sharp12_file = NULL; return; }

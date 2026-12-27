@@ -22,7 +22,7 @@ static void sharp10_cubic(float f, float *c) { c[0] = ((-.5f * f + 1.f) * f - .5
 /* one new row; to: out_w * channels bytes */
 static void sharp10_row(struct sharp10_job *j, int row, unsigned char *to)
 {
-	static float sum[SHARP10_WIDEST * 3 / 2 + 2], v[SHARP10_WIDEST], lo[SHARP10_WIDEST], hi[SHARP10_WIDEST];
+	static float sum[SHARP10_WIDEST * 3 / 2 + 2], v[SHARP10_WIDEST + 4], lo[SHARP10_WIDEST + 4], hi[SHARP10_WIDEST + 4];		/* the edge runs four dots past the picture */
 	float const step = 1.f / (j->scale * SHARP10_SUB); int c, s, x, i, n = j->out_w, w = j->w, used = j->x1 - j->x0;
 
 	for (c = 0; c < j->channels; c++)

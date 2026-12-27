@@ -12,7 +12,7 @@ __declspec(dllimport) long EXP NtFlushBuffersFile(void *, void *);
 __declspec(dllimport) long EXP NtClose(void *);
 __declspec(dllimport) extern STR XeImageFileName[1];
 u32 EXP XLaunchNewImageA(char const *, void *);
-void port_clock_stock(void); void port_log(char const *, ...); int snprintf(char *, unsigned, char const *, ...);
+unsigned char cache_files_precache_in_progress(void); void cache_files_precache_map_end(void); void port_clock_stock(void); void port_log(char const *, ...); int snprintf(char *, unsigned, char const *, ...);
 int port_out_w = 1280, port_out_h = 720, port_screen_w = 1280, port_side; float port_wide = 4.f / 3.f;
 #ifdef PORT_PLAYER
 #define FIRST_SETTINGS { 1, 0, 0, 1, 0, 0, 0, 0 }	/* 480 lines, 16:9, 60, full detail, the chip at its original speed: faster is the player's choice */
@@ -62,6 +62,12 @@ void port_settings_load(void)
 	port_settings_apply();
 	port_log("display settings: size %d shape %d fps %d smooth %d detail %d smoke %d clock %d (%d) film %d%s", port_set[0], port_set[1], port_set[2], port_set[3], port_set[4], port_set[5], port_set[6], port_set[7], port_set[8], h ? "" : " (no file)");
 }
+/* 4:3 DIRECT has a mode of its own at 720 and 540 lines, which a television may not know: chosen but not running yet, it has to prove itself at the next start */
+static int direct_mode(void) { return port_set[S_shape] == 2 && (port_set[S_size] == 0 || port_set[S_size] == 2); }
+int port_settings_restart_needed(void);
+void port_settings_trial(void) { if (!direct_mode()) port_set[S_trial] = 0; else if (port_settings_restart_needed()) port_set[S_trial] = 1; }
+/* the size that is really sent, as a choice of S_size: without Stellar 540 lines become 720, without the right cable all become 480 */
+int port_size_shown(void) { return port_out_h == 480 ? 1 : port_out_h == 540 ? 2 : port_out_h == 1080 ? 3 : 0; }
 void port_settings_save(void)
 {
 	struct file f = { 0x4F4C4148, OLD_SETTINGS }; u32 io[2]; void *h = file(1); int i;
@@ -79,8 +85,9 @@ void port_settings_restart(void)
 	if (!n->buf || !n->len) { port_log("no name to start again"); return; }
 	for (i = 0; i < n->len; i++) if (n->buf[i] == '\\') at = i + 1;
 	snprintf(path, sizeof path, "D:\\%.*s", n->len - at, n->buf + at);
-	port_set[S_trial] = port_set[S_shape] == 2 && (port_set[S_size] == 0 || port_set[S_size] == 2); port_settings_save();
+	port_set[S_trial] = direct_mode(); port_settings_save();
 	port_log("starting %s again", path);
+	if (cache_files_precache_in_progress()) cache_files_precache_map_end();	/* as clean_up_for_image_launch does: nothing may still be written when the console starts again */
 	port_clock_stock();
 	port_large_off(); port_log("that failed: %u", XLaunchNewImageA(path, 0));
 }

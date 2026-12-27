@@ -30,6 +30,11 @@ static void port_choose_mode(D3DPRESENT_PARAMETERS *p)
 	if (!port_narrow && port_set[S_shape] && port_out_h > 480 && port_screen_w * 3 > port_out_h * 4) { port_out_w = port_out_h * 4 / 3; port_side = PORT_1080 ? (port_screen_w - port_out_w) / 2 + 32 & ~63 : (port_screen_w - port_out_w) / 2 + 16 & ~31; }
 #ifdef WIDE
 	port_hd = (caps & 0xff) == 4 && (caps & (PORT_OUT_H == 1080 ? 0x40000 : PORT_OUT_H <= 540 ? 0x80000 : 0x20000));
+	if (!port_hd)			/* the size chosen cannot be sent: 480 progressive lines if those can, else the original output */
+	{
+		port_screen_w = port_out_w = 640; port_out_h = 480; port_side = port_narrow = port_color16 = 0;
+		port_hd = (caps & 0xff) == 4 && caps & 0x80000;
+	}
 #endif
 	if (port_hd)
 	{
@@ -242,7 +247,7 @@ static int port_create_targets(int float_z)
 	return 1;
 }
 
-static void port_draw_overlay(void);
+static void port_draw_overlay(IDirect3DSurface8 *screen);
 /* from the narrow picture (32 bits) to a screen buffer (16) and back. The chip must have finished the dots of the one before it hears of the other, and the format goes out once more with the rest */
 static void port_narrow_target(IDirect3DSurface8 *s, unsigned long format)
 {
@@ -251,6 +256,13 @@ static void port_narrow_target(IDirect3DSurface8 *s, unsigned long format)
 	IDirect3DDevice8_SetRenderTarget(global_d3d_device, s, NULL); port_surface_again();
 	if (safe) { p = ((unsigned long *(__stdcall *)(void *))0x188660)(d); *p++ = 0x40208; *p++ = format; *p++ = 0x40110; *p++ = 0; *d = (unsigned long)p; }
 }
+#ifndef PORT_PLAYER
+extern volatile unsigned port_count_cost[4];
+#define COUNT_TIME(n) do { unsigned t_; __asm__ volatile("rdtsc" : "=a"(t_) : : "edx"); port_count_at[n] = t_; if (n == 3) { port_count_cost[0] += t_ - port_count_at[0]; port_count_cost[1] += port_count_at[2] - port_count_at[1]; port_count_cost[2]++; } } while (0)
+static unsigned port_count_at[4];
+#else
+#define COUNT_TIME(n) (void)0
+#endif
 static void port_scale_to_screen(void)
 {
 	extern int port_late, port_unsynced;
@@ -259,7 +271,7 @@ static void port_scale_to_screen(void)
 	if (PORT_1080) *(volatile unsigned long *)(*(unsigned long *)0x192390 + 0x2b64) = (now = port_opt[O_tear] == 2) ? D3DPRESENT_INTERVAL_IMMEDIATE : D3DPRESENT_INTERVAL_ONE;	/* two buffers only: a picture shown before the refresh is half drawn */
 	port_unsynced += now;
 
-	IDirect3DSurface8 *screen;
+	IDirect3DSurface8 *screen; COUNT_TIME(0);
 	int const to = port_narrow ? PORT_SCREEN_W : PORT_OUT_W, side = port_narrow ? port_narrow_side : 0, copy = !port_native || port_narrow;
 	D3DVIEWPORT8 v = { 0, 0, to, PORT_OUT_H, 0.f, PORT_FAR };
 	short const w = port_narrow ? PORT_OUT_W : RASTERIZER_TARGET_RENDER_PRIMARY_WIDTH, h = port_narrow ? PORT_OUT_H : RASTERIZER_TARGET_RENDER_PRIMARY_HEIGHT;
@@ -323,15 +335,20 @@ static void port_scale_to_screen(void)
 		if (port_narrow) SetRenderStateSmart(D3DRS_DITHERENABLE, FALSE);
 	}
 	port_stamp(P_overlay);
-	port_draw_overlay();
+	COUNT_TIME(1);
+	port_draw_overlay(port_narrow ? screen : port_whole ? &port_middle : screen);
+	COUNT_TIME(2);
 	IDirect3DDevice8_SetTexture(global_d3d_device, 0, NULL);
 	IDirect3DSurface8_Release(screen);
 	/* Present tells the chip to wait until the new buffer has left the screen only when the target is Direct3D's own back buffer (0x18562e). With the middle as the
 	   target there was no wait: the next picture was drawn into the one being shown */
 	if (port_whole) { IDirect3DDevice8_SetRenderTarget(global_d3d_device, port_whole, NULL); port_surface_again(); }
 	if (port_narrow) port_narrow_target(&port_color, 0x0128);	/* and here no such wait: it stands before the copy */
+	COUNT_TIME(3);
 }
 
+#include "count.h"
+#ifndef PORT_PLAYER		/* lines of text for tests */
 #include "font.h"
 static void port_text(float x, float y, float k, unsigned long color, char const *t)
 {
@@ -349,26 +366,33 @@ static void port_text(float x, float y, float k, unsigned long color, char const
 		IDirect3DDevice8_End(global_d3d_device);
 	}
 }
+#endif
 /* follows port_scale_to_screen: same shader and coordinates (screen pixels) */
-static void port_draw_overlay(void)
+int port_overlay_fps(void);
+static void port_draw_overlay(IDirect3DSurface8 *screen)
 {
-	static IDirect3DBaseTexture8 font; char b[80]; int i;
-	if (port_opt[O_overlay] < 1) return;
-	if (!font.Data)
-	{
-		unsigned short *m = MmAllocateContiguousMemoryEx(192 * 120 * 2, 0, 0x3ffb000, 0x1000, 0x404);
-		if (!m) { port_opt[O_overlay] = 0; return; }
-		for (i = 0; i < 192 * 120; i++) { int ink = port_font[i] >> 4, a = port_font[i] & 15; m[i] = a << 12 | ink << 8 | (ink * 14 / 15) << 4; }  /* yellow with a dark outline */
-		font.Common = D3DCOMMON_TYPE_TEXTURE | 0x100; font.Data = (unsigned long)m & 0x3ffffff;
-		font.Format = (RASTERIZER_TARGET_RENDER_PRIMARY_FORMAT & ~0xff00ul) | D3DFMT_LIN_A4R4G4B4 << 8; font.Size = 191 | 119 << 12 | (192 * 2 / 64 - 1) << 24;
-	}
-	IDirect3DDevice8_SetTexture(global_d3d_device, 0, &font);
+	if (port_opt[O_overlay] < 1 || (!port_count.made && !port_count_make()) || port_count.made < 0) return;
+	if (port_loading_now) port_count_keep(screen);
 	SetRenderStateSmart(D3DRS_ALPHABLENDENABLE, TRUE);
 	SetRenderStateSmart(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
 	SetRenderStateSmart(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
 	SetRenderStateSmart(D3DRS_BLENDOP, D3DBLENDOP_ADD);
-	for (i = 0; port_overlay_line(i, b, sizeof b); i++) port_text(i ? 110.f : 20.f, i ? 10.f + 20.f * (i - 1) : 6.f, i ? 1.f : 2.f, 0, b);
-	IDirect3DDevice8_SetTexture(global_d3d_device, 0, NULL);
+	port_count_draw(port_overlay_fps());
+#ifndef PORT_PLAYER
+	if (port_opt[O_overlay] > 1)
+	{
+		static IDirect3DBaseTexture8 font; char b[80]; int i;
+		if (!font.Data)
+		{
+			unsigned short *m = MmAllocateContiguousMemoryEx(192 * 120 * 2, 0, 0x3ffb000, 0x1000, 0x404);
+			if (!m) { port_opt[O_overlay] = 1; return; }
+			for (i = 0; i < 192 * 120; i++) { int ink = port_font[i] >> 4, a = port_font[i] & 15; m[i] = a << 12 | ink << 8 | (ink * 14 / 15) << 4; }  /* yellow with a dark outline */
+			port_count_texture(&font, m, 192, 120, 192 * 2, D3DFMT_LIN_A4R4G4B4);
+		}
+		IDirect3DDevice8_SetTexture(global_d3d_device, 0, &font);
+		for (i = 1; port_overlay_line(i, b, sizeof b); i++) port_text(150.f, 10.f + 20.f * (i - 1), 1.f, 0, b);
+	}
+#endif
 }
 
 static int port_bars = 8;		/* the sides are made black in every buffer, then never touched again */

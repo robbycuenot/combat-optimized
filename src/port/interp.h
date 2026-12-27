@@ -175,7 +175,11 @@ static __inline int port_held_rests(struct port_held const *p, struct object_dat
 }
 void port_between_ticks(float alpha)
 {
-	int i, lazy = TAGS4_ON(TAGS4_BONES);
+	static long step = NONE, loaded; static float last;
+	int i, lazy = TAGS4_ON(TAGS4_BONES); extern long port_state_loaded;
+	if (loaded != port_state_loaded) { loaded = port_state_loaded; port_pose_count = 0; }	/* back to a checkpoint: what was kept before it is of another time */
+	if (step != game_time_get()) step = game_time_get(); else if (alpha < last) alpha = 1.f;	/* system link: no new step came in time. Things stand still then, and do not go back */
+	last = alpha;
 	if (!port_opt[O_fps60] || alpha > .999f || alpha < 0.f) { port_alpha = 1.f; return; }
 	port_alpha = alpha; port_pose_applied = 1;
 	for (i = 0; i < 6 && i < port_pose_count; i++) port_fetch_start(&port_held[i]);

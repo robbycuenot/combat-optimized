@@ -23,3 +23,5 @@ struct collision_edge_wide { long vertex_indices[2]; long edge_indices[2]; long 
 #define COL_EDGE_VERTEX(p, k) (bsp8_n ? (long)((unsigned short const *)(p))[k] : ((long const *)(p))[k])
 #define COL_EDGE_EDGE(p, k) (bsp8_n ? (long)((unsigned short const *)(p))[2 + (k)] : ((long const *)(p))[2 + (k)])
 #define COL_EDGE_SURFACE(p, k) (bsp8_n ? (long)((unsigned short const *)(p))[4 + (k)] : ((long const *)(p))[4 + (k)])
+/* for those who ask whether there is a surface on that side at all: 65535 is not a possible number of one */
+#define COL_EDGE_SURFACE_OR_NONE(p, k) (bsp8_n && ((unsigned short const *)(p))[4 + (k)] == 0xffff ? -1l : COL_EDGE_SURFACE(p, k))

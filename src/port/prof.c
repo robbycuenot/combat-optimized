@@ -287,7 +287,7 @@ static void large_pages(void)
 	}
 	if (!port_opt[O_large] == !port_large_on) return;
 	port_pace6_finish(); if (port_large_on) { port_large_pause(); return; }
-	if (!mine && !(mine = port_large_dir = MmAllocateContiguousMemoryEx(4096, 0, 0xffffffff, 0, 4))) { port_opt[O_large] = 1; port_log("no memory for a page directory"); return; }
+	if (!mine && !(mine = port_large_dir = MmAllocateContiguousMemoryEx(4096, 0, 0xffffffff, 0, 4))) { port_opt[O_large] = 0; port_log("no memory for a page directory"); return; }
 	__asm__ volatile("movl %%cr3, %0" : "=r"(cr3)); port_large_theirs = cr3; port_large_count = 0; used_count = -1; port_large_loads = port_state_loaded;
 	for (i = 0; i < 1024; i++) mine[i] = DIRECTORY[i];
 	for (i = 0x200; i < 0x210; i++) if (large_plain(i)) { mine[i] = (i - 0x200) << 22 | 0xe3; port_large_count++; }
@@ -342,22 +342,24 @@ __declspec(dllimport) long EXP HalReadSMBusValue(u8, u8, u8, u32 *); __declspec(
 #define CHIP_US_AT(ns, clock) ((ns) / 1000 * CLOCK_STOCK / (clock))
 static u32 smc(u8 reg) { u32 v = 0; return HalReadSMBusValue(0x20, reg, 0, &v) < 0 ? 0 : v & 255; }
 static int smc_set(u8 reg, u32 v) { return HalWriteSMBusValue(0x20, reg, 0, v) >= 0; }
+static int g_fan;		/* percent; 0: the console looks after it */
 static void gpu_clock(void)
 {
-	volatile u32 *pll = (volatile u32 *)0xFD680500; static int fan; static u32 frames; int want = port_opt[O_gpuclock], now = *pll >> 8 & 255, f = port_opt[O_fan]; u32 t;
+	volatile u32 *pll = (volatile u32 *)0xFD680500; static int too_hot, missed; static u32 frames; int want = port_opt[O_gpuclock], now = *pll >> 8 & 255, f = port_opt[O_fan]; u32 t;
 #ifdef PORT_PLAYER
 	if (want <= CLOCK_STOCK && f == 75) f = 0;		/* at the original speed the console looks after its own fan */
 #endif
-	if (want && want < CLOCK_STOCK) want = CLOCK_STOCK;
+	if (want && (want < CLOCK_STOCK || too_hot)) want = CLOCK_STOCK;		/* once too warm: until the next start, whatever the settings say */
+	if (too_hot) f = 100;
 	if (want > CLOCK_MOST) want = CLOCK_MOST;
 	if (want > CLOCK_STOCK && f < 75) f = 75;
 	if (f > 100) f = 100;
-	if (f != fan)
+	if (f != g_fan)
 	{
 		if (f && !smc_set(6, f / 2)) return;                                    /* no fan, no faster clock */
 		((void (EXP *)(u32))0x12ebb)(100);                                       /* the controller needs a moment between the two */
 		if (!smc_set(5, f != 0)) return;
-		fan = f;
+		g_fan = f;
 	}
 	if (want && want != now)
 	{
@@ -368,20 +370,25 @@ static void gpu_clock(void)
 	if ((want || f) && !(frames++ & 63))
 	{
 		port_heat[0] = smc(9); port_heat[1] = smc(10); port_heat[2] = smc(16); port_heat[3] = *pll; port_heat[4]++;
-		if (want > CLOCK_STOCK && (port_heat[0] >= CPU_HOT || port_heat[1] >= BOARD_HOT)) { port_opt[O_gpuclock] = CLOCK_STOCK; port_opt[O_fan] = 100; port_heat[5]++; }
+		missed = port_heat[0] && port_heat[1] ? 0 : missed + 1;						/* three times no answer counts as too warm */
+		if (want > CLOCK_STOCK && (missed > 2 || port_heat[0] >= CPU_HOT || port_heat[1] >= BOARD_HOT)) { too_hot = 1; port_opt[O_gpuclock] = CLOCK_STOCK; port_opt[O_fan] = 100; port_heat[5]++; }
 	}
 }
-/* back to the original speed, before another program starts: Direct3D sets the chip's timer by the clock it finds */
-void port_clock_stock(void)
+/* back to the original speed, before another program starts: Direct3D sets the chip's timer by the clock it finds. The fan goes back to the console.
+   crashed: the chip may never come to rest */
+static void clock_stock(int crashed)
 {
 	volatile u32 *pll = (volatile u32 *)0xFD680500; u32 t;
 	port_opt[O_gpuclock] = CLOCK_STOCK;
 	while ((*pll >> 8 & 255) > CLOCK_STOCK)
 	{
-		port_BlockUntilIdle(); *pll = (*pll & ~0xff00u) | ((*pll >> 8 & 255) - 1) << 8;
+		if (!crashed) port_BlockUntilIdle(); *pll = (*pll & ~0xff00u) | ((*pll >> 8 & 255) - 1) << 8;
 		for (t = tsc(); tsc() - t < 2000 * MHZ;) ;
 	}
+	if (g_fan && smc_set(5, 0)) g_fan = 0;
 }
+void port_clock_stock(void) { clock_stock(0); }
+void port_clock_crashed(void) { clock_stock(1); }
 /* ---- end of a frame: read the stamps of the oldest slot */
 static struct sample { u32 tick, us, free_kb; u16 stamps, spare; u16 cpu[NUMBER_OF_PORT_PHASES], gpu[NUMBER_OF_PORT_PHASES]; } g_batch[8]; static int g_nbatch;
 unsigned long EXP GetTickCount(void);
@@ -430,7 +437,7 @@ void port_frame_end(void)
 	phase_only(P_present);		/* waiting for the chip is not work */
 	if (DEVICE && *DEVICE)
 	{	/* the processor may be one picture ahead of the graphics chip, not more: further ahead it only stalls for longer later, and the controls lag */
-		static u32 mark[4]; int lead = port_two_corners ? 1 : port_opt[O_lead]; u32 t = ((u32 (EXP *)(u32))0x188230)(0);        /* D3D::SetFence */
+		static u32 mark[4]; extern int port_loading_now; int lead = port_two_corners ? 1 : port_opt[O_lead]; port_loading_now = 0; u32 t = ((u32 (EXP *)(u32))0x188230)(0);        /* D3D::SetFence */
 		if (lead > 0 && lead < 4) ((void (EXP *)(u32, int))0x1882d0)(mark[(port_pictures - lead) & 3], 0);     /* D3D::BlockOnTime */
 		port_pace6_note(PACE6_CHIP_LEAD, p6, 0);
 		mark[port_pictures & 3] = t;
@@ -487,6 +494,7 @@ void port_frame_end(void)
 	p6_frame_done = tsc();
 }
 static void port_pace6_between(void) { if (p6_frame_done) port_pace6_note(PACE6_BETWEEN, p6_frame_done, 0); p6_frame_done = 0; }
+int port_overlay_fps(void) { return (g_shown.fps10 + 5) / 10; }
 int port_overlay_line(int line, char *b, int n)
 {
 #define T(x) (x) / 10, (x) % 10
