@@ -760,7 +760,7 @@ index 6048ed6bdf3b8621dc3125ec110b7bdf9d964cb8..55c18c0f9bc2962fdf0806edf145e98f
 +		IDirect3DDevice8_SetRenderTarget(global_d3d_device, port_hd && (!port_native || port_narrow) ? &port_color : back_buffer, port_depth_lent ? NULL : port_hd ? &port_depth : depth_buffer);
  	}
 diff --git a/source/interface/ui_widget.c b/source/interface/ui_widget.c
-index e9aeb20d31f7463a68912ec7f92855c06c5de75f..5637487602140710246ef8d1957d522bdc963a3c 100644
+index e9aeb20d31f7463a68912ec7f92855c06c5de75f..c91e625fdab2e55a6124039ad09c4e9fc2668028 100644
 --- a/source/interface/ui_widget.c
 +++ b/source/interface/ui_widget.c
 @@ -670,2 +670,5 @@ void ui_widget_delete(
@@ -769,37 +769,38 @@ index e9aeb20d31f7463a68912ec7f92855c06c5de75f..5637487602140710246ef8d1957d522b
 +#include "port/menu/settings_panel.h"
 +
  void process_ui_widgets(
-@@ -715,2 +718,6 @@ void process_ui_widgets(
- 		}
-+		else if (port_panel_process())
-+		{
-+			event_manager_flush();
-+		}
- 		else if (attract_mode_should_start())
-@@ -1004,2 +1011,4 @@ void render_ui_widgets(
- 
-+			port_panel_render(local_player_index);
+@@ -710,2 +713,4 @@ void process_ui_widgets(
+ 	{
++		port_menu_frame();
 +
- 			if (widget_globals.fade_to_black >= 0.f && widget_globals.fade_to_black <= 1.f)
-@@ -1525,4 +1534,5 @@ void main_screen_shell_load(
+ 		if (virtual_keyboard_active())
+@@ -1525,4 +1530,5 @@ void main_screen_shell_load(
  		ui_widgets_close_all();
 +		port_screens_make();
  
 -		if (!ui_widget_load_by_name_or_tag(MAIN_MENU_WIDGET_NAME, NONE, NULL, NONE, NONE, NONE, NONE))
 +		if (!ui_widget_load_by_name_or_tag(port_first_start_holds && port_screens_ok ? NULL : MAIN_MENU_WIDGET_NAME, port_first_start_holds && port_screens_ok ? PORT_ID(port_first_start_direct() ? W_work : W_setup) : NONE, NULL, NONE, NONE, NONE, NONE))
  		{
-@@ -1697,4 +1707,4 @@ void draw_bitmap_in_rect(
+@@ -1697,4 +1703,4 @@ void draw_bitmap_in_rect(
  			vertices[vertex_index].color = argb;
 -			vertices[vertex_index].texcoord.x = (vertex_index % 3) ? u : 0.f;
 -			vertices[vertex_index].texcoord.y = (vertex_index > 1) ? v : 0.f;
 +			vertices[vertex_index].texcoord.x = ((vertex_index % 3) ? u : 0.f) + port_crop_x;
 +			vertices[vertex_index].texcoord.y = ((vertex_index > 1) ? v : 0.f) + port_crop_y;
  			vertices[vertex_index].position = points[vertex_index];
-@@ -3726,2 +3736,4 @@ static void widget_instance_render_recursive(
+@@ -3726,2 +3732,4 @@ static void widget_instance_render_recursive(
  
 +		port_screen_draw(widget, offset);
 +
  		switch (widget->widget_type)
+@@ -4903,2 +4911,7 @@ static boolean ui_check_for_pause_game(
+ 		{
++			if (!game_time_get_paused())
++			{
++				port_pause_make(local_player_count == 2);
++			}
++
+ 			switch (local_player_count)
 diff --git a/source/interface/ui_widget.h b/source/interface/ui_widget.h
 index 61b540a03952ed0c3b033ce44d5b6cb4414e73ba..f1d7701217ae6d2bafd2db627ebcac1372caf74d 100644
 --- a/source/interface/ui_widget.h

@@ -142,7 +142,7 @@ Settings, the work before the first menu, menu pictures.
 | `port/menu/display_settings.c` | The player's display settings: file, defaults, restart, display modes |
 | `port/menu/first_start.c` | Work before the first menu: logo and intro film made and stored |
 | `port/menu/logo_shapes.h` | The menu's logo redrawn from the player's own picture at any size |
-| `port/menu/settings_panel.h` | The settings panel over the pause menu |
+| `port/menu/settings_panel.h` | SETTINGS in the pause menu: the display settings in a level |
 | `port/menu/settings_screens.h` | The settings pages of the main menu |
 | `port/menu/sharp_pictures.h` | Redraws the menu's coloured pictures at screen size |
 | `port/menu/sharp_pictures_draw.h` | The game's side of it |

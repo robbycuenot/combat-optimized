@@ -7,14 +7,14 @@
 enum { PORT_ROWS = 8, PORT_EVENT_CREATED = 200, PORT_EVENT_ACCEPT, PORT_EVENT_RESTART, PORT_EVENT_SETUP_CREATED, PORT_EVENT_SETUP_START, PORT_EVENT_NOTHING, PORT_EVENT_STOP, PORT_INPUT_SETTINGS = 200, PORT_INPUT_DISPLAY, PORT_INPUT_SETUP };
 enum { PORT_SETUP_ROWS = 4 };		/* three resolutions and the intro film */
 enum { W_settings, W_settings_header, W_settings_list, W_profiles_item, W_display_item, W_about, W_about_picture, W_about_text,
-	W_display, W_display_header, W_display_list, W_help, W_ask, W_ask_box, W_ask_text, W_row, W_label = W_row + PORT_ROWS, W_choice = W_label + PORT_ROWS, W_setup = W_choice + PORT_ROWS, W_setup_header, W_setup_list, W_intro, W_setup_help, W_work, W_work_header, W_work_text, W_size, W_size_label = W_size + PORT_SETUP_ROWS, W_size_choice = W_size_label + PORT_SETUP_ROWS, PORT_WIDGETS = W_size_choice + PORT_SETUP_ROWS,
-	T_items = PORT_WIDGETS, T_about, T_labels, T_help, T_ask, T_intro, T_sizes, T_size_help, T_yes, T_work, T_choice, PORT_TAGS_USED = T_choice + PORT_ROWS };
+	W_display, W_display_header, W_display_list, W_help, W_ask, W_ask_box, W_ask_text, W_ask_hint, W_row, W_label = W_row + PORT_ROWS, W_choice = W_label + PORT_ROWS, W_setup = W_choice + PORT_ROWS, W_setup_header, W_setup_list, W_intro, W_setup_help, W_work, W_work_header, W_work_text, W_size, W_size_label = W_size + PORT_SETUP_ROWS, W_size_choice = W_size_label + PORT_SETUP_ROWS, PORT_WIDGETS = W_size_choice + PORT_SETUP_ROWS,
+	T_items = PORT_WIDGETS, T_about, T_labels, T_help, T_ask, T_hint, T_intro, T_sizes, T_size_help, T_yes, T_work, T_choice, PORT_TAGS_USED = T_choice + PORT_ROWS };
 #define PORT_ID(n) (PORT_TAG_BASE + (n))
 void *port_tag_table[PORT_TAGS];
 static struct ui_widget_definition port_widget[PORT_WIDGETS];
 static struct unicode_string_list_group_header port_list[PORT_TAGS_USED - PORT_WIDGETS];
-static struct unicode_string_list_string_reference port_ref[110]; static wchar_t port_text[4200];
-static struct child_widget_reference port_child[90]; static struct event_handler_reference port_event[28]; static struct game_data_input_reference port_input[3];
+static struct unicode_string_list_string_reference port_ref[114]; static wchar_t port_text[4400];
+static struct child_widget_reference port_child[94]; static struct event_handler_reference port_event[28]; static struct game_data_input_reference port_input[3];
 static short port_refs, port_chars, port_children, port_events; static boolean port_screens_ok;
 static short port_choice[PORT_ROWS]; static boolean port_keep_choices;
 static float port_crop_x, port_crop_y;
@@ -43,6 +43,7 @@ static char const *const port_text_help[] = {
 	PORT_TEXT_FILM
 	"1080p always runs at 30 pictures\rper second, the most it allows.", NULL };
 static char const *const port_text_ask[] = { "The game must restart\rto make this change.\rRestart now?", NULL };
+static char const *const port_text_hint[] = { "No picture after that? Hold BACK and press both sticks in\rfor 5 seconds to reset these settings.", NULL };
 static char const *const port_text_choice[PORT_ROWS][6] = { { PORT_WITH_1080("1080P",) "720P", "540P", "480P", NULL }, { "16:9", "4:3 BARS", "4:3 DIRECT", NULL }, { "OFF", "ON", NULL }, { "30 FPS", "60 FPS", NULL }, { "FULL", "DYNAMIC", "REDUCED", NULL }, { "FULL", "LIGHT", NULL }, { "233 MHZ", "266 MHZ", NULL }, { "ORIGINAL", "WIDE 30 FPS", "WIDE 60 FPS", NULL } };
 
 /* ---- the setup before the first menu, port/menu/first_start.c */
@@ -103,6 +104,11 @@ static void port_updates(short n, short slot, short function)
 {
 	port_input[slot].function = function; port_widget[n].game_data_input_references.count = 1; port_widget[n].game_data_input_references.address = &port_input[slot];
 }
+static void port_hint_make(void)		/* below the question */
+{
+	struct ui_widget_definition *d = port_copy(W_ask_hint, PORT_MM "=cancel_sm"); port_label(W_ask_hint, T_hint, 0);
+	d->bounds.x0 = 60; d->bounds.x1 = 580; d->bounds.y0 = 0; d->bounds.y1 = 44; d->justification = _text_justification_center;
+}
 #define PORT_LOADED(name) tag_loaded(UI_WIDGET_DEFINITION_TAG, name)
 /* before the main menu opens */
 static void port_screens_make(void)
@@ -148,8 +154,8 @@ static void port_screens_make(void)
 	port_copy(W_ask, PORT_MM "player_profiles_select\\empty_profile_selected_text"); port_add(W_ask, PORT_ID(W_ask_box), 0, 0);
 	port_on(W_ask, _widget_event_button_a, run, PORT_EVENT_RESTART, NONE); port_on(W_ask, _widget_event_button_start, run, PORT_EVENT_RESTART, NONE);
 	port_copy(W_ask_box, "ui\\shell\\error\\confirm_empty_profile");
-	port_add(W_ask_box, PORT_ID(W_ask_text), 192, 176); port_add(W_ask_box, PORT_LOADED("ui\\shell\\error\\confirm_buttons"), 0, 16); port_add(W_ask_box, PORT_LOADED("ui\\shell\\error\\header_attention"), 201, 180);
-	port_copy(W_ask_text, "ui\\shell\\error\\confirm_empty_player_text_box"); port_label(W_ask_text, T_ask, 0);
+	port_add(W_ask_box, PORT_ID(W_ask_text), 192, 176); port_add(W_ask_box, PORT_LOADED("ui\\shell\\error\\confirm_buttons"), 0, 16); port_add(W_ask_box, PORT_LOADED("ui\\shell\\error\\header_attention"), 201, 180); port_add(W_ask_box, PORT_ID(W_ask_hint), 0, 338);
+	port_copy(W_ask_text, "ui\\shell\\error\\confirm_empty_player_text_box"); port_label(W_ask_text, T_ask, 0); port_strings(T_hint, port_text_hint); port_hint_make();
 
 	port_strings(T_intro, port_text_intro); port_strings(T_sizes, port_text_sizes); port_strings(T_size_help, port_text_size_help); port_strings(T_yes, port_text_yes); port_strings(T_work, port_text_work);
 	port_copy(W_setup, PORT_PE "advanced_controls\\advanced_controls_screen");
@@ -216,9 +222,10 @@ boolean port_screen_event(struct widget_instance *widget, short function, boolea
 	}
 	else if (function == PORT_EVENT_ACCEPT)
 	{
+		port_choice[PORT_ROW_FILM] = port_choice_get(PORT_ROW_FILM);		/* not asked in a level */
 		for (i = 0, row = widget->children; row && i < PORT_ROWS; row = row->next, i++) if ((w = port_spinner(row))) port_choice[i] = w->parameters.list_parameters.current_list_item_index;
 		if (port_rate_limit(widget)) port_choice[PORT_ROW_RATE] = port_rate_wish;
-		restart = port_sizes[port_choice[0]] != port_running[0] || port_choice[S_shape] != port_running[1] || (port_choice[S_shape] == 0 && port_choice[PORT_ROW_FILM] && port_choice[PORT_ROW_FILM] * 30 != port_film_there());	/* the film is made before the menu */
+		restart = port_sizes[port_choice[0]] != port_running[0] || port_choice[S_shape] != port_running[1] || (we_are_at_the_main_menu && port_choice[S_shape] == 0 && port_choice[PORT_ROW_FILM] && port_choice[PORT_ROW_FILM] * 30 != port_film_there());	/* the film is made before the menu */
 		if (restart) { port_keep_choices = TRUE; ui_widget_launch_widget(widget, PORT_ID(W_ask)); }      /* B in the box comes back here, choices kept */
 		else
 		{
@@ -251,7 +258,9 @@ boolean port_screen_event(struct widget_instance *widget, short function, boolea
 	else if (function == PORT_EVENT_RESTART)
 	{
 		for (i = 0; i < PORT_ROWS; i++) port_choice_set(i, port_choice[i]);
-		port_settings_save(); port_settings_restart();
+		port_settings_save();
+		if (!we_are_at_the_main_menu) game_state_save_to_persistent_storage();		/* as SAVE AND QUIT does: without it the level would start over */
+		port_settings_restart();
 	}
 	return TRUE;
 }
@@ -279,11 +288,13 @@ static void port_piece(char const *name, short frame, short sx, short sy, short 
 	draw_bitmap_in_rect(bitmap, &to, &from, NULL, PIXEL32_FROM_ALPHA(fast_ftol(alpha * 255.f)) | PIXEL32_RGB_MASK, &parameters, FALSE);
 	port_crop_x = port_crop_y = 0.f;
 }
+static void port_pause_draw(struct widget_instance *widget, point2d offset);		/* settings_panel.h */
 /* what has no picture of its own in the game: two titles, set in letters of its other titles, and the television of its split screen picture without the split */
 static void port_screen_draw(struct widget_instance *widget, point2d offset)
 {
 	static char const title[] = PORT_PE "header_edit_profile_settings", play[] = PORT_MP "header_multiplayer", tv[] = PORT_MP "mp_options"; short x = offset.x + 35, y = offset.y + 11; real a;
 	if (!port_is_tag(widget->ui_widget_tag_index)) return;
+	if (!we_are_at_the_main_menu) { port_pause_draw(widget, offset); return; }
 	a = widget_instance_get_cumulative_alpha_modifier(widget);
 	switch (widget->ui_widget_tag_index - PORT_TAG_BASE)
 	{

@@ -11,7 +11,7 @@ Words used here:
 - **Player build**: compiled with `PORT_PLAYER`. It has no debug link and no test player. Things marked *test build* are not in it.
 
 ## 1. Settings
-The settings are in the main menu under SETTINGS, DISPLAY SETTINGS. In a solo game, Y opens a shorter list over the pause menu, without the film.
+The settings are in the main menu under SETTINGS, DISPLAY SETTINGS. In the campaign, SETTINGS in the pause menu opens the same page without the film.
 
 | Setting | Choices | Default for players | Takes effect |
 |---|---|---|---|
@@ -27,7 +27,10 @@ The settings are in the main menu under SETTINGS, DISPLAY SETTINGS. In a solo ga
 - DYNAMIC lowers the shading detail for a moment when the frame rate would be missed. REDUCED does so always for a fixed set of drawing steps. "Coarser" means that 2x2 dots share one shading result, while edges and depth keep every dot.
 - At 1080 lines the rate is always 30.
 - The file is `E:\halo-display.cfg`: a mark, a count of 7, then nine whole numbers. The count stays 7 so that older builds can still read the file. A value outside its range is ignored.
-- A restart starts the same program file again. Before that the chip's clock is put back and a level copy that is under way is ended.
+- A restart starts the same program file again. Before that the chip's clock is put back, a level copy that is under way is ended, and a checkpoint that is still being written is finished.
+- **A restart from inside a level** first stores the last checkpoint in the player's profile, exactly as SAVE AND QUIT does, so CAMPAIGN goes on from there. A level played by two is never stored, in the original either; the question says so.
+- **The pause menu's page** cannot use the main menu's pieces, because a level's file has none of them. It is made in memory from the pause menu's own box, bar and letters. In split screen it is laid out for half the height.
+- **Resetting with the buttons** (`port_settings_rescue`): BACK and both sticks pressed in, held for 5 seconds. The game uses the three together for nothing. It is looked for whenever the controllers are read, so it also works during the intro film. Everything goes back: 480P, 4:3 BARS, 60 FPS, full detail, the original chip speed, the original film. 4:3 rather than the usual 16:9, because 16:9 can be the 854x480 mode, which not every television knows. In a level the progress since the last SAVE AND QUIT is lost.
 
 Files: `port/menu/display_settings.c`, `port/menu/settings_screens.h` (menu pages), `port/menu/settings_panel.h` (pause menu), `port/system/port.h` (names of the settings).
 

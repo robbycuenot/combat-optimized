@@ -1,111 +1,94 @@
-/* The display settings panel over the pause menu; the main menu has a screen of its own, settings_screens.h. Included by ui_widget.c. */
-enum { PORT_PANEL_ROWS = 7 };		/* the intro film is no question in the middle of a game */
-static struct { boolean open; short row; unsigned long held, since; } port_panel;
-static char const *const port_panel_names[PORT_PANEL_ROWS] = { "Resolution", "Shape", "Frame counter", "Target frame rate", "Detail", "Smoke", "Graphics chip" };
-static char const *const port_panel_values[PORT_PANEL_ROWS][5] = { { PORT_WITH_1080("1080p",) "720p", "540p", "480p" }, { "16:9", "4:3 bars", "4:3 direct" }, { "Off", "On" }, { "30 fps", "60 fps" }, { "Full", "Dynamic", "Reduced" }, { "Full", "Light" }, { "233 MHz", "266 MHz" } };
-static char const *const port_panel_help[PORT_PANEL_ROWS + 1] = {
-	"Fewer lines run faster. Changing this needs a restart.", "4:3 runs faster. Direct: 960x720 itself, for Stellar. Needs a restart.", "Shows pictures per second in the corner.",
-	"30 is steadier, 60 is smoother." PORT_WITH_1080(" 1080p always runs at 30."), "Dynamic: coarser only when the target would be missed.",
-	"Light: thinner smoke, faster in big fights.", "266 MHz is faster and warmer. 233 MHz is the original speed.", "Starts the game again with the new picture." };
-/* the pause menu is kept under the number of the controller that paused, which need not be the first */
-static struct widget_instance *port_panel_pause_menu(void)
-{
-	struct widget_instance *widget; char const *name; short i;
-	if (we_are_at_the_main_menu) return NULL;
-	for (i = 0; i < MAXIMUM_GAMEPADS; i++)
-	{
-		if (!(widget = widget_globals.active_widgets[i]) || widget->widget_is_error_dialog || !(name = tag_get_name(widget->ui_widget_tag_index))) continue;
-		if (!strcmp(name, SOLO_PAUSE_GAME_WIDGET_NAME) || !strcmp(name, SOLO_SPLIT_SCREEN_PAUSE_GAME_WIDGET_NAME)) return network_game_is_active() ? NULL : widget;
-	}
-	return NULL;
-}
-/* Y opens and closes the panel there. The game would remember the press and change the weapon afterwards */
-boolean port_panel_allowed(void) { return port_panel_pause_menu() != NULL; }
-/* TRUE: the panel took the buttons */
-static boolean port_panel_process(void)
-{
-	enum { up = 1, down = 2, left = 4, right = 8, a = 16, b = 32, y = 64 };
-	unsigned long now = 0, new_; short i, rows, count;
+/* The display settings in a level: SETTINGS in the pause menu opens the same rows, explanations and question as in the main menu.
+   A level's file has none of the main menu's pieces, so the page is made from those of the pause menu, each time the game is paused.
+   Included by ui_widget.c after settings_screens.h, whose tables and functions it uses: the two are never there at the same time. */
+#define PORT_PG "ui\\shell\\solo_game\\pause_game\\"
+enum { PORT_PAUSE_ROWS = 7, PORT_PAUSE_ITEMS = 5 };		/* the intro film is no question in the middle of a game */
+static char const *const port_text_pause[] = { "SETTINGS", "DISPLAY SETTINGS", NULL };
+static char const *const port_text_pause_ask[] = { "The game must restart.\rCAMPAIGN goes on from\rthe last checkpoint.\rRestart now?", "The game must restart.\rThis level starts over.\rRestart now?", NULL };	/* a level played by two is never kept, in the original either */
+static struct child_widget_reference port_pause_child[2][PORT_PAUSE_ITEMS];
+static struct { short y, h, rows, pitch, help; } port_page;		/* where things are, from the top of the player's window */
 
+static void port_pause_make(boolean split)
+{
+	enum { run = 1 << _event_handler_run_function_bit, open = 1 << _event_handler_open_widget_bit };
+	struct ui_widget_definition *d, *modal; struct child_widget_reference *c; long list, index; short i;
+
+	port_screens_ok = TRUE; port_refs = port_chars = port_children = port_events = 0; port_keep_choices = FALSE;
+	if (split) { port_page.y = 6; port_page.h = 228; port_page.rows = 25; port_page.pitch = 20; port_page.help = 167; }
+	else { port_page.y = 88; port_page.h = 300; port_page.rows = 32; port_page.pitch = 27; port_page.help = 225; }
+	port_strings(T_items, port_text_pause); port_strings(T_labels, port_text_labels); port_strings(T_help, port_text_help); port_strings(T_ask, port_text_pause_ask); port_strings(T_hint, port_text_hint);
+	for (i = 0; i < PORT_PAUSE_ROWS; i++) port_strings(T_choice + i, port_text_choice[i]);
+
+	port_copy(W_display, split ? PORT_PG "pause_game_split_screen" : PORT_PG "pause_game")->controller_index = _widget_controller_any;		/* who paused; the game's own says the first, and gives the number when it opens it. B goes back when nothing else is said */
+	port_add(W_display, PORT_ID(W_display_list), 0, 0); port_add(W_display, PORT_ID(W_display_header), 79, port_page.y + (split ? 2 : 4));
+	port_add(W_display, PORT_LOADED(PORT_MM "b_butn_sm"), 87, port_page.y + port_page.h - 25); port_add(W_display, PORT_LOADED(PORT_MM "=cancel_sm"), 103, port_page.y + port_page.h - 25);
+	port_add(W_display, PORT_LOADED(PORT_MM "a_butn_sm"), 177, port_page.y + port_page.h - 25); port_add(W_display, PORT_LOADED(PORT_MM "=accept_sm"), 194, port_page.y + port_page.h - 25);
+	port_copy(W_display_header, PORT_PG "mission_objectives_caption"); port_label(W_display_header, T_items, 1);
+	d = port_copy(W_display_list, PORT_PG "pause_list"); d->flags = 1 << _widget_pass_unhandled_events_to_children_bit | 1 << _widget_dpad_updown_tabs_thru_children_bit;
+	d->bounds.x0 = d->bounds.y0 = 0; d->bounds.x1 = 640; d->bounds.y1 = split ? 240 : 480; d->extended_description_widget_tag.index = PORT_ID(W_help);
+	port_updates(W_display_list, 1, PORT_INPUT_DISPLAY);
+	port_on(W_display_list, _widget_event_created, run, PORT_EVENT_CREATED, NONE); port_on(W_display_list, _widget_event_button_a, run, PORT_EVENT_ACCEPT, NONE);
+	for (i = 0; i < PORT_PAUSE_ROWS; i++) port_add(W_display_list, PORT_ID(W_row + i), 64, port_page.y + port_page.rows + port_page.pitch * i);
+	for (i = 0; i < PORT_PAUSE_ROWS; i++)
+	{
+		d = port_copy(W_row + i, PORT_PG "pause_dialog_bkd"); d->flags = 1 << _widget_pass_unhandled_events_to_children_bit; d->bounds.x1 = 512; d->bounds.y1 = port_page.pitch;
+		port_add(W_row + i, PORT_ID(W_label + i), 0, 0); port_add(W_row + i, PORT_ID(W_choice + i), 290, 0);
+		d = port_copy(W_label + i, PORT_PG "resume_game_button"); port_label(W_label + i, T_labels, i);
+		d->background_bitmap.index = NONE; d->justification = _text_justification_left; d->bounds.x1 = 300; d->bounds.y1 = port_page.pitch; d->hoffset = 24; d->voffset = 3;
+		if (split) d->font_tag.index = tag_loaded(FONT_GROUP_TAG, SMALL_UI_FONT_TAG_NAME);
+		d = port_copy(W_choice + i, PORT_PG "resume_game_button"); port_label(W_choice + i, T_choice + i, 0);
+		d->type = _widget_type_spinner_list; d->flags = 1 << _widget_pass_unhandled_events_to_children_bit | 1 << _widget_dpad_leftright_tabs_thru_list_items_bit; d->list_flags = 1 << _list_items_generated_from_string_list_tag;
+		d->background_bitmap.index = d->list_header_bitmap.index = d->list_footer_bitmap.index = NONE; d->justification = _text_justification_center;
+		d->bounds.x0 = 3; d->bounds.x1 = 200; d->bounds.y0 = 3; d->bounds.y1 = port_page.pitch;
+		if (split) d->font_tag.index = tag_loaded(FONT_GROUP_TAG, SMALL_UI_FONT_TAG_NAME);
+	}
+	d = port_copy(W_help, PORT_PG "mission_objective_text"); port_label(W_help, T_help, 0); if (!split) d->font_tag = port_widget[W_label].font_tag;
+	d->bounds.x0 = 88; d->bounds.x1 = 560; d->bounds.y0 = port_page.y + port_page.help; d->bounds.y1 = d->bounds.y0 + 48; d->text_color.alpha = d->text_color.red = d->text_color.green = d->text_color.blue = 1.f;
+
+	d = port_copy(W_ask, split ? "ui\\shell\\error\\confirm_restartlevel_modal_halfscreen" : "ui\\shell\\error\\confirm_restartlevel_modal_fullscreen"); d->controller_index = _widget_controller_any;
+	index = PORT_LOADED(split ? "ui\\shell\\error\\confirm_restartlevel_modal_halfscreen" : "ui\\shell\\error\\confirm_restartlevel_modal_fullscreen"); modal = index == NONE ? d : ui_widget_definition_get(index);
+	c = modal->child_widget_references.count ? modal->child_widget_references.address : NULL;
+	port_add(W_ask, PORT_ID(W_ask_box), c ? c->horizontal_offset : 0, c ? c->vertical_offset : 0); port_on(W_ask, _widget_event_button_a, run, PORT_EVENT_RESTART, NONE);
+	port_copy(W_ask_box, "ui\\shell\\error\\confirm_restartlevel");
+	port_add(W_ask_box, PORT_ID(W_ask_text), 192, 176); port_add(W_ask_box, PORT_LOADED("ui\\shell\\error\\confirm_buttons"), 0, 16); port_add(W_ask_box, PORT_LOADED("ui\\shell\\error\\header_warning"), 201, 180); port_add(W_ask_box, PORT_ID(W_ask_hint), 0, 338);
+	port_copy(W_ask_text, "ui\\shell\\error\\confirm_restartlevel_text_box"); port_label(W_ask_text, T_ask, split);
+	port_hint_make();
+
+	port_copy(W_display_item, PORT_PG "resume_game_button"); port_label(W_display_item, T_items, 0); port_on(W_display_item, _widget_event_button_a, open, 0, PORT_ID(W_display));
+	list = PORT_LOADED(split ? PORT_PG "coop_pause_list" : PORT_PG "pause_list");
+	if (!port_screens_ok || list == NONE) { port_log("pause menu: a piece is missing, left as it was"); return; }
+	d = ui_widget_definition_get(list); c = port_pause_child[split];
+	if (d->child_widget_references.address == c || d->child_widget_references.count != PORT_PAUSE_ITEMS - 1) return;		/* done since the level was loaded */
+	memcpy(c, d->child_widget_references.address, 3 * sizeof *c); memcpy(c + 4, (struct child_widget_reference *)d->child_widget_references.address + 3, sizeof *c);
+	c[3] = c[0]; c[3].ui_widget_tag.index = PORT_ID(W_display_item);
+	for (i = 0; i < PORT_PAUSE_ITEMS; i++) c[i].vertical_offset = 24 * i - 2;		/* five where four were 28 apart */
+	d->child_widget_references.address = c; d->child_widget_references.count = PORT_PAUSE_ITEMS;
+}
+/* a box as wide and high as wanted, from the pause menu's own: the head of its right half, the foot of its left */
+static void port_pause_box(short x, short y, short w, short h, real a)
+{
+	static char const *const top[3] = { "ui\\shell\\bitmaps\\pausebox_left", "ui\\shell\\bitmaps\\pausebox_center", "ui\\shell\\bitmaps\\pausebox_right" }, *const foot[3] = { "ui\\shell\\bitmaps\\pausebox2_left", "ui\\shell\\bitmaps\\pausebox2_center", "ui\\shell\\bitmaps\\pausebox2_right" };
+	enum { HEAD = 30, FOOT = 34, ALL = 159 }; short i, at = x;
+	for (i = 0; i < 3; i++)
+	{
+		short from = i == 1 ? 4 : 16, to = i == 1 ? w - 32 : 16;
+		port_piece(top[i], 0, 0, 0, from, HEAD, at, y, to, HEAD, a); port_piece(top[i], 0, 0, 60, from, 40, at, y + HEAD, to, h - HEAD - FOOT, a); port_piece(foot[i], 0, 0, ALL - FOOT, from, FOOT, at, y + h - FOOT, to, FOOT, a);
+		at += to;
+	}
+}
+static void port_pause_draw(struct widget_instance *widget, point2d offset)
+{
+	static char const bar[] = "ui\\shell\\bitmaps\\menu_bkds"; long n = widget->ui_widget_tag_index - PORT_TAG_BASE; real a = widget_instance_get_cumulative_alpha_modifier(widget);
+	if (n == W_display) port_pause_box(offset.x + 64, offset.y + port_page.y, 512, port_page.h, a);
+	else if (n >= W_row && n < W_row + PORT_PAUSE_ROWS && widget->parent && widget->parent->focused_child == widget)
+	{
+		short x = offset.x + 8, y = offset.y, h = port_page.pitch;
+		port_piece(bar, 1, 0, 0, 20, 27, x, y, 20, h, a); port_piece(bar, 1, 20, 0, 162, 27, x + 20, y, 456, h, a); port_piece(bar, 1, 182, 0, 20, 27, x + 476, y, 20, h, a);
+	}
+}
+/* every picture, in the menus and in play */
+static void port_menu_frame(void)
+{
 	port_setup_frame();
 	if (!we_are_at_the_main_menu && game_time_get() > 90) port_settings_proven();
-	if (!port_panel_allowed()) { port_panel.open = FALSE; port_panel.held = ~0ul; return FALSE; }
-	for (i = 0; i < MAXIMUM_GAMEPADS; i++) if (input_has_gamepad(i))
-	{
-		struct gamepad_state const *pad = input_get_gamepad_state(i); point2d const *stick = &pad->sticks[0];
-		if (pad->buttons[_gamepad_binary_button_dpad_up] || stick->y > 18000) now |= up;
-		if (pad->buttons[_gamepad_binary_button_dpad_down] || stick->y < -18000) now |= down;
-		if (pad->buttons[_gamepad_binary_button_dpad_left] || stick->x < -18000) now |= left;
-		if (pad->buttons[_gamepad_binary_button_dpad_right] || stick->x > 18000) now |= right;
-		if (pad->buttons[_gamepad_analog_button_a]) now |= a;
-		if (pad->buttons[_gamepad_analog_button_b]) now |= b;
-		if (pad->buttons[_gamepad_analog_button_y]) now |= y;
-	}
-	new_ = now & ~port_panel.held;
-	if (now != port_panel.held) port_panel.since = widget_globals.current_system_milliseconds;
-	else if (port_panel.open && (now & (up | down)) && widget_globals.current_system_milliseconds - port_panel.since > 400) { new_ = now & (up | down); port_panel.since += 120; }
-	port_panel.held = now;
-
-	if (!port_panel.open)
-	{
-		if (!(new_ & y)) return FALSE;
-		port_panel.open = TRUE; port_panel.row = 0;
-		ui_play_audio_feedback_sound(_audio_feedback_forward);
-		return TRUE;
-	}
-	rows = PORT_PANEL_ROWS + (port_settings_restart_needed() ? 1 : 0);
-	if (port_panel.row >= rows) port_panel.row = rows - 1;
-	if (new_ & up) port_panel.row = (port_panel.row + rows - 1) % rows;
-	if (new_ & down) port_panel.row = (port_panel.row + 1) % rows;
-	if (new_ & (up | down)) ui_play_audio_feedback_sound(_audio_feedback_cursor);
-	if (port_panel.row < PORT_PANEL_ROWS && (new_ & (left | right | a)) && !(port_panel.row == PORT_ROW_RATE && PORT_IS_1080(port_choice_get(0))))
-	{
-		count = !port_panel.row ? PORT_SIZES : port_panel.row == S_detail || port_panel.row == S_shape ? 3 : 2; port_choice_set(port_panel.row, (port_choice_get(port_panel.row) + (new_ & left ? count - 1 : 1)) % count);
-		port_settings_apply();
-		ui_play_audio_feedback_sound(_audio_feedback_cursor);
-	}
-	else if (port_panel.row == PORT_PANEL_ROWS && (new_ & a)) { port_settings_save(); port_settings_restart(); }
-	if (new_ & (b | y)) { port_panel.open = FALSE; { extern void port_settings_trial(void); port_settings_trial(); } port_settings_save(); ui_play_audio_feedback_sound(_audio_feedback_backward); }
-	return TRUE;
-}
-static void port_panel_text(short x0, short y0, short x1, short justification, unsigned long color, char const *text)
-{
-	static wchar_t wide[128]; rectangle2d r; real_argb_color c; short i;
-	for (i = 0; text[i] && i < 127; i++) wide[i] = text[i];
-	wide[i] = 0; r.x0 = x0; r.x1 = x1; r.y0 = y0; r.y1 = y0 + 40;
-	c.alpha = (color >> 24) / 255.f; c.red = (color >> 16 & 255) / 255.f; c.green = (color >> 8 & 255) / 255.f; c.blue = (color & 255) / 255.f;
-	draw_string_set_draw_mode(tag_loaded(FONT_GROUP_TAG, SMALL_UI_FONT_TAG_NAME), NONE, justification, 0, &c);
-	draw_string_set_indents(0, 0); draw_string_set_tab_stops(NULL, 0);
-	rasterizer_draw_unicode_string(&r, NULL, NULL, 0, wide);
-}
-static void port_panel_quad(short x0, short y0, short x1, short y1, unsigned long color) { rectangle2d r; r.x0 = x0; r.x1 = x1; r.y0 = y0; r.y1 = y1; draw_quad(&r, color); }
-static void port_panel_render(short player)
-{
-	struct widget_instance *menu = port_panel_pause_menu();
-	enum { L = 90, R = 550, T = 70, H = 30 }; short i, rows, y; float anchor = port_anchor; int locked = port_anchor_locked;
-	if (!menu || menu->local_player_index != player || tag_loaded(FONT_GROUP_TAG, SMALL_UI_FONT_TAG_NAME) == NONE) return;
-	port_anchor = 0.f; port_anchor_locked = TRUE;
-	if (!port_panel.open) port_panel_text(200, 446, 440, _text_justification_center, 0xb0a8d0ff, "Y  Display settings");
-	else
-	{
-		rows = PORT_PANEL_ROWS + (port_settings_restart_needed() ? 1 : 0);
-		port_panel_quad(L, T, R, 420, 0xe0061024); port_panel_quad(L, T, R, T + 2, 0xff4a7fc0); port_panel_quad(L, 418, R, 420, 0xff4a7fc0);
-		port_panel_text(L, T + 12, R, _text_justification_center, 0xffa8d0ff, "DISPLAY SETTINGS");
-		for (i = 0; i < rows; i++)
-		{
-			boolean on = i == port_panel.row; unsigned long color = on ? 0xffffffff : 0xff90b8e8;
-			y = T + 44 + i * H;
-			if (on) port_panel_quad(L + 12, y - 4, R - 12, y + H - 6, 0x80305c98);
-			if (i == PORT_PANEL_ROWS) port_panel_text(L, y, R, _text_justification_center, on ? 0xffffffff : 0xffffd070, "Restart the game now");
-			else
-			{
-				port_panel_text(L + 26, y, 340, _text_justification_left, color, port_panel_names[i]);
-				port_panel_text(340, y, R - 26, _text_justification_right, color, port_panel_values[i][i == PORT_ROW_RATE && PORT_IS_1080(port_choice_get(0)) ? 0 : port_choice_get(i)]);
-			}
-		}
-		port_panel_text(L, 350, R, _text_justification_center, 0xffc0d4ec, i > 0 && port_panel.row < PORT_PANEL_ROWS + 1 ? port_panel_help[port_panel.row] : "");
-		if (port_settings_restart_needed()) port_panel_text(L, 370, R, _text_justification_center, 0xffffd070, "Restarting loses progress since the last checkpoint.");
-		port_panel_text(L, 392, R, _text_justification_center, 0xff90b8e8, "Left / Right: change     B: save and close");
-	}
-	port_anchor = anchor; port_anchor_locked = locked;
 }

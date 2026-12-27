@@ -139,7 +139,7 @@ One line for each change. The last column leads to the full description.
 | Flat things in 16:9 | Placed for 4:3 | Right shape, kept at their side of the screen | Agreed | – | – | `port/display/widescreen.h` | [details](display.md#4-flat-drawing-in-widescreen) |
 | HUD, letters, menu pictures | Made for 640x480 | Redrawn on the console at screen size | Agreed | – | `O_sharp_pictures` | `port/hud/sharp_shapes.h`, `port/menu/sharp_pictures.h` | [details](display.md#5-sharp-hud-letters-and-menu-pictures) |
 | Empty parts of HUD pictures | Blended | Left out | Exact | – | `O_unseen_dots` | `port/hud/visible_part.h` | [details](display.md#6-savings-in-flat-drawing) |
-| Settings | – | Pages in the menu and over the pause menu | Agreed | – | – | `port/menu/settings_screens.h`, `port/menu/settings_panel.h` | [details](display.md#1-settings) |
+| Settings | – | Pages in the main menu and the pause menu, and buttons that reset them | Agreed | – | – | `port/menu/settings_screens.h`, `port/menu/settings_panel.h` | [details](display.md#1-settings) |
 | Logo | A small packed picture | Redrawn on the first start | Agreed | – | – | `port/menu/first_start.c`, `port/menu/logo_shapes.h` | [details](display.md#9-setup-before-the-first-menu) |
 | Frame counter | – | Can be switched on | Agreed | 5.8 µs of processor time a picture, 13.1 before | `O_frame_counter` | `port/display/frame_counter.h` | [details](display.md#8-frame-counter) |
 

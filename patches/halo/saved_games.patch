@@ -48,7 +48,7 @@ index 381f594d969318bb5077f980dec51851e5272118..30a8e24037ce591f7ef58448688bb458
 +	if ((game_state_globals.saved_game_valid && !port_stall_lost) || recover_saved_games_hack)
  	{
 diff --git a/source/saved games/game_state_xbox.c b/source/saved games/game_state_xbox.c
-index 323575b3168c3b9676626751101d2fe65439ecf9..631416d035c96eaa25b80013bad690f2f9ce0e3b 100644
+index 323575b3168c3b9676626751101d2fe65439ecf9..02d3492e8ac9fed8d124aabbb302991f87d23269 100644
 --- a/source/saved games/game_state_xbox.c	
 +++ b/source/saved games/game_state_xbox.c	
 @@ -91,2 +91,3 @@ void game_state_free_buffer(
@@ -108,7 +108,11 @@ index 323575b3168c3b9676626751101d2fe65439ecf9..631416d035c96eaa25b80013bad690f2
 +	port_stall_finish();
 +
  	if (file != INVALID_HANDLE_VALUE)
-@@ -416,2 +440,4 @@ void game_state_read_from_persistent_storage(
+@@ -403,2 +427,3 @@ void game_state_write_to_persistent_storage(
+ 		memcpy(buffer, saved_header, header_size);
++		{ extern void port_flush_file(void *file); port_flush_file(file); }		/* the console may start again right after */
+ 		CloseHandle(file);
+@@ -416,2 +441,4 @@ void game_state_read_from_persistent_storage(
  
 +	port_stall_finish();
 +

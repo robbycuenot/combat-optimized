@@ -12,3 +12,23 @@ index ae37869bf3668fb95ce570e16d61a1d6e7afda1c..5d5a3359fa5e9739f78e53ef4b172406
 -		if (device_change_flags &&
 +		if (device_change_flags && !(port_intro_film && bink_playback_active()) &&
  			(system_milliseconds() - input_abstraction_globals.device_enumeration_startup_timer >= 2*MILLISECONDS_PER_SECOND ||
+diff --git a/source/input/input_xbox.c b/source/input/input_xbox.c
+index 972e9e6b371ec85bba604ac2a5b8640dff745cfb..cb211c02086d562537c18e1ee347acc3edb770ac 100644
+--- a/source/input/input_xbox.c
++++ b/source/input/input_xbox.c
+@@ -983,2 +983,15 @@ static void input_update_gamepads(
+ 
++	{
++		extern void port_settings_rescue(int held); boolean held = FALSE;
++
++		for (gamepad_index = 0; gamepad_index < MAXIMUM_GAMEPADS; gamepad_index++)
++		{
++			unsigned char const *buttons = input_globals.gamepads[gamepad_index].buttons;
++
++			held |= input_globals.gamepad_handles[gamepad_index] && buttons[_gamepad_binary_button_back] && buttons[_gamepad_binary_button_left_thumb] && buttons[_gamepad_binary_button_right_thumb];
++		}
++
++		port_settings_rescue(held);
++	}
++
+ 	return;

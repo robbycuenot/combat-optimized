@@ -11,7 +11,7 @@ __declspec(dllimport) long EXP NtReadFile(void *, void *, void *, void *, void *
 __declspec(dllimport) long EXP NtFlushBuffersFile(void *, void *);
 __declspec(dllimport) long EXP NtClose(void *);
 __declspec(dllimport) extern STR XeImageFileName[1];
-u32 EXP XLaunchNewImageA(char const *, void *);
+u32 EXP XLaunchNewImageA(char const *, void *); u32 EXP GetTickCount(void); void port_stall_finish(void);
 unsigned char cache_files_precache_in_progress(void); void cache_files_precache_map_end(void); void port_clock_stock(void); void port_log(char const *, ...); int snprintf(char *, unsigned, char const *, ...);
 int port_out_w = 1280, port_out_h = 720, port_screen_w = 1280, port_side; float port_wide = 4.f / 3.f;
 #ifdef PORT_PLAYER
@@ -86,10 +86,26 @@ void port_settings_restart(void)
 	for (i = 0; i < n->len; i++) if (n->buf[i] == '\\') at = i + 1;
 	snprintf(path, sizeof path, "D:\\%.*s", n->len - at, n->buf + at);
 	port_set[S_trial] = direct_mode(); port_settings_save();
+	port_stall_finish();		/* a checkpoint is still being written behind the game */
 	port_log("starting %s again", path);
 	if (cache_files_precache_in_progress()) cache_files_precache_map_end();	/* as clean_up_for_image_launch does: nothing may still be written when the console starts again */
 	port_clock_stock();
 	port_large_off(); port_log("that failed: %u", XLaunchNewImageA(path, 0));
+}
+void port_flush_file(void *h) { u32 io[2]; NtFlushBuffersFile(h, io); }
+/* No picture after a change? BACK and both sticks pressed in, held for 5 seconds anywhere in the game: all settings go back and the game starts again. The game uses the three together
+   for nothing. 480 lines in 4:3 is what the original sends to every television; 16:9 may be a mode only some know (854x480). Called whenever the controllers are read */
+void port_settings_rescue(int held)
+{
+	static int const safe[PORT_SETTINGS] = { 1, 1, 0, 1, 0, 0, 0, 0, 0 }; static u32 since, last; u32 now = GetTickCount(); int i, other = 0;
+	if (!held || now - last > 1000) since = now;		/* let go, or nobody looked for a while */
+	last = now;
+	if (!held || now - since < 5000) return;
+	since = now;
+	for (i = 0; i < PORT_SETTINGS; i++) other |= port_set[i] != safe[i];
+	if (!other && port_running[0] == 1 && port_running[1] == 1) return;		/* nothing safer to go to */
+	for (i = 0; i < PORT_SETTINGS; i++) port_set[i] = safe[i];
+	port_log("display settings: back to the safest, asked for with the buttons"); port_settings_restart();
 }
 /* True widescreen 480 lines: 854x480, and 960x540, a half of 1080 lines and a quarter of 2160 each way. The console's own system software has no such mode, but Stellar's has; the game's Direct3D only needs a line for it
    in its table of modes. The mode's number is looked up in Stellar's own list {number, width, height, Hz}, so another version of it, or none, does no harm. */

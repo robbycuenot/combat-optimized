@@ -254,7 +254,7 @@ index 62508e7a9da1380d78f034a426ae021d0116e169..6557aad7c42d0899bf39892d350be61d
 +		}
  		game_frame(game_time_get_speed() * time_delta_sec);
 diff --git a/source/game/player_control.c b/source/game/player_control.c
-index 06e776dc38422705ce8dd46b3f5e97ecbf456c3b..a49404392359792f1123babdaf10c81ddd0a854d 100644
+index 06e776dc38422705ce8dd46b3f5e97ecbf456c3b..04ded9d53b71dcdc858693b46853eef44b3f2275 100644
 --- a/source/game/player_control.c
 +++ b/source/game/player_control.c
 @@ -140,2 +140,5 @@ static void player_control_action_test_check_reset_input_blob(struct input_blob
@@ -278,43 +278,42 @@ index 06e776dc38422705ce8dd46b3f5e97ecbf456c3b..a49404392359792f1123babdaf10c81d
  
 +#include "port/test/benchmark_player.h"
  static void handle_one_player_input(
-@@ -625,2 +630,4 @@ static void handle_one_player_input(
+@@ -625,2 +630,3 @@ static void handle_one_player_input(
  	get_local_player_input_blob(local_player_index, seconds_elapsed, &input);
-+	{ extern boolean port_panel_allowed(void); if (port_panel_allowed()) SET_FLAG(input.player_control_flags, _player_control_rotate_weapons_bit, FALSE); }
 +	port_bot(local_player_index, seconds_elapsed, &input);
  
-@@ -698,3 +705,5 @@ static void handle_one_player_input(
+@@ -698,3 +704,5 @@ static void handle_one_player_input(
  		{
 +			port_turn = PORT_TURN(seconds_elapsed);
  			player_control_modify_desired_angles(local_player_index, input.facing_delta.yaw, input.facing_delta.pitch);
 +			port_turn = 1.f;
  		}
-@@ -705,3 +714,4 @@ static void handle_one_player_input(
+@@ -705,3 +713,4 @@ static void handle_one_player_input(
  			{
 -				player->autolevel_ticks = (char)PIN(player->autolevel_ticks + 1, 0, CHAR_MAX);
 +				port_level_time[local_player_index] = MIN(port_level_time[local_player_index] + PORT_TURN(seconds_elapsed), CHAR_MAX);
 +				player->autolevel_ticks = (char)PIN(port_level_time[local_player_index] + .25f, 0, CHAR_MAX);
  				player->use_autolevel = player->autolevel_ticks > constants->minimum_autolevel_enabled_ticks;
-@@ -711,2 +721,3 @@ static void handle_one_player_input(
+@@ -711,2 +720,3 @@ static void handle_one_player_input(
  				player->autolevel_ticks = 0;
 +				port_level_time[local_player_index] = 0.f;
  				player->use_autolevel = FALSE;
-@@ -947,3 +958,3 @@ static void player_control_modify_desired_angles(
+@@ -947,3 +957,3 @@ static void player_control_modify_desired_angles(
  	{
 -		struct unit_datum const *unit = unit_get(camera_info.unit_index, _object_mask_unit);
 +		struct unit_datum const *unit = ((struct unit_datum *)object_get_and_verify_type(camera_info.unit_index, _object_mask_unit));
  		struct unit_definition const *definition = unit_definition_get(unit->definition_index);
-@@ -1038,3 +1049,3 @@ static void player_control_modify_desired_angles(
+@@ -1038,3 +1048,3 @@ static void player_control_modify_desired_angles(
  
 -				interpolate_scalar(&player->desired_angles.pitch, autolevel_pitch, pitch_error * autolevel_scale * magnitude3d(&unit->object.translational_velocity));
 +				interpolate_scalar(&player->desired_angles.pitch, autolevel_pitch, pitch_error * autolevel_scale * magnitude3d(&unit->object.translational_velocity) * port_turn);
  			}
-@@ -1042,3 +1053,3 @@ static void player_control_modify_desired_angles(
+@@ -1042,3 +1052,3 @@ static void player_control_modify_desired_angles(
  			{
 -				interpolate_scalar(&player->desired_angles.pitch, autolevel_pitch, pitch_error * constants->look_autolevel_scale * magnitude3d(&unit->object.translational_velocity));
 +				interpolate_scalar(&player->desired_angles.pitch, autolevel_pitch, pitch_error * constants->look_autolevel_scale * magnitude3d(&unit->object.translational_velocity) * port_turn);
  			}
-@@ -1049,4 +1060,4 @@ static void player_control_modify_desired_angles(
+@@ -1049,4 +1059,4 @@ static void player_control_modify_desired_angles(
  
 -	interpolate_scalar(&player->pitch_minimum, pitch_minimum, _pi / 256.f);
 -	interpolate_scalar(&player->pitch_maximum, pitch_maximum, _pi / 256.f);
