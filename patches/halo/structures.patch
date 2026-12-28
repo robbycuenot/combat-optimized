@@ -204,7 +204,7 @@ index f88c54a8f1174fabad267bfcd6b0e386b74de1cc..899a08bf31527bfe3b7b280ac9a9590e
 +	port_state_loads++;
  	get_local_player_datum(0)->last_cell_coord.initialized = FALSE;
 diff --git a/source/structures/structure_render.c b/source/structures/structure_render.c
-index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..aa2d5f8a47c118f5658688079df05be9d1a2a3d8 100644
+index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1ea03f5be 100644
 --- a/source/structures/structure_render.c
 +++ b/source/structures/structure_render.c
 @@ -6,2 +6,5 @@ STRUCTURE_RENDER.C
@@ -709,7 +709,7 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..aa2d5f8a47c118f5658688079df05be9
 +static void structure_render_copy_marked_triangles(
 +	unsigned long const *surface_flags,
  	struct rasterizer_triangle *triangles)
-@@ -548,30 +798,349 @@ static void structure_render_dynamic_triangles_from_bitvector(
+@@ -548,30 +798,352 @@ static void structure_render_dynamic_triangles_from_bitvector(
  	struct structure_bsp *structure_bsp = global_structure_bsp_get();
 -	short surface_index_index = 0;
 -	long surface_index;
@@ -718,9 +718,11 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..aa2d5f8a47c118f5658688079df05be9
 +	char *last_out = out + render.environment_surface_count * sizeof(struct rasterizer_triangle);
 +	long index, word, next_word, word_count = BIT_VECTOR_SIZE_IN_LONGS(structure_bsp->surfaces.count);
 +	long count_of_words = port_marked.count != NONE ? port_marked.count : word_count;
-+
+ 
+-	for (surface_index = 0; surface_index < structure_bsp->surfaces.count; surface_flags++)
 +	for (index = 0; index < count_of_words; index++)
-+	{
+ 	{
+-		if (*surface_flags)
 +		unsigned long bits;
 +		char const *in;
 +
@@ -728,11 +730,13 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..aa2d5f8a47c118f5658688079df05be9
 +		next_word = index + 1;
 +
 +		if (port_marked.count != NONE)
-+		{
+ 		{
+-			short bit_index;
 +			word = port_marked.words[index].word;
 +			next_word = index + 1 < count_of_words ? port_marked.words[index + 1].word : word_count;
 +		}
-+
+ 
+-			for (bit_index = 0; bit_index < LONG_BITS && surface_index < structure_bsp->surfaces.count; bit_index++, surface_index++)
 +		bits = surface_flags[word];
 +		in = (char const *)&surfaces[word * LONG_BITS];
 +
@@ -743,7 +747,8 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..aa2d5f8a47c118f5658688079df05be9
 +			char const *last = next + (31 - __builtin_clzl(next_bits)) * sizeof(struct structure_surface) + sizeof(struct structure_surface) - 1;
 +
 +			for (next += __builtin_ctzl(next_bits) * sizeof(struct structure_surface); next < last; next += 32)
-+			{
+ 			{
+-				if (TEST_FLAG(*surface_flags, bit_index))
 +				_mm_prefetch(next, _MM_HINT_NTA);
 +			}
 +
@@ -783,7 +788,8 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..aa2d5f8a47c118f5658688079df05be9
 +				long offset;
 +
 +				for (offset = 0; offset < size; offset += 2)
-+				{
+ 				{
+-					struct structure_surface *surface = TAG_BLOCK_GET_ELEMENT(&structure_bsp->surfaces, surface_index, struct structure_surface);
 +					*(short *)(out + offset) = *(short const *)(from + offset);
 +				}
 +			}
@@ -794,7 +800,8 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..aa2d5f8a47c118f5658688079df05be9
 +
 +	return;
 +}
-+
+ 
+-					match_assert("c:\\halo\\SOURCE\\structures\\structure_render.c", 421, surface_index_index>=0 && surface_index_index<surface_count);
 +/* the same walk over lightmaps and materials as in structure_render_pass, with the number of visible surfaces before a material's end instead of the surfaces */
 +static boolean structure_render_build_runs(
 +	void)
@@ -807,8 +814,7 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..aa2d5f8a47c118f5658688079df05be9
 +	long position = 0;
 +	long run_count = 0;
 +	short lightmap_index;
- 
--	for (surface_index = 0; surface_index < structure_bsp->surfaces.count; surface_flags++)
++
 +	/* visible surfaces with a number below this one; mostly asked in rising order */
 +	#define SURFACES_BELOW(result, end) \
 +	{ \
@@ -831,18 +837,21 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..aa2d5f8a47c118f5658688079df05be9
 +	}
 +
 +	for (lightmap_index = 0; lightmap_index < structure_bsp->lightmaps.count && position < surface_count; lightmap_index++)
- 	{
--		if (*surface_flags)
++	{
 +		struct structure_lightmap *lightmap = TAG_BLOCK_GET_ELEMENT(&structure_bsp->lightmaps, lightmap_index, struct structure_lightmap);
 +		struct structure_material *last_material = TAG_BLOCK_GET_ELEMENT(&lightmap->materials, lightmap->materials.count - 1, struct structure_material);
 +		long saved_word = word, saved_word_total = word_total;
 +		long below;
-+
+ 
+-					*result_surface_indices++ = surface_index;
+-					triangles[surface_index_index].vertex_indices[0] = surface->vertex_indices[0];
+-					triangles[surface_index_index].vertex_indices[1] = surface->vertex_indices[1];
+-					triangles[surface_index_index].vertex_indices[2] = surface->vertex_indices[2];
+-					surface_index_index++;
 +		SURFACES_BELOW(below, last_material->first_surface_index + last_material->surface_count);
 +
 +		if (position < below)
- 		{
--			short bit_index;
++		{
 +			struct bitmap_data *lightmap_bitmap = NULL;
 +			long first_run = run_count;
 +			short first_material = port_kept.bsp == structure_bsp && port_kept.usable ? port_kept.first_material[lightmap_index] : 0;
@@ -850,11 +859,9 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..aa2d5f8a47c118f5658688079df05be9
 +
 +			word = saved_word;
 +			word_total = saved_word_total;
- 
--			for (bit_index = 0; bit_index < LONG_BITS && surface_index < structure_bsp->surfaces.count; bit_index++, surface_index++)
++
 +			if (structure_bsp->lightmap_group.index != NONE)
- 			{
--				if (TEST_FLAG(*surface_flags, bit_index))
++			{
 +				lightmap_bitmap = bitmap_group_try_and_get_bitmap(structure_bsp->lightmap_group.index, lightmap->bitmap_index);
 +			}
 +
@@ -866,21 +873,14 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..aa2d5f8a47c118f5658688079df05be9
 +				SURFACES_BELOW(below, material->first_surface_index + material->surface_count);
 +
 +				if (position < below)
- 				{
--					struct structure_surface *surface = TAG_BLOCK_GET_ELEMENT(&structure_bsp->surfaces, surface_index, struct structure_surface);
++				{
 +					struct surface_run *run = &surface_runs[run_count];
- 
--					match_assert("c:\\halo\\SOURCE\\structures\\structure_render.c", 421, surface_index_index>=0 && surface_index_index<surface_count);
++
 +					if (run_count++ == MAXIMUM_SURFACE_RUNS)
 +					{
 +						return FALSE;
 +					}
- 
--					*result_surface_indices++ = surface_index;
--					triangles[surface_index_index].vertex_indices[0] = surface->vertex_indices[0];
--					triangles[surface_index_index].vertex_indices[1] = surface->vertex_indices[1];
--					triangles[surface_index_index].vertex_indices[2] = surface->vertex_indices[2];
--					surface_index_index++;
++
 +					run->material = material;
 +					run->shader = shader_definition_get(material->shader.index);
 +					run->lightmap = lightmap_bitmap;
@@ -925,12 +925,15 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..aa2d5f8a47c118f5658688079df05be9
 +			{
 +				unsigned long bits;
 +
-+				for (bits = render.environment_surface_flags[word]; bits; bits &= bits - 1)
++				for (bits = render.environment_surface_flags[word]; bits && count < MAXIMUM_RENDERED_ENVIRONMENT_SURFACES; bits &= bits - 1)
 +				{
 +					render.environment_surface_indices[count++] = word * LONG_BITS + __builtin_ctzl(bits);
 +				}
++
++				render.environment_surface_flags[word] ^= bits;		/* no room for these */
 +			}
 +
++			render.environment_surface_count = (short)count;
 +			surface_run_count = NONE;
 +		}
 +
@@ -1075,7 +1078,7 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..aa2d5f8a47c118f5658688079df05be9
 +
 +			structure_render_run(run, dynamic_triangles_index, first_surface_index - surface_indices, surface_index - first_surface_index, draw_triangles, NULL);
  		}
-@@ -590,3 +1159,10 @@ static void structure_render_dynamic_triangles_from_indices(
+@@ -590,3 +1162,10 @@ static void structure_render_dynamic_triangles_from_indices(
  
 -	qsort_4byte(surface_indices, surface_count, compare_surface_indices);
 +	for (surface_index_index = 1; surface_index_index < surface_count; surface_index_index++)	/* mostly in order already */
@@ -1087,7 +1090,7 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..aa2d5f8a47c118f5658688079df05be9
 +		}
 +	}
  
-@@ -596,2 +1172,7 @@ static void structure_render_dynamic_triangles_from_indices(
+@@ -596,2 +1175,7 @@ static void structure_render_dynamic_triangles_from_indices(
  
 +		if (surface_index_index + 8 < surface_count)
 +		{
@@ -1095,13 +1098,13 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..aa2d5f8a47c118f5658688079df05be9
 +		}
 +
  		triangles->vertex_indices[0] = surface->vertex_indices[0];
-@@ -608,4 +1189,3 @@ static long structure_render_build_dynamic_triangles(
+@@ -608,4 +1192,3 @@ static long structure_render_build_dynamic_triangles(
  	long *surface_indices,
 -	short surface_count,
 -	unsigned long *surface_flags)
 +	short surface_count)
  {
-@@ -625,14 +1205,3 @@ static long structure_render_build_dynamic_triangles(
+@@ -625,14 +1208,3 @@ static long structure_render_build_dynamic_triangles(
  
 -			if (surface_flags)
 -			{
@@ -1117,13 +1120,13 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..aa2d5f8a47c118f5658688079df05be9
 -			}
 +			structure_render_dynamic_triangles_from_indices(surface_count, surface_indices, triangles);
  
-@@ -758 +1327,4 @@ static void structure_render_pass(
+@@ -758 +1330,4 @@ static void structure_render_pass(
  }
 +
 +#include "port/world/scene_savings.h"
 +#include "port/world/fog_pass.h"
 diff --git a/source/structures/structure_visibility.c b/source/structures/structure_visibility.c
-index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..e5974784d19344ccbe40d21ce5bb18e7746a14d1 100644
+index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..456c3397d71290c5380824dc7fd074a48a42d2c8 100644
 --- a/source/structures/structure_visibility.c
 +++ b/source/structures/structure_visibility.c
 @@ -21,2 +21,4 @@ STRUCTURE_VISIBILITY.C
@@ -1131,13 +1134,16 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..e5974784d19344ccbe40d21ce5bb18e7
 +#include <xmmintrin.h>
 +#include "port/world/marked_surfaces.h"
  
-@@ -51,2 +53,5 @@ enum
+@@ -51,2 +53,8 @@ enum
  
++/* option all_scenery: in the second level a wide view can hold 23,400 surfaces. Those after the first 16,384 are left out, in the original too: holes in the ground far away.
++   The other lists of this picture's triangles have room for 32,767. No part of a level has more than 566 wall materials, so structure_render.c never lists single surfaces */
++#define MAXIMUM_SEEN_SURFACES (port_opt[O_all_scenery] ? 24576 : MAXIMUM_RENDERED_ENVIRONMENT_SURFACES)
 +/* how far along a side of an outline the cut is, 0 to 1. If a corner lies on the line and the side runs along it this is 0/0: then the cut is the corner itself. Otherwise the corner
 +   would have no place, the rectangle around the outline would be too small (scenery behind it missing), and all portals after it would be closed */
 +#define PIN_CUT(t) ((t) > 0.f ? MIN(t, 1.f) : 0.f)
  #define valid_portal_hull(hull) ((hull) && (hull)->vertex_count>=0 && (hull)->vertex_count<=MAXIMUM_PORTAL_HULL_VERTICES)
-@@ -61,13 +66,79 @@ struct portal_hull
+@@ -61,13 +69,79 @@ struct portal_hull
  
 +enum
 +{
@@ -1223,11 +1229,11 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..e5974784d19344ccbe40d21ce5bb18e7
  static void structure_visibility_find_clusters(void);
 -static void structure_visibility_traverse_cluster(short cluster_index, struct portal_hull const *visible_region);
  static short portal_hull_from_points(struct render_camera const *camera, struct render_frustum const *frustum, real_plane3d const *plane, short vertex_count, real_point3d const *vertices, short winding, struct portal_hull *result);
-@@ -75,3 +146,2 @@ static short portal_hull_from_portal(short portal_index, boolean direction, stru
+@@ -75,3 +149,2 @@ static short portal_hull_from_portal(short portal_index, boolean direction, stru
  static boolean points_within_distance(short point_count, real_point3d const *points, real distance);
 -static void grow_clipping_rectangle_by_portal_hull(real_rectangle2d *rectangle, struct portal_hull const *hull);
  #ifdef DEBUG
-@@ -115,2 +185,214 @@ static struct
+@@ -115,2 +188,214 @@ static struct
  
 +/* ---------- faster forms of the tests below; every sum has the same terms in the same order as the original, so the same rounding */
 +
@@ -1442,11 +1448,11 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..e5974784d19344ccbe40d21ce5bb18e7
 +}
 +
  /* ---------- public code */
-@@ -294,2 +576,3 @@ void structure_visibility_compute(
+@@ -294,2 +579,3 @@ void structure_visibility_compute(
  	render.environment_surface_count = 0;
 +	port_marked.count = NONE;
  	memset(render.environment_surface_flags, 0, BIT_VECTOR_SIZE_IN_BYTES(structure_bsp->surfaces.count));
-@@ -349,2 +632,170 @@ void structure_visibility_compute(
+@@ -349,2 +635,170 @@ void structure_visibility_compute(
  
 +struct port_marked port_marked;
 +
@@ -1573,7 +1579,7 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..e5974784d19344ccbe40d21ce5bb18e7
 +
 +					most += visible->surface_indices.count;
 +
-+					if (most <= MAXIMUM_RENDERED_ENVIRONMENT_SURFACES)
++					if (most <= MAXIMUM_SEEN_SURFACES)
 +					{
 +						while (list < last)
 +						{
@@ -1592,7 +1598,7 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..e5974784d19344ccbe40d21ce5bb18e7
 +
 +							for (bits = (*list & 0xffff) & ~flags[*list >> 16]; bits; bits &= bits - 1)
 +							{
-+								if (most == MAXIMUM_RENDERED_ENVIRONMENT_SURFACES)
++								if (most == MAXIMUM_SEEN_SURFACES)
 +								{
 +									goto full;
 +								}
@@ -1617,7 +1623,7 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..e5974784d19344ccbe40d21ce5bb18e7
 +}
 +
  static void structure_visibility_traverse_subclusters(
-@@ -354,2 +805,8 @@ static void structure_visibility_traverse_subclusters(
+@@ -354,2 +808,8 @@ static void structure_visibility_traverse_subclusters(
  
 +	if (structure_visibility_surface_lists_packed(structure))
 +	{
@@ -1626,7 +1632,27 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..e5974784d19344ccbe40d21ce5bb18e7
 +	}
 +
  	profile_enter(render_structure_visibility_subcluster_traversal);
-@@ -485,56 +942,384 @@ static void structure_visibility_traverse_surface_lists(
+@@ -357,3 +817,3 @@ static void structure_visibility_traverse_subclusters(
+ 	for (rendered_cluster_index = 0;
+-		rendered_cluster_index < render.rendered_cluster_count && render.environment_surface_count < MAXIMUM_RENDERED_ENVIRONMENT_SURFACES;
++		rendered_cluster_index < render.rendered_cluster_count && render.environment_surface_count < MAXIMUM_SEEN_SURFACES;
+ 		rendered_cluster_index++)
+@@ -378,3 +838,3 @@ static void structure_visibility_traverse_subclusters(
+ 		for (subcluster_index = 0;
+-			subcluster_index < cluster->subclusters.count && render.environment_surface_count < MAXIMUM_RENDERED_ENVIRONMENT_SURFACES;
++			subcluster_index < cluster->subclusters.count && render.environment_surface_count < MAXIMUM_SEEN_SURFACES;
+ 			subcluster_index++)
+@@ -394,3 +854,3 @@ static void structure_visibility_traverse_subclusters(
+ 					{
+-						if (render.environment_surface_count < MAXIMUM_RENDERED_ENVIRONMENT_SURFACES)
++						if (render.environment_surface_count < MAXIMUM_SEEN_SURFACES)
+ 						{
+@@ -455,3 +915,3 @@ static void structure_visibility_traverse_surface_lists(
+ 			for (surface_index_index += 3;
+-				surface_index_index < surface_index_end && render.environment_surface_count < MAXIMUM_RENDERED_ENVIRONMENT_SURFACES;
++				surface_index_index < surface_index_end && render.environment_surface_count < MAXIMUM_SEEN_SURFACES;
+ 				surface_index_index++)
+@@ -485,56 +945,384 @@ static void structure_visibility_traverse_surface_lists(
  
 -static short structure_visibility_build_surfaces_traverse_clusters(
 -	long *surface_indices,
@@ -2056,23 +2082,23 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..e5974784d19344ccbe40d21ce5bb18e7
 +		node_index = child1;
 +	}
  }
-@@ -552,3 +1337,3 @@ short structure_visibility_build_surfaces(
+@@ -552,3 +1340,3 @@ short structure_visibility_build_surfaces(
  {
 -	unsigned long surface_flags[BIT_VECTOR_SIZE_IN_LONGS(MAXIMUM_SURFACES_PER_STRUCTURE)];
 +	struct surface_gather gather;
  	real_rectangle3d bounding_box_storage;
-@@ -556,5 +1341,4 @@ short structure_visibility_build_surfaces(
+@@ -556,5 +1344,4 @@ short structure_visibility_build_surfaces(
  	short temporary_cluster_indices[MAXIMUM_CLUSTERS_PER_STRUCTURE];
 -	short temporary_cluster_count;
 -	short surface_count;
  	struct structure_bsp *structure_bsp = global_structure_bsp_get();
 +	long index, used_count, count = 0;
  
-@@ -562,3 +1346,2 @@ short structure_visibility_build_surfaces(
+@@ -562,3 +1349,2 @@ short structure_visibility_build_surfaces(
  	match_assert("c:\\halo\\SOURCE\\structures\\structure_visibility.c", 614, !bounding_surface_count || bounding_surfaces);
 -	memset(surface_flags, 0, BIT_VECTOR_SIZE_IN_BYTES(structure_bsp->surfaces.count));
  
-@@ -575,32 +1358,16 @@ short structure_visibility_build_surfaces(
+@@ -575,32 +1361,16 @@ short structure_visibility_build_surfaces(
  
 -	if (bounding_sphere_radius < structure_sphere_threshold)
 -	{
@@ -2118,12 +2144,12 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..e5974784d19344ccbe40d21ce5bb18e7
 +
 +	if (bounding_sphere_radius >= structure_sphere_threshold && !cluster_indices && !shadow_near_gather_tree)
  	{
-@@ -610,3 +1377,3 @@ short structure_visibility_build_surfaces(
+@@ -610,3 +1380,3 @@ short structure_visibility_build_surfaces(
  		{
 -			temporary_cluster_count = structure_clusters_in_sphere(
 +			cluster_count = structure_clusters_in_sphere(
  				location.cluster_index,
-@@ -616,29 +1383,39 @@ short structure_visibility_build_surfaces(
+@@ -616,29 +1386,39 @@ short structure_visibility_build_surfaces(
  				temporary_cluster_indices);
 -
 -			surface_count = structure_visibility_build_surfaces_traverse_clusters(
@@ -2188,7 +2214,7 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..e5974784d19344ccbe40d21ce5bb18e7
 +				surface_indices[count++] = word * LONG_BITS + __builtin_ctzl(bits);
 +			}
  		}
-@@ -646,153 +1423,1029 @@ short structure_visibility_build_surfaces(
+@@ -646,153 +1426,1029 @@ short structure_visibility_build_surfaces(
  
 -	return surface_count;
 +	return count;
@@ -3336,7 +3362,7 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..e5974784d19344ccbe40d21ce5bb18e7
 +			{
 +				out_count--;
  			}
-@@ -801,300 +2454,307 @@ static short structure_visibility_build_surfaces_traverse_leaf(
+@@ -801,300 +2457,307 @@ static short structure_visibility_build_surfaces_traverse_leaf(
  
 -	return surface_count;
 +	#undef OUT_SAME
@@ -3876,7 +3902,7 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..e5974784d19344ccbe40d21ce5bb18e7
 -				}
 +				result->vertices[winding == 1 ? index + i : count - 1 - index - i] = four[i];
  			}
-@@ -1103,5 +2763,5 @@ static void structure_visibility_traverse_cluster(
+@@ -1103,5 +2766,5 @@ static void structure_visibility_traverse_cluster(
  
 -	BIT_VECTOR_SET_FLAG(structure_visibility_globals.visited_cluster_flags, cluster_index, FALSE);
 +	result->vertex_count = (short)count;
@@ -3884,7 +3910,7 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..e5974784d19344ccbe40d21ce5bb18e7
 -	return;
 +	return TRUE;
  }
-@@ -1142,2 +2802,7 @@ static short portal_hull_from_points(
+@@ -1142,2 +2805,7 @@ static short portal_hull_from_points(
  
 +		if (vertex_count >= NUMBER_OF_VERTICES_PER_TRIANGLE && portal_hull_from_points_in_front(frustum, vertex_count, vertices, winding, result))
 +		{
@@ -3892,7 +3918,7 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..e5974784d19344ccbe40d21ce5bb18e7
 +		}
 +
  		for (vertex_index = 0; vertex_index < vertex_count; vertex_index++)
-@@ -1147,3 +2812,11 @@ static short portal_hull_from_points(
+@@ -1147,3 +2815,11 @@ static short portal_hull_from_points(
  
 -		result->vertex_count = convex_polygon3d_clip_to_plane(
 +		for (vertex_index = 0; vertex_index < vertex_count; vertex_index++)
@@ -3905,7 +3931,7 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..e5974784d19344ccbe40d21ce5bb18e7
 +
 +		result->vertex_count = vertex_index == vertex_count ? vertex_count : convex_polygon3d_clip_to_plane(	/* with nothing behind the plane it stays as it is */
  			vertex_count,
-@@ -1233,42 +2906,2 @@ static boolean points_within_distance(
+@@ -1233,42 +2909,2 @@ static boolean points_within_distance(
  
 -static void grow_clipping_rectangle_by_portal_hull(
 -	real_rectangle2d *rectangle,

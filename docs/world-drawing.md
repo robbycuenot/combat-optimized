@@ -324,6 +324,7 @@ An earlier set of particle and effect changes gave 0.2% at 480 lines. The rest w
 - **A wall that is solid but not drawn** would hide the models behind it (`O_hidden_models`). No such place is known. Not every level was searched for one, and multiplayer maps were not looked at.
 - **Three small differences are on by default:** dust in fog (2 to 4 of 255, `O_trimmed_sprites`), parts of models outside the fog (up to 15 of 255 in about 500 pixels of one simulated picture, `O_parts_under_fog`) and lens flares whose visibility is one picture old. Grazing lamp light (one step of 255, `O_light_triangles`) comes on top.
 - **Split screen, mirrors and multiplayer maps** were followed in the code, not compared picture by picture.
+- **At most 16,384 surfaces of the level** are drawn in a picture, as in the original. Only the first part of a30 has views with more, up to about 23,400: far away there can be holes. `O_all_scenery` raises the limit to 24,576. It is off, because such a picture draws up to 7,000 triangles more, and shadows and lamps have less room.
 
 ## Only in test builds
 

@@ -216,6 +216,7 @@ enum port_option {
 	O_sound_turns, /* the sound manager works in every second picture: sound_manager.c. 1 in the step's, 2 in the one after it */
 	O_sound_list_turns, /* if the sound manager works in turns: the list of playing sounds too */
 	O_new_sound_lines, /* walls between a new sound and the player. Bits: 1 the short test, 2 none if it is too far away */
+	O_all_scenery, /* 24,576 instead of 16,384 surfaces of the level in one picture: structure_visibility.c */
 	NUMBER_OF_PORT_OPTIONS
 };
 #ifndef KEPT_GROUND

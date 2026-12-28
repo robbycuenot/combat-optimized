@@ -166,6 +166,7 @@ In the program but not in use. Do not switch one on without testing it: some cha
 | `O_sound_turns` | 0 | the sound manager works in every second picture: 1 in the step's own, 2 in the one after it |
 | `O_sound_list_turns` | 0 | with `O_sound_turns` 2: the list of playing sounds too |
 | `O_sound_own_random` | 0 | chance in the sound code has random numbers of its own |
+| `O_all_scenery` | 0 | up to 24,576 surfaces of the level in one picture, not 16,384 |
 
 ## For tests
 
