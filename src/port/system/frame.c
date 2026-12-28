@@ -4,6 +4,7 @@
 #include <stdarg.h>
 #include "port/system/port.h"
 #include "port/system/library.h"
+#include "port/system/processor.h"
 #include "port/world/scene_savings.h"
 #define EXP __stdcall
 typedef unsigned char u8;
@@ -27,13 +28,8 @@ void *memset(void *, int, unsigned);
 int memcmp(void const *, void const *, unsigned);
 unsigned strlen(char const *);
 void port_log(char const *, ...);
-#define MHZ 733
-static inline u32 tsc(void)
-{
-	u32 a;
-	__asm__ volatile("rdtsc" : "=a"(a) : : "edx");
-	return a;
-}
+#define MHZ 733 /* clocks of the processor in a microsecond */
+#define tsc processor_clock
 /* The game keeps its time by counting refreshes of the screen, 60 a second. 1920x1080 progressive has 30. Measured, over half a second to
    two; changed when two in a row say so */
 int port_refresh = 60;
@@ -56,66 +52,17 @@ void port_refresh_measure(long count)
 }
 int port_tight = 1, port_tight_pictures;
 #include "port/memory/idle_memory.h"
-int port_opt[256] = { [O_level_cache] = 1,
-	[O_softer_textures] = 1,
-	[O_sharp_pictures] = 15,
-	[O_wait_log] = 1,
-	[O_quiet_disk] = 1,
-	[O_idle_memory] = 3,
-	[O_slim_corners] = 2,
-	[O_packed_bsp] = 1,
-	[O_texture_pieces] = 3,
-	[O_two_corner_buffers] = 1,
-	[O_third_buffer] = 225,
-	[O_one_tile_1080] = 1,
-	[O_hidden_models] = 1,
-	[O_shadow_surfaces] = 7,
-	[O_moving_lights] = 3,
-	[O_kept_ground_answers] = 3,
-	[O_aim_targets] = 1,
-	[O_scenery_tail] = 1,
-	[O_packed_sight_spheres] = 1,
-	[O_short_path_search] = 1,
-	[O_model_sending] = 7,
-	[O_particle_update] = 1,
-	[O_effect_runs] = 1,
-	[O_batched_particles] = 1,
-	[O_background_log] = 1,
-	[O_background_checkpoint] = 3,
-	[O_kept_ground_tree] = 1,
-	[O_packed_spheres] = 1,
-	[O_program_reuse] = 7,
-	[O_scene_savings] = 15,
-	[O_line_of_sight] = 1,
-	[O_kept_sound_lines] = 1,
-	[O_kept_ear_filters] = 1,
-	[O_tight_from] = 165,
-	[O_known_state] = 31,
-	[O_shadow_placement] = 1,
-	[O_fog_by_depth] = 1,
-	[O_unseen_dots] = 127,
-	[O_light_triangles] = 3,
-	[O_shadow_model_detail] = 20,
-	[O_smoke_depth] = 1,
-	[O_unseen_parts] = 0,
-	[O_model_strips] = 0,
-	[O_depth_placement] = 0,
-	[O_block_corrections] = 3,
-	[O_block_phases_step2] = 0x13ff9,
-	[O_block_phases_step3] = 0x13ff9,
-	[O_unused_calmgov] = 1,
-	[O_blended_mipmaps] = 15,
+/* what a switch is when the game starts; not named: 0. The list with what each one does is docs/options.md */
+int port_opt[256] = {
 	[O_frame_counter] = 1,
 	[O_gpu_timing] = 1,
-	[O_block_phases] = 0,
-	[O_block_depth_bias] = 4,
 	[O_hard_mipmaps] = 1,
+	[O_block_depth_bias] = 4,
 	[O_draw_60] = 1,
 	[O_present_early] = 1,
 	[O_no_color_clear] = 1,
 	[O_skip_empty_maps] = 1,
 	[O_block_sharpness] = 4,
-	[O_dynamic_detail] = 0,
 	[O_merged_reflection_masks] = 1,
 	[O_effect_alpha_cut] = 1,
 	[O_present_at_once] = 1,
@@ -131,23 +78,83 @@ int port_opt[256] = { [O_level_cache] = 1,
 	[O_unused_pose] = 1,
 	[O_corner_lists] = 1,
 	[O_gpu_lead] = 1,
-	[O_unused_0... O_tight_light_rectangles] = 1,
-	[O_short_full_model_shader... O_test_faded_sprites] = 0,
-	[O_merged_wall_passes] = 0,
-	[O_merged_unlit_masks] = 0,
+	[O_unused_0] = 1,
+	[O_unused_1] = 1,
+	[O_unused_2] = 1,
+	[O_unused_3] = 1,
+	[O_unused_4] = 1,
+	[O_unused_5] = 1,
+	[O_unused_6] = 1,
+	[O_same_model_state] = 1,
+	[O_light_rectangles] = 1,
+	[O_short_shadow_shader] = 1,
+	[O_parts_out_of_view] = 1,
+	[O_parts_under_fog] = 1,
+	[O_short_model_programs] = 1,
+	[O_two_sides_at_once] = 1,
+	[O_short_shadow_programs] = 1,
+	[O_no_plain_detail_map] = 1,
+	[O_fogless_walls] = 1,
+	[O_tight_light_rectangles] = 1,
 	[O_sprites_out_of_view] = 1,
 	[O_film_bars] = 1,
-	[O_thin_smoke] = 0,
-	[O_start_nodes... O_surface_spheres] = 1,
-	[O_sound_sources_30] = 0,
+	[O_start_nodes] = 1,
+	[O_surface_spheres] = 1,
 	[O_program_slots] = 1,
-	[O_sound_manager_30] = 0,
 	[O_kept_triangles] = 1,
 	[O_still_objects] = 7,
-	[O_fast_tree_walk] = 1 };
+	[O_fast_tree_walk] = 1,
+	[O_blended_mipmaps] = 15,
+	[O_block_phases_step2] = 0x13ff9,
+	[O_block_phases_step3] = 0x13ff9,
+	[O_unused_calmgov] = 1,
+	[O_block_corrections] = 3,
+	[O_shadow_placement] = 1,
+	[O_known_state] = 31,
+	[O_fog_by_depth] = 1,
+	[O_unseen_dots] = 127,
+	[O_smoke_depth] = 1,
+	[O_background_checkpoint] = 3,
+	[O_background_log] = 1,
+	[O_light_triangles] = 3,
+	[O_shadow_model_detail] = 20,
+	[O_tight_from] = 165,
+	[O_line_of_sight] = 1,
+	[O_kept_sound_lines] = 1,
+	[O_kept_ear_filters] = 1,
+	[O_scene_savings] = 15,
+	[O_program_reuse] = 7,
+	[O_kept_ground_tree] = 1,
+	[O_packed_spheres] = 1,
+	[O_batched_particles] = 1,
+	[O_effect_runs] = 1,
+	[O_particle_update] = 1,
+	[O_model_sending] = 7,
+	[O_scenery_tail] = 1,
+	[O_packed_sight_spheres] = 1,
+	[O_short_path_search] = 1,
+	[O_aim_targets] = 1,
+	[O_kept_ground_answers] = 3,
+	[O_moving_lights] = 3,
+	[O_shadow_surfaces] = 7,
+	[O_hidden_models] = 1,
+	[O_slim_corners] = 2,
+	[O_idle_memory] = 3,
+	[O_third_buffer] = 225,
+	[O_two_corner_buffers] = 1,
+	[O_packed_bsp] = 1,
+	[O_texture_pieces] = 3,
+	[O_one_tile_1080] = 1,
+	[O_wait_log] = 1,
+	[O_quiet_disk] = 1,
+	[O_sharp_pictures] = 15,
+	[O_softer_textures] = 1,
+	[O_level_cache] = 1,
+};
 #include "port/system/stall_log.h"
 
-/* ---- stamps */
+/* ---- stamps: when a phase began. The processor notes its own clock, the chip writes its time into a report when it gets there. The
+   reports of a picture are read SLOTS - 1 pictures later */
 enum { SLOTS = 4, STAMPS = 64 };
 struct report {
 	volatile u32 lo, hi, value, status;
@@ -167,11 +174,10 @@ static struct {
 static struct {
 	int fps10, ms10, cpu10, gpu10, worst;
 } g_shown;
-static u32 g_free_kb, g_window;
-static u32 g_draws;
+static u32 g_free_kb;
 
-/* the processor's own event counter, option count = event | unit << 8: port_counted[0] in the game's steps, [1] in drawing; [2], [3] the
-   cycles there */
+/* the processor's own event counter, O_test_cpu_events = event | unit << 8: port_counted[0] in the game's steps, [1] in drawing; [2], [3]
+   the cycles there */
 unsigned long long port_counted[4];
 static u32 rdpmc(void)
 {
@@ -189,7 +195,7 @@ static void count_events(u32 cycles)
 	{
 		was = port_opt[O_test_cpu_events];
 		v = was ? was | 0x430000 : 0;
-		__asm__ volatile("wrmsr" : : "c"(0x186), "a"(v), "d"(0));
+		__asm__ volatile("wrmsr" : : "c"(0x186 /* event select 0 */), "a"(v), "d"(0));
 		memset(port_counted, 0, sizeof port_counted);
 		last = rdpmc();
 		return;
@@ -282,7 +288,10 @@ static u8 const g_ip[4] = { PORT_IP };
 #define UDP_PORT 9111
 static char g_cmd[8][64];
 static volatile unsigned g_cmd_in, g_cmd_out;
-#define NET (*(u8 **)0x262A78) /* g_pXnSock */
+#define NET (*(u8 **)0x262A78) /* the console library's network: g_pXnSock; our own card's address is at NET_CARD */
+#define NET_CARD (NET + 0x1c0)
+#define XNET_SEND ((void(__fastcall *)(void *, int, struct packet *, u32))0x1b3fe9) /* CXnEnet::EnetXmit */
+#define XNET_RECEIVE ((void(__fastcall *)(void *, int, struct packet *, u32))0x1b404b) /* CXnEnet::EnetRecv */
 static void __fastcall tx_done(void *net, int edx, struct packet *p) { ((struct tx *)p)->busy = 0; }
 static struct tx *tx_get(void)
 {
@@ -296,17 +305,17 @@ static void tx_send(struct tx *t, u8 const *mac, u16 type, int len)
 {
 	u8 irql, *b = t->buf;
 	memcpy(b, mac, 6);
-	memcpy(b + 6, NET + 0x1c0, 6);
+	memcpy(b + 6, NET_CARD, 6);
 	b[12] = type >> 8;
 	b[13] = type;
 	t->p.data = b + 14;
 	t->p.len = len < 46 ? 46 : len;
-	t->p.flags = 0x800;
+	t->p.flags = 0x800; /* the frame has its Ethernet header */
 	t->p.next = 0;
-	t->p.done = tx_done; /* 0x800: the frame has its Ethernet header */
+	t->p.done = tx_done;
 	irql = KeRaiseIrqlToDpcLevel();
-	((void(__fastcall *)(void *, int, struct packet *, u32))0x1b3fe9)(NET, 0, &t->p, 0);
-	KfLowerIrql(irql); /* CXnEnet::EnetXmit */
+	XNET_SEND(NET, 0, &t->p, 0);
+	KfLowerIrql(irql);
 }
 void port_net_send(int type, void const *d, int n)
 {
@@ -350,6 +359,7 @@ void port_net_send(int type, void const *d, int n)
 	memcpy(h + 32, d, n);
 	tx_send(t, g_peer.mac, 0x800, 32 + n);
 }
+/* the head: IP and UDP by hand, then "H1", the kind and a 0, then the data */
 static u32 number(char **);
 static int mapped(u32, u32);
 /* a hanging game can still be looked into: memory (R) and the thread that is running (T), answered at once */
@@ -374,8 +384,8 @@ void __fastcall port_enet_recv(void *net, int edx, struct packet *p, u32 type)
 {
 	u8 *d = p->data;
 	int n = p->len;
-	if ((type & 0xffff) == 0x0608 && n >= 28 && d[7] == 1 &&
-		!memcmp(d + 24, g_ip, 4)) /* the library never answers ARP; a router needs it to */
+	/* the library never answers ARP; a router needs it to */
+	if ((type & 0xffff) == 0x0608 && n >= 28 && d[7] == 1 && !memcmp(d + 24, g_ip, 4))
 	{
 		struct tx *t = tx_get();
 		u8 *b;
@@ -385,7 +395,7 @@ void __fastcall port_enet_recv(void *net, int edx, struct packet *p, u32 type)
 			memset(b, 0, 46);
 			memcpy(b, d, 8);
 			b[7] = 2;
-			memcpy(b + 8, NET + 0x1c0, 6);
+			memcpy(b + 8, NET_CARD, 6);
 			memcpy(b + 14, g_ip, 4);
 			memcpy(b + 18, d + 8, 10);
 			tx_send(t, d + 8, 0x806, 46);
@@ -419,7 +429,7 @@ void __fastcall port_enet_recv(void *net, int edx, struct packet *p, u32 type)
 		}
 		return;
 	}
-	((void(__fastcall *)(void *, int, struct packet *, u32))0x1b404b)(net, 0, p, type);
+	XNET_RECEIVE(net, 0, p, type);
 }
 static char g_history[3000];
 static int g_hist;
@@ -469,7 +479,7 @@ static void commands(void) {}
 #else
 static void commands(void)
 {
-	static int frozen; /* 'f 1': stand still between two pictures and only answer, to copy all memory at one moment (snap.py) */
+	static int frozen; /* 'f 1': stand still between two pictures and only answer, to copy all memory at one moment */
 	while (g_cmd_out != g_cmd_in || frozen)
 	{
 		if (g_cmd_out == g_cmd_in) continue;
@@ -488,10 +498,10 @@ static void commands(void)
 		if (op == 'r' && b <= 1400 && mapped(a, b)) port_net_send(2, (void *)a, b);
 		if (op == 'f') frozen = a;
 		if (op == 'x')
-		{
+		{ /* 'x cheat_all_weapons': a line of script, run before the next step (benchmark_player.h) */
 			extern char port_script[64];
 			memcpy(port_script, g_cmd[g_cmd_out & 7] + 2, 62);
-		} /* 'x cheat_all_weapons': a line of script, run before the next step (benchmark_player.h) */
+		}
 		if (op == 'd' && b <= 1024 && mapped(a, b))
 		{
 			static u8 out[1032];
@@ -510,7 +520,9 @@ int port_step, port_level, port_late, port_unsynced;
 static u32 g_level_changes;
 static void governor(u32 busy)
 {
-	static int easy; /* the same picture either way, so this may change at any time */
+	/* savings that cost the processor something only when the chip is short of time: the same picture either way, so this may change at any
+	   time */
+	static int easy;
 	if (!port_opt[O_tight_from] || busy > port_opt[O_tight_from] * 100u)
 	{
 		port_tight = 1;
@@ -534,20 +546,18 @@ static void governor(u32 busy)
 	if (!port_opt[O_dynamic_detail])
 	{
 		port_step = port_level = 0;
-		port_late = port_opt[O_test_benchmark] ? 4 : 0;
+		port_late = port_opt[O_test_benchmark] ? 4 : 0; /* the benchmark never waits for the screen: a wait would round the times */
 		return;
-	} /* the benchmark never waits for the screen: a wait would round the times */
+	}
 	if (half) busy /= 2; /* 33 ms for each picture */
 	slow = slow ? (slow * 3 + busy) / 4 : busy;
 	since++;
-	port_late = half   ? port_opt[O_test_benchmark] ? 4 : 0
-		: busy > 16200 ? 4
-		: port_late    ? port_late - 1
-					   : 0; /* too slow for the screen: show it at once instead of waiting a whole refresh more */
+	/* too slow for the screen: show it at once instead of waiting a whole refresh more */
+	port_late = half ? port_opt[O_test_benchmark] ? 4 : 0 : busy > 16200 ? 4 : port_late ? port_late - 1 : 0;
 	if ((slow > 16000 && busy > 15700 || busy > 24000) && port_step < 3 && calm >= 0)
 	{
-		wait = since < 90 ? wait * 2 > 160 ? 160 : wait * 2
-						  : 20; /* more detail did not last: wait longer before the next try, so that it does not flicker */
+		/* more detail did not last: wait longer before the next try, so that it does not flicker */
+		wait = since < 90 ? wait * 2 > 160 ? 160 : wait * 2 : 20;
 		port_step++;
 		calm = -4; /* -4: frames already on their way were drawn the old way */
 	}
@@ -608,12 +618,12 @@ static void large_gate(u32 to) /* entry 14 of the interrupt table: page faults *
 	__asm__ volatile("sidt %0" : "=m"(t));
 	e = (volatile unsigned short *)(t.base + 14 * 8);
 	if (!port_large_old) port_large_old = e[0] | (u32)e[3] << 16;
-	__asm__ volatile("pushfl; popl %0; cli" : "=r"(flags));
+	flags = interrupts_off();
 	e[0] = (unsigned short)to;
 	e[3] = (unsigned short)(to >> 16);
-	__asm__ volatile("pushl %0; popfl" : : "r"(flags) : "cc", "memory");
+	interrupts_back(flags);
 }
-static void large_load(u32 cr3)
+static void large_load(u32 cr3) /* bit 4 of cr4: pages of 4 MB allowed */
 {
 	__asm__ volatile("pushfl; cli; movl %%cr4, %%eax; orl $0x10, %%eax; movl %%eax, %%cr4; wbinvd; movl %0, %%cr3; popfl"
 		:
@@ -640,12 +650,12 @@ void port_large_pause(void) /* off until the next picture */
 	port_log("large pages: off, %u entries caught", port_large_caught);
 }
 void port_lent_sound_end(void);
-void port_large_off(void)
+void port_large_off(void) /* before the game starts another program */
 {
 	port_large_pause();
 	port_cold_end();
 	port_lent_sound_end();
-} /* before the game starts another program */
+}
 static int used_count = -1;
 static void large_pages(void)
 {
@@ -741,7 +751,7 @@ static void large_pages(void)
 	port_large_on = 1;
 	port_log("large pages: %d", port_large_count);
 }
-/* ---- where the CPU is: a thread above the game's looks every ms at what it interrupted (profile.py shows it) */
+/* ---- where the CPU is: a thread above the game's looks every ms at what it interrupted */
 static u32 (*g_sampled)[16];
 static volatile u32 g_sample_in;
 static u32 g_sample_out;
@@ -813,7 +823,7 @@ static void samples(void)
 		g_sample_out += n;
 	}
 }
-/* ---- graphics chip clock, an idea from grimdoomer's Halo-2-HD (own code): option gpuclock = multiplier, 16.667 MHz * n / 2; 28 is stock
+/* ---- graphics chip clock, an idea from grimdoomer's Halo-2-HD (own code): O_gpu_clock = multiplier, 16.667 MHz * n / 2; 28 is stock
    (233 MHz), 32 (266 MHz) his default for most consoles and the most allowed here. Lasts until the power is cycled. Heat can kill the chip
    and it has no sensor: the fan goes up first, and too warm a processor or board puts the clock back. */
 enum { CLOCK_STOCK = 28, CLOCK_MOST = 32, CPU_HOT = 68, BOARD_HOT = 58 };
@@ -824,12 +834,21 @@ __declspec(dllimport) long EXP HalWriteSMBusValue(u8, u8, u8, u32);
 /* the chip's timer runs on this clock too: faster by the same ratio */
 #define CHIP_CLOCK (CHIP_REGISTER(CHIP_CLOCK_REGISTER) >> 8 & 255)
 #define CHIP_US_AT(ns, clock) ((ns) / 1000 * CLOCK_STOCK / (clock))
+/* the small controller that looks after power, fan and temperatures */
+enum {
+	SMC = 0x20,
+	SMC_FAN_BY_HAND = 5,
+	SMC_FAN = 6, /* in 1/50 */
+	SMC_PROCESSOR_HEAT = 9,
+	SMC_BOARD_HEAT = 10,
+	SMC_FAN_NOW = 16
+};
 static u32 smc(u8 reg)
 {
 	u32 v = 0;
-	return HalReadSMBusValue(0x20, reg, 0, &v) < 0 ? 0 : v & 255;
+	return HalReadSMBusValue(SMC, reg, 0, &v) < 0 ? 0 : v & 255;
 }
-static int smc_set(u8 reg, u32 v) { return HalWriteSMBusValue(0x20, reg, 0, v) >= 0; }
+static int smc_set(u8 reg, u32 v) { return HalWriteSMBusValue(SMC, reg, 0, v) >= 0; }
 static int g_fan; /* percent; 0: the console looks after it */
 static void gpu_clock(void)
 {
@@ -848,9 +867,9 @@ static void gpu_clock(void)
 	if (f > 100) f = 100;
 	if (f != g_fan)
 	{
-		if (f && !smc_set(6, f / 2)) return; /* no fan, no faster clock */
+		if (f && !smc_set(SMC_FAN, f / 2)) return; /* no fan, no faster clock */
 		XAPI_SLEEP(100); /* the controller needs a moment between the two */
-		if (!smc_set(5, f != 0)) return;
+		if (!smc_set(SMC_FAN_BY_HAND, f != 0)) return;
 		g_fan = f;
 	}
 	if (want && want != now)
@@ -864,9 +883,9 @@ static void gpu_clock(void)
 	}
 	if ((want || f) && !(frames++ & 63))
 	{
-		port_heat[0] = smc(9);
-		port_heat[1] = smc(10);
-		port_heat[2] = smc(16);
+		port_heat[0] = smc(SMC_PROCESSOR_HEAT);
+		port_heat[1] = smc(SMC_BOARD_HEAT);
+		port_heat[2] = smc(SMC_FAN_NOW);
 		port_heat[3] = *pll;
 		port_heat[4]++;
 		missed = port_heat[0] && port_heat[1] ? 0 : missed + 1; /* three times no answer counts as too warm */
@@ -892,7 +911,7 @@ static void clock_stock(int crashed)
 		*pll = (*pll & ~0xff00u) | ((*pll >> 8 & 255) - 1) << 8;
 		for (t = tsc(); tsc() - t < 2000 * MHZ;);
 	}
-	if (g_fan && smc_set(5, 0)) g_fan = 0;
+	if (g_fan && smc_set(SMC_FAN_BY_HAND, 0)) g_fan = 0;
 }
 void port_clock_stock(void) { clock_stock(0); }
 void port_clock_crashed(void) { clock_stock(1); }
@@ -905,8 +924,7 @@ static struct sample {
 static int g_nbatch;
 unsigned long EXP GetTickCount(void);
 extern int port_model_count, port_models_last;
-/* the benchmark's own record, a row per picture from the start of the level (bench.py): port_state_sum shows whether two runs are the same
- */
+/* the benchmark's own record, a row per picture from the start of the level: port_state_sum shows whether two runs are the same */
 enum { BENCH = 5400 };
 struct port_bench_row {
 	u32 seed;
@@ -915,14 +933,14 @@ struct port_bench_row {
 int port_bench_rows = BENCH;
 u32 port_state_sum(void);
 long game_time_get(void);
-/* option bench: the one switch for a run that is the same every time. Same step per picture, same player, same random numbers, same picture
-   settings */
+/* O_test_benchmark: the one switch for a run that is the same every time. Same step per picture, same player, same random numbers, same
+   picture settings */
 __attribute__((used)) struct {
 	char mark[8];
 	volatile long on;
-} port_direct = { "PORTDIR", 0 }; /* quick.sh turns this on in the file it starts */
-/* option core: 1 keeps the exact state of the game at step port_core_step (d:\\core\\battle.bin), 2 goes back to it: the benchmark can
-   start in the battle */
+} port_direct = { "PORTDIR", 0 }; /* a tool can find the mark in the file and turn this on before the start */
+/* O_test_saved_state: 1 keeps the exact state of the game at step port_core_step (d:\\core\\battle.bin), 2 goes back to it: the benchmark
+   can start in the battle */
 int port_core_step = 900, port_run;
 extern void main_save_core_name(char const *), main_load_core_name(char const *);
 static void core(void)
@@ -1034,13 +1052,13 @@ void port_frame_end(void)
 		int w = 0;
 		for (i = 1; i < NUMBER_OF_PORT_PHASES; i++)
 			if (s->cpu[i] > s->cpu[w]) w = i;
-		{
+		{ /* never to the disk: that makes the next frame slow */
 			char b[80];
 			int n = snprintf(
 				b, sizeof b, "slow frame: %u ms, %u of them in phase %d, tick %u\n", s->us / 1000, s->cpu[w] / MHZ / 1000, w, s->tick);
 			port_net_send(3, b, n);
 		}
-	} /* never to the disk: that makes the next frame slow */
+	}
 	phase_only(P_present); /* and neither is measuring: the chip's reports, the benchmark's sum of the game's state */
 	g_cur = (g_cur + 1) % SLOTS;
 	s = &g_slot[g_cur];
@@ -1170,7 +1188,7 @@ int port_overlay_line(int line, char *b, int n)
 	return 0;
 }
 
-/* ---- the models of a picture: models.py reads the list and has them drawn one at a time (option models = 2 + which) */
+/* ---- the models of a picture: a tool reads the list and has them drawn one at a time (O_test_models = 2 + which) */
 struct {
 	char name[40];
 	int lod, flags, parts, triangles[4], vertices[4];

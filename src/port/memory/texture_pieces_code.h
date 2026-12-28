@@ -1,4 +1,4 @@
-/* See texmem.h. Included by xbox_texture_cache.c.
+/* See texture_pieces.h. Included by xbox_texture_cache.c.
    All pieces are numbered one behind the other in the page list of lruv_cache.c. Before each extra piece stands a wall, one page number
    without memory that is always in use, so no texture reaches from one piece into the next. Only the step from page number to address knows
    about pieces. */

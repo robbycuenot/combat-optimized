@@ -1,6 +1,6 @@
-/* the benchmark player (option bot): plays through the same input values a controller gives, once per tick, from the state of the game and
-   its own fixed random numbers only, so with option fixed (every picture is n/60 s of game) a run is the same each time. Included in
-   player_control.c */
+/* the benchmark player (O_test_player): plays through the same input values a controller gives, once per tick, from the state of the game
+   and its own fixed random numbers only, so with O_test_fixed_step (every picture is n/60 s of game) a run is the same each time. Included
+   in player_control.c */
 static struct {
 	unsigned long seed;
 	long time, target, ticks, detour, dodge, unseen, roam;
@@ -191,7 +191,7 @@ static void bot_think(long me, real_euler_angles2d const *facing)
 	SET_FLAG(g_bot.buttons, _unit_control_action_bit, g_bot.ticks % 300 < 2);
 	SET_FLAG(g_bot.player_buttons, _player_control_rotate_weapons_bit, g_bot.ticks % 900 == 899);
 }
-/* option bot = 2: looks for a fight. port_bot_goal: where to go while nobody is near (written over the network); w: set */
+/* O_test_player = 2: looks for a fight. port_bot_goal: where to go while nobody is near (written over the network); w: set */
 volatile struct {
 	real x, y;
 	long w;

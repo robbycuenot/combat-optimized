@@ -32,13 +32,7 @@
 		COLD_PAGES_PTE(i) = COLD_PAGES_NOTHING; \
 		cold_flush(i); \
 	} while (0)
-static __inline unsigned cold_cli(void)
-{
-	unsigned f;
-	__asm__ volatile("pushfl; popl %0; cli" : "=r"(f) : : "memory");
-	return f;
-}
-static __inline void cold_sti(unsigned f) { __asm__ volatile("pushl %0; popfl" : : "r"(f) : "cc", "memory"); }
+#include "port/system/processor.h"
 #endif
 #define COLD_AT(i) ((char *)(size_t)(COLD_PAGES_BASE + ((unsigned)(i) << 12)))
 enum {
@@ -113,15 +107,15 @@ static void cold_lock(void) /* only a fault in another thread can ever wait here
 	unsigned f;
 	for (;;)
 	{
-		f = cold_cli();
+		f = interrupts_off();
 		if (!cold_owner || cold_owner == me)
 		{
 			cold_owner = me;
 			cold_depth++;
-			cold_sti(f);
+			interrupts_back(f);
 			return;
 		}
-		cold_sti(f);
+		interrupts_back(f);
 		Sleep(1);
 	}
 }
@@ -221,7 +215,7 @@ static void cold_take_in(int hard)
 				if (q->page >= cold_need_from && q->page < cold_need_to) cold_no_room = 1;
 				continue;
 			}
-			f = cold_cli();
+			f = interrupts_off();
 			cold_set(q->page, frame, 1);
 			memcpy(COLD_AT(q->page), r->buffer + (i << 12), 4096);
 			cold_set(q->page, frame, 0);
@@ -230,7 +224,7 @@ static void cold_take_in(int hard)
 			q->seen = cold_picture;
 			cold_front(c);
 			port_cold_stats[0]++;
-			cold_sti(f);
+			interrupts_back(f);
 		}
 		r->busy = 0;
 	}
@@ -760,13 +754,13 @@ static unsigned cold_set_gate(unsigned to)
 		unsigned base;
 	} t;
 	volatile unsigned short *e;
-	unsigned old, f = cold_cli();
+	unsigned old, f = interrupts_off();
 	__asm__ volatile("sidt %0" : "=m"(t));
 	e = (volatile unsigned short *)(t.base + 14 * 8);
 	old = e[0] | (unsigned)e[3] << 16;
 	e[0] = (unsigned short)to;
 	e[3] = (unsigned short)(to >> 16);
-	cold_sti(f);
+	interrupts_back(f);
 	return old;
 }
 static void cold_stop(
@@ -885,7 +879,7 @@ void port_cold_end(void)
 	int k, i;
 	unsigned f;
 	if (!p8) return;
-	f = cold_cli();
+	f = interrupts_off();
 	port_cold_on = 0;
 	for (k = 0; k < 3; k++)
 		for (i = cold_piece[k].from; i < cold_piece[k].to; i++)
@@ -898,7 +892,7 @@ void port_cold_end(void)
 	__asm__ volatile("movl %%cr3, %%eax; movl %%eax, %%cr3" : : : "eax", "memory");
 	cold_set_gate(cold_old_gate);
 	p8 = 0;
-	cold_sti(f);
+	interrupts_back(f);
 }
 /* frame.c: must these 4 MB stay in small pages? */
 int port_cold_slot(int slot)
@@ -930,11 +924,11 @@ void port_cold_picture(void)
 	if (cold_how & 4 && port_cold_on && cold_run) cold_look_at_run();
 	if (cold_zeros)
 	{
-		unsigned f = cold_cli(); /* the zeros only stood in for this picture */
+		unsigned f = interrupts_off(); /* the zeros only stood in for this picture */
 		for (c = 1; c <= cold_colds; c++)
 			if (p8->cold[c].state != COLD_HERE && COLD_PAGES_PTE(p8->cold[c].page) & 1) cold_unset(p8->cold[c].page);
 		cold_zeros = 0;
-		cold_sti(f);
+		interrupts_back(f);
 	}
 	if (seen != port_cold_stats[10] + port_cold_stats[13])
 	{

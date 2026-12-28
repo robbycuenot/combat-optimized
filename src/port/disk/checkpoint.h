@@ -29,13 +29,6 @@ static inline void checkpoint_unlock(int i)
 	CHECKPOINT_PTE(i) |= 2;
 	checkpoint_flush(i);
 }
-static inline u32 checkpoint_cli(void)
-{
-	u32 f;
-	__asm__ volatile("pushfl; popl %0; cli" : "=r"(f) : : "memory");
-	return f;
-}
-static inline void checkpoint_sti(u32 f) { __asm__ volatile("pushl %0; popfl" : : "r"(f) : "cc", "memory"); }
 int EXP WriteFile(void *, void const *, u32, u32 *, void *);
 u32 EXP SetFilePointer(void *, long, long *, u32);
 void *EXP CreateEventA(void *, int, int, char const *);
@@ -148,7 +141,7 @@ static void checkpoint_write_all(void)
 				checkpoint_failed = 1;
 				break;
 			}
-			f = checkpoint_cli();
+			f = interrupts_off();
 			for (k = 0; k < n && checkpoint_page[i + k] == CHECKPOINT_HELD; k++);
 			if (k == n)
 				for (k = 0; k < n; k++)
@@ -158,7 +151,7 @@ static void checkpoint_write_all(void)
 				}
 			else
 				k = 0;
-			checkpoint_sti(f);
+			interrupts_back(f);
 			if (k) continue;
 		}
 		else
@@ -173,7 +166,7 @@ static void checkpoint_write_all(void)
 		{
 			int got = checkpoint_page[i + k] == CHECKPOINT_COPIED;
 			if (got) checkpoint_fetch(checkpoint_bounce + (k << 12), CHECKPOINT_COPY(checkpoint_at[i + k])); /* it stays as it is */
-			f = checkpoint_cli();
+			f = interrupts_off();
 			if (checkpoint_page[i + k] == CHECKPOINT_HELD)
 			{
 				memcpy(checkpoint_bounce + (k << 12), CHECKPOINT_LIVE(i + k), 4096);
@@ -183,24 +176,24 @@ static void checkpoint_write_all(void)
 			{
 				if (!got)
 				{
-					checkpoint_sti(f);
+					interrupts_back(f);
 					k--;
 					continue;
 				}
 				checkpoint_free[checkpoint_free_n++] = checkpoint_at[i + k];
 			}
 			checkpoint_page[i + k] = CHECKPOINT_DONE;
-			checkpoint_sti(f);
+			interrupts_back(f);
 		}
 		if (!checkpoint_torn && !checkpoint_put(i, checkpoint_bounce, n)) checkpoint_failed = 1;
 	}
-	f = checkpoint_cli();
+	f = interrupts_off();
 	for (i = 0; i < CHECKPOINT_PAGES; i++)
 	{
 		if (checkpoint_page[i] == CHECKPOINT_HELD) checkpoint_unlock(i);
 		checkpoint_page[i] = CHECKPOINT_DONE;
 	}
-	checkpoint_sti(f);
+	interrupts_back(f);
 }
 /* ---- */
 #ifndef STALL_UNIT
@@ -273,9 +266,9 @@ static void checkpoint_lines(void)
 	}
 	for (;;)
 	{
-		f = checkpoint_cli();
+		f = interrupts_off();
 		for (n = 0; n < (int)sizeof b && checkpoint_text_out != checkpoint_text_in;) b[n++] = checkpoint_text[checkpoint_text_out++ & 4095];
-		checkpoint_sti(f);
+		interrupts_back(f);
 		if (!n) return;
 		port_log_write(b, n);
 	}
@@ -290,9 +283,9 @@ static u32 EXP checkpoint_thread(void *unused)
 			u32 f;
 			checkpoint_polite = 150;
 			checkpoint_write_all();
-			f = checkpoint_cli();
+			f = interrupts_off();
 			checkpoint_set_gate(checkpoint_old_gate);
-			checkpoint_sti(f);
+			interrupts_back(f);
 			port_stall_saves[4] = checkpoint_least;
 			port_stall_saves[6] = (tsc() - checkpoint_started) / MHZ / 1000;
 			port_stall_note(STALL_BEHIND, checkpoint_started, CHECKPOINT_SIZE);
@@ -319,11 +312,11 @@ int port_stall_line(char const *s, int n) /* 0: write it yourself */
 	u32 f;
 	int i, ok;
 	if (port_stall_direct || !checkpoint_worker()) return 0;
-	f = checkpoint_cli();
+	f = interrupts_off();
 	ok = n <= 4096 - (int)(checkpoint_text_in - checkpoint_text_out);
 	if (ok)
 		for (i = 0; i < n; i++) checkpoint_text[checkpoint_text_in++ & 4095] = s[i];
-	checkpoint_sti(f);
+	interrupts_back(f);
 	if (ok) SetEvent(checkpoint_event);
 	return ok;
 }
@@ -346,12 +339,12 @@ int port_stall_save(void *file, void *state, unsigned size)
 	checkpoint_loaned = 1;
 	checkpoint_file = file;
 	checkpoint_started = tsc();
-	f = checkpoint_cli();
+	f = interrupts_off();
 	__asm__ volatile("sfence");
 	checkpoint_old_gate = checkpoint_set_gate((u32)checkpoint_gate);
 	checkpoint_begin();
 	port_stall_busy = 1;
-	checkpoint_sti(f);
+	interrupts_back(f);
 	SetEvent(checkpoint_event);
 	port_stall_saves[0]++;
 	return 1;
@@ -407,9 +400,9 @@ void port_stall_rest(void)
 	if (!(port_opt[O_quiet_disk] & 2)) return;
 	for (;;)
 	{
-		f = checkpoint_cli();
+		f = interrupts_off();
 		for (n = 0; n < (int)sizeof b && checkpoint_text_out != checkpoint_text_in;) b[n++] = checkpoint_text[checkpoint_text_out++ & 4095];
-		checkpoint_sti(f);
+		interrupts_back(f);
 		if (!n) return;
 		port_log_write(b, n);
 	}

@@ -19,6 +19,7 @@
 #define D3D_TILE_PITCHES 0x18df84 /* the last but one of D3D::g_TilePitches */
 #define D3D_MULTISAMPLE_TYPE (*(unsigned long *)0x18F598) /* D3D__RenderState[D3DRS_MULTISAMPLETYPE] */
 #define D3D_MULTISAMPLE_ANTIALIAS (*(unsigned long *)0x18F590) /* D3D__RenderState[D3DRS_MULTISAMPLEANTIALIAS] */
+#define AV_SET_DISPLAY_MODE ((unsigned long *)0x1D67C4) /* the game's link to the kernel's AvSetDisplayMode */
 #define XAPI_SLEEP(ms) (((void(__stdcall *)(unsigned long))0x12ebb)(ms))
 #define XAPI_CREATE_THREAD(security, stack, start, argument, flags, id) \
 	(((void *(__stdcall *)(void *, unsigned long, void *, void *, unsigned long, unsigned long *))0x12be3)( \

@@ -1,7 +1,8 @@
 /* The counter of pictures a second, drawn like the game's own displays: a slanted blue plate beside the ammunition's, with the same kind of
    digits. Made here from straight strokes at the size of the screen's dots, so nothing is stretched; after that a picture costs one draw of
-   three rectangles. Included by hd.h. The loading screen makes each picture from the one on the screen, counter and all. So while a level
-   loads, what lies under the counter is kept first (port_count_keep) and the loading screen takes that corner from there (port_count_under)
+   three rectangles. Included by output.h. The loading screen makes each picture from the one on the screen, counter and all. So while a
+   level loads, what lies under the counter is kept first (port_count_keep) and the loading screen takes that corner from there
+   (port_count_under)
  */
 void __stdcall port_CopyRects(IDirect3DSurface8 const *, struct tagRECT const *, unsigned, IDirect3DSurface8 *, long const *) __asm__(
 	"_D3DDevice_CopyRects@20");
@@ -16,12 +17,7 @@ int port_loading_now;
 #ifndef PORT_PLAYER
 unsigned port_load_time[16][8]; /* the loading screen, for tests: clock at the start, before and after its wait, before and after the
                                    game's, after Present, at the end; refreshes */
-void port_load_note(int i)
-{
-	unsigned t;
-	__asm__ volatile("rdtsc" : "=a"(t) : : "edx");
-	port_load_time[port_pictures & 15][i] = t;
-}
+void port_load_note(int i) { port_load_time[port_pictures & 15][i] = processor_clock(); }
 __attribute__((
 	used)) volatile unsigned port_count_cost[4]; /* clocks: all that follows a finished picture, the counter alone; pictures; counters */
 #endif

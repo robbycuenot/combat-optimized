@@ -1,4 +1,4 @@
-/* screen8: a third screen buffer beside Direct3D's own two, for the modes that start with two (720 and 1080 lines). Included by hd.h.
+/* A third screen buffer beside Direct3D's own two, for the modes that start with two (720 and 1080 lines). Included by output.h.
    Direct3D takes all its screen buffers in ONE gap-free run and fails if there is none; but nothing ties them together: each has its own
    address in the device, and a tiled area of its own will do. So the third one can lie anywhere (a multiple of 16 KB), come after the start
    and go away again. O_third_buffer   0 as before. Otherwise the most pages of 16 KB the texture cache may give up for it, read once at the

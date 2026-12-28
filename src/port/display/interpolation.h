@@ -606,7 +606,7 @@ unsigned long port_state_sum(void)
 	return h;
 }
 #ifdef BENCH_TRACE
-/* which part of a tick differs first between two runs: random state and a sum over all moving things after each part (trace2.py) */
+/* which part of a tick differs first between two runs: random state and a sum over all moving things after each part */
 enum { TRACE_ROWS = 40, TRACE_FROM = 1300 };
 __attribute__((used)) struct {
 	unsigned long seed[10], units[10], rest[10];

@@ -25,7 +25,7 @@ static void wait_log_row(int kind, u32 us, u32 bytes, u32 what, int flags, int p
 {
 	struct port_wait_log_row *r;
 	u32 f;
-	__asm__ volatile("pushfl; popl %0; cli" : "=r"(f) : : "memory");
+	f = interrupts_off();
 	r = &port_wait_log_rows[port_wait_log_at++ & (WAIT_LOG_ROWS - 1)];
 	r->kind = 0;
 	port_wait_log_sum[kind].count++;
@@ -42,7 +42,7 @@ static void wait_log_row(int kind, u32 us, u32 bytes, u32 what, int flags, int p
 	r->picture = port_pictures;
 	r->step = game_time_initialized() ? game_time_get() : 0;
 	r->kind = kind;
-	__asm__ volatile("pushl %0; popfl" : : "r"(f) : "cc", "memory");
+	interrupts_back(f);
 }
 void port_wait_log_note(int kind, unsigned start, unsigned bytes, unsigned what)
 {

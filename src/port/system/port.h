@@ -1,5 +1,6 @@
 #pragma once
-/* phases of a frame; the names in live.py are read from here */
+#include "port/system/processor.h"
+/* phases of a frame. Tools read the names of both lists from this file: no other name with P_ or O_ and no closing brace in the comments */
 enum port_phase {
 	P_loop,
 	P_simulate,
@@ -35,7 +36,8 @@ enum port_phase {
 	P_present,
 	NUMBER_OF_PORT_PHASES
 };
-/* switches that can be changed while the game runs (live.py set <name> <value>) */
+/* switches, most of them for any moment of the game: docs/options.md. The numbers are in use by tools and saved runs: new ones at the end,
+   and what is gone keeps its place as unused */
 enum port_option {
 	O_frame_counter,
 	O_gpu_timing,
@@ -141,7 +143,7 @@ enum port_option {
 	O_light_triangles,
 	O_shadow_model_detail,
 	O_rider_shadow_detail,
-	O_tight_from, /* tight.py: from so much chip time (0.1 ms) on the savings that cost the processor something */
+	O_tight_from, /* from so much chip time (0.1 ms) on the savings that cost the processor something */
 	O_line_of_sight,
 	O_kept_sound_lines,
 	O_kept_ear_filters,
@@ -202,7 +204,7 @@ extern "C" {
 extern int port_opt[256];
 extern int port_tight;
 void port_stamp(int phase);
-/* stall_from: what makes the game stop for a moment. port_stall_note(kind, STALL_NOW(), bytes) after it: a line in port_stall[] if it took
+/* what makes the game stop for a moment. port_stall_note(kind, STALL_NOW(), bytes) after it: a line in port_stall[] if it took
    more than 3 ms */
 enum {
 	STALL_SAVE = 1,
@@ -224,7 +226,7 @@ enum {
 	STALL_PICTURE, /* longer than 25 ms; bytes: the longest phase << 24 | its us */
 	WAIT_LOG_SECTION, /* a part of the level's section */
 	WAIT_LOG_STABBED, /* d:\\stabbed.txt */
-	WAIT_LOG_SLOW, /* a read nobody waited for, asked to done */
+	WAIT_LOG_SLOW, /* a read nobody waited for: from asking to done */
 	WAIT_LOG_FULL, /* no free place in the list of reads */
 	WAIT_LOG_FILM /* a film opened */
 };
@@ -238,12 +240,7 @@ void port_stall_rest(void);
 int port_stall_line(char const *text, int size);
 extern volatile int port_stall_busy;
 extern int port_stall_lost, port_stall_keep, port_stall_direct;
-static __inline unsigned STALL_NOW(void)
-{
-	unsigned a;
-	__asm__ volatile("rdtsc" : "=a"(a) : : "edx");
-	return a;
-}
+#define STALL_NOW processor_clock
 void port_frame_end(void);
 void port_xdk_forget(void); /* d3d_fast.c: nothing is known about the state of the chip any more */
 void port_xdk_forget_textures(void);

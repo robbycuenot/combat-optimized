@@ -1,4 +1,4 @@
-/* The last 32 stalls longer than 3 ms (option stall_log): what, how much, how long, when. Included by frame.c, kinds in prof.h. */
+/* The last 32 stalls longer than 3 ms (O_stall_log): what, how much, how long, when. Included by frame.c; the kinds are in port.h. */
 struct {
 	u32 kind, bytes, us, step, picture, ends;
 } port_stall[32];
@@ -15,9 +15,9 @@ void port_wait_note(int kind, unsigned start, unsigned bytes, unsigned what)
 	now = tsc();
 	us = (now - start) / MHZ;
 	if (us < 3000 || us > 5000000) return;
-	__asm__ volatile("pushfl; popl %0; cli" : "=r"(f) : : "memory");
+	f = interrupts_off();
 	i = port_stall_at++ & 31;
-	__asm__ volatile("pushl %0; popfl" : : "r"(f) : "cc", "memory");
+	interrupts_back(f);
 	port_stall[i].kind = kind;
 	port_stall[i].bytes = bytes;
 	port_stall[i].us = us;

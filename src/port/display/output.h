@@ -1,4 +1,5 @@
 #include "port/system/library.h"
+#include "port/system/processor.h"
 #ifndef PORT_OFFCHECK
 #define PORT_OFFCHECK 0 /* 1 in the offline check: the frozen game still had the fog trim at 480 lines */
 #endif
@@ -92,14 +93,12 @@ static void port_choose_mode(D3DPRESENT_PARAMETERS *p)
 		{ /* Direct3D's list of line lengths for tiles goes 7168, 10240: for 1920 dots of 32 bits that wastes 2 KB a line, 4.2 MB in all.
 			 The chip can do 8192 (the depth buffer has it) */
 			unsigned long volatile *e = (unsigned long volatile *)D3D_TILE_PITCHES;
-			unsigned long flags, cr0;
+			unsigned long flags;
 			if (e[-1] == 0x1c00 && e[0] == 0x2800)
 			{
-				__asm__ volatile("pushfl; popl %0; cli; movl %%cr0, %1" : "=r"(flags), "=r"(cr0));
-				__asm__ volatile("movl %0, %%cr0" : : "r"(cr0 & ~0x10000ul));
+				unsigned long cr0 = write_protection_off(&flags);
 				e[0] = 0x2000;
-				__asm__ volatile("movl %0, %%cr0" : : "r"(cr0) : "memory");
-				__asm__ volatile("pushl %0; popfl" : : "r"(flags) : "cc", "memory");
+				write_protection_back(cr0, flags);
 			}
 			else if (e[0] != 0x2000)
 				port_log("1080: another list of line lengths, %08X %08X", e[-1], e[0]);
@@ -123,7 +122,7 @@ static void port_choose_mode(D3DPRESENT_PARAMETERS *p)
 #define PORT_DEPTH_SIZE \
 	(port_native ? (PORT_OUT_W - 1) | (PORT_OUT_H - 1) << D3DSIZE_HEIGHT_SHIFT | (PORT_DEPTH_PITCH / 64 - 1) << D3DSIZE_PITCH_SHIFT \
 				 : RASTERIZER_TARGET_RENDER_PRIMARY_SIZE)
-/* experiment: switch off texture stages (option value = one bit per stage) */
+/* experiment: switch off texture stages (O_test_no_textures, one bit per stage) */
 static unsigned long port_stage_mask(void)
 {
 	unsigned long m = ~0ul;
@@ -137,7 +136,7 @@ static unsigned long port_stage_mask(void)
 int port_block;
 extern int port_band_on;
 void port_band_again(void); /* light_rectangle.h */
-/* the bit of option rate that belongs to a phase; 0: never in blocks */
+/* the bit of O_block_phases that belongs to a phase; 0: never in blocks */
 static unsigned long const port_block_bits[NUMBER_OF_PORT_PHASES] = { [P_reflections] = 1 << 0,
 	[P_diffuse_textures] = 1 << 1,
 	[P_lightmaps] = 1 << 2,
@@ -219,7 +218,7 @@ void port_holes(int on) /* only in passes over the level, which all want EQUAL a
 unsigned port_mip_blend;
 void port_phase(int id)
 {
-	{ /* where textures jump from one mipmap to the next (option mip) the step can be seen on coarse grain, on sand most of all. blendmips:
+	{ /* where textures jump from one mipmap to the next the step can be seen on coarse grain, on sand most of all. O_blended_mipmaps:
 		 1 grain of the level, 2 its base texture, 4 transparent things, 8 all others */
 		int b = port_opt[O_blended_mipmaps];
 		port_mip_blend = id == P_diffuse_textures                         ? (b & 1 ? 14 : 0) | (b & 2 ? 1 : 0)
@@ -442,8 +441,7 @@ static void port_narrow_target(IDirect3DSurface8 *s, unsigned long format)
 extern volatile unsigned port_count_cost[4];
 #define COUNT_TIME(n) \
 	do { \
-		unsigned t_; \
-		__asm__ volatile("rdtsc" : "=a"(t_) : : "edx"); \
+		unsigned t_ = processor_clock(); \
 		port_count_at[n] = t_; \
 		if (n == 3) \
 		{ \
