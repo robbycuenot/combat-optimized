@@ -5,16 +5,17 @@
    would: with windows of its own, the depth replaced only where that group needs it, nothing where it is hidden.
    What it costs: a fixed time per run (the change of target and back), the laying, and the layers once more in the small picture. A run is gathered only where that is clearly less.
    Option cloud_layers: how many pixels of the screen a point of the effect's picture has to cover at least (0: off). Included by rasterizer_xbox_transparent_geometry.c */
-enum { CLOUD_W = 320, CLOUD_H = 240, CLOUD_HALF = 6 /* pixels per point from which on a quarter of the small picture is enough */, CLOUD_RUN = 64, CLOUD_ROWS = 768,
+enum { CLOUD_W = 320, CLOUD_H = 240, CLOUD_HALF = 4 /* pixels per point from which on a quarter of the small picture is enough */, CLOUD_RUN = 64, CLOUD_ROWS = 768,
 	/* chip time in nanoseconds, from the console (854 x 480, squares of 32 x 32): a square of one layer on the scene (.35 to 1.1 ms for all 405, a careful .53), laying one, a run. MORE: a run that is not gathered yet has to save so much more */
 	CLOUD_LAYER_NS = 1300, CLOUD_LAY_NS = 2200, CLOUD_RUN_NS = 1200000, CLOUD_MORE_NS = 400000 };
 #ifdef PORT_PLAYER
 #define CLOUD_LEAST port_opt[O_cloud_layers]
 #define CLOUD_SKIP 0
-#else		/* hundreds: parts left out, to see what each costs (1: into the small picture, 2: laying it over, 4: the other squares, 8: clearing it), 16: never only a quarter of it, 32: count cloud_rest (.4 ms), 64: gather whatever it costs, 128: a quarter from 4 pixels per point on, 256: always */
+#else		/* hundreds: parts left out, to see what each costs (1: into the small picture, 2: laying it over, 4: the other squares, 8: clearing it), 16: never only a quarter of it, 32: count cloud_rest (.4 ms), 64: gather whatever it costs, 128: a quarter from 6 pixels per point on, 256: always, 512: no look for fire under smoke */
 #define CLOUD_LEAST (port_opt[O_cloud_layers] % 100)
 #define CLOUD_SKIP (port_opt[O_cloud_layers] / 100)
 #endif
+#define CLOUD_FIRE (!(CLOUD_SKIP & 512))
 int cloud_drawing;		/* 1: into the small picture, 2: in two parts, smoke_rect[0] with the depth replaced and [1] plainly, 3: plainly in the windows that are set */
 int cloud_secondary_used = -1;		/* the picture in which something else has used the small one */
 __attribute__((used)) volatile int cloud_said[12];		/* runs gathered, groups in them, squares laid over, squares drawn as ever; from 4 on: why not (CLOUD_NO) */
@@ -185,6 +186,25 @@ static void cloud_put(struct transparent_geometry_group const *g)
 }
 /* another target or other windows: what has been set does not hold any more */
 static void cloud_forget(void) { cloud_kept.valid = 0; pair_last.valid = 0; cloud_kept.soft = 0; }
+/* On the scene fire that lies over fire ends at full brightness, and smoke over it darkens that. In the small picture nothing is cut off until all of it is laid over the scene: too bright, next to a square that is
+   drawn as ever. So squares are left out where smoke lies over fire */
+static float cloud_fire[SMOKE_H][SMOKE_W] __attribute__((aligned(16)));
+static __attribute__((noinline)) void cloud_fire_look(struct transparent_geometry_group const *g, int fire, int smoke, unsigned long *bad)
+{
+	struct smoke_run const *run = &smoke_runs[g->dynamic_vertex_buffer_index]; __m128 const one = _mm_set1_ps(1.f), most = _mm_set1_ps(.5f); int i, x, y;
+	for (i = run->first; i <= run->last; i++) if (smoke_sprites[i].buffer == g->dynamic_vertex_buffer_index)
+	{
+		struct smoke_sprite const *s = &smoke_sprites[i]; unsigned long under;
+		if (s->x1 < s->x0 || s->y1 < s->y0) continue;
+		under = (0xffffffff >> (31 - s->x1)) & (0xffffffff << s->x0);
+		for (y = s->y0; y <= s->y1; y++)
+		{
+			float *f = cloud_fire[y]; unsigned long bright = 0;
+			if (smoke) { for (x = s->x0 >> 2; x <= s->x1 >> 2; x++) bright |= (unsigned long)_mm_movemask_ps(_mm_sub_ps(most, _mm_load_ps(f + x * 4))) << x * 4; bad[y] |= bright & under; }
+			if (fire) for (x = s->x0; x <= s->x1; x++) f[x] += 1.f;
+		}
+	}
+}
 /* how many groups from here on have been drawn; 0: this one has to be drawn as ever */
 int cloud_run(struct transparent_geometry_group const *groups, short const *sorted, int from, int count)
 {
@@ -219,6 +239,7 @@ int cloud_run(struct transparent_geometry_group const *groups, short const *sort
 	if (smoke_ready < 0) return CLOUD_NO(4);
 	memset(seen, 0, sizeof seen); memset(bad, 0, sizeof bad); memset(layers, 0, sizeof layers);
 	for (y = 0; y < smoke_ny; y++) solid = MAX(solid, smoke_solid_most[y]);
+	if (CLOUD_FIRE) memset(cloud_fire, 0, sizeof cloud_fire);
 	for (k = 0; k < n; k++)
 	{
 		struct transparent_geometry_group const *g = &groups[sorted[from + k]]; struct smoke_run const *run = &smoke_runs[g->dynamic_vertex_buffer_index]; int const soft = ((struct shader_effect const *)g->shader)->effect.secondary_map.index != NONE;
@@ -231,6 +252,7 @@ int cloud_run(struct transparent_geometry_group const *groups, short const *sort
 			top = MIN(top, s->y0); bottom = MAX(bottom, s->y1);
 		}
 		to->y0 = top; to->y1 = bottom; to->row = rows; if (bottom < 0) continue;
+		if (CLOUD_FIRE) { int const blend = ((struct shader_effect const *)g->shader)->effect.framebuffer_blend_function; cloud_fire_look(g, blend != _shader_framebuffer_blend_function_alpha_blend, blend != _shader_framebuffer_blend_function_add, bad); }
 		if (rows + bottom - top + 1 > CLOUD_ROWS) return CLOUD_NO(6);
 		row = cloud_rows + rows - top; rows += bottom - top + 1; y0 = MIN(y0, top); y1 = MAX(y1, bottom);
 		for (y = top; y <= bottom; y++) row[y].under = row[y].deep = 0;
@@ -267,7 +289,7 @@ int cloud_run(struct transparent_geometry_group const *groups, short const *sort
 		for (y = top; y <= bottom; y++) seen[y] |= row[y].under;
 	}
 	if (y1 < 0) return 0;
-	cloud_w = CLOUD_W >> (least >= (CLOUD_SKIP & 128 ? 4 : CLOUD_SKIP & 256 ? 1 : CLOUD_HALF) && !(CLOUD_SKIP & 16)); cloud_h = cloud_w * CLOUD_H / CLOUD_W;
+	cloud_w = CLOUD_W >> (least >= (CLOUD_SKIP & 128 ? 6 : CLOUD_SKIP & 256 ? 1 : CLOUD_HALF) && !(CLOUD_SKIP & 16)); cloud_h = cloud_w * CLOUD_H / CLOUD_W;
 	/* where fewer than three lie over each other the laying costs more than it saves */
 	for (y = y0; y <= y1; y++)
 	{
