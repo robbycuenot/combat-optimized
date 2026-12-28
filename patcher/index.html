@@ -12,7 +12,7 @@
 main { max-width:42rem; margin:0 auto; padding:3rem 1.25rem 4rem; } h1 { font-size:1.9rem; line-height:1.2; margin:0 0 .5rem; letter-spacing:-.01em; } h2 { font-size:1.15rem; margin:2.5rem 0 .5rem; }
 p { margin:.5rem 0; } .soft { color:var(--soft); } a { color:var(--accent); }
 #drop { display:block; margin:1.75rem 0 1rem; padding:2.25rem 1.25rem; text-align:center; background:var(--panel); border:2px dashed var(--line); border-radius:6px; cursor:pointer; }
-#drop:hover, #drop.over { border-color:var(--accent); } #drop:focus-within { outline:3px solid var(--accent); outline-offset:3px; } #drop strong { display:block; font-size:1.15rem; }
+#drop[hidden] { display:none; } #drop:hover, #drop.over { border-color:var(--accent); } #drop:focus-within { outline:3px solid var(--accent); outline-offset:3px; } #drop strong { display:block; font-size:1.15rem; }
 input[type=file] { position:absolute; width:1px; height:1px; opacity:0; }
 #say { min-height:3.2rem; } #say.bad { color:var(--bad); } #save { display:inline-block; padding:.7rem 1.2rem; border-radius:6px; background:var(--accent); color:var(--on); text-decoration:none; font-weight:600; } #save[hidden] { display:none; }
 code { font:0.9em ui-monospace, Consolas, monospace; overflow-wrap:anywhere; } li { margin:.35rem 0; } ol { padding-left:1.4rem; }
@@ -42,7 +42,7 @@ code { font:0.9em ui-monospace, Consolas, monospace; overflow-wrap:anywhere; } l
 <script>
 const $ = id => document.getElementById(id), say = (t, bad) => { $('say').textContent = t; $('say').className = bad ? 'bad' : ''; };
 let url;
-if (!window.PATCH) say('The patch itself is missing from this page.', true); else $('version').textContent = ' (version ' + PATCH.version + ')';
+if (!window.PATCH) { $('drop').hidden = true; say('The first release is not out yet, so there is no patch here so far.'); } else $('version').textContent = ' (version ' + PATCH.version + ')';
 async function take(f) {
 	if (!f || !window.PATCH) return;
 	$('save').hidden = true; if (url) URL.revokeObjectURL(url); url = null;

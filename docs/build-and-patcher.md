@@ -101,6 +101,10 @@ The header is needed because the order in which the linker places things depends
 
 Use only a players' build made by `build.sh` with its own nxdk. Search the XBE for your user name and home folder before publishing.
 
+### Publishing it
+
+`.github/workflows/page.yml` puts the page on https://combat-optimized.cuenot.io. It takes `patch-data.js` from the files of the newest GitHub release. Without one the page says that nothing is released yet. After a release, start the workflow again.
+
 ### The format
 
 A list of steps: "take these new bytes", then "copy so many bytes from that place in the original". It starts with `COP1`; numbers are in LEB128 (7 bits per byte). The whole is packed with gzip and written as base64 text into a JavaScript file, so the page also works when opened from a folder.

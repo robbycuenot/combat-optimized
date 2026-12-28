@@ -2,7 +2,7 @@
 
 Halo: Combat Evolved for the original Xbox, recompiled and optimized: widescreen, higher resolutions and up to 60 pictures a second, on the original console.
 
-**Status: private and in preparation. Nothing has been released.** So far it has been tested on one console only.
+**Status: in preparation. Nothing has been released yet.** So far it has been tested on one console only.
 
 This is an unofficial project. It is not affiliated with or endorsed by Microsoft, Bungie or Halo Studios. It contains no game files: **you need your own copy of the game**.
 
@@ -28,7 +28,7 @@ It is made to work with an original 8 GB hard disk, at the chip's original speed
 
 ## Installing
 
-A web page turns your `default.xbe` into the new one, in your browser. Nothing is uploaded. The page is in [`patcher/`](patcher/) and will be published with the first release. Then:
+A web page turns your `default.xbe` into the new one, in your browser. Nothing is uploaded. The page is [combat-optimized.cuenot.io](https://combat-optimized.cuenot.io), made from [`patcher/`](patcher/). The patch itself comes with the first release; until then the page says so. Then:
 
 1. In the game's folder on the Xbox, rename `default.xbe` to `default-original.xbe`.
 2. Copy the new `default.xbe` into the same folder. The maps stay as they are.
