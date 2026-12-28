@@ -53,3 +53,38 @@ int port_idle_memory_films(int on)
 	here = on;
 	return ok;
 }
+
+#ifndef PORT_PLAYER
+/* How much of the main thread's stack does a picture need? With port_stack_watch at 1 the stack below render_frame, down to the memory that
+   is lent, is filled before every picture and looked at after it */
+int port_stack_watch;
+unsigned long port_stack_most; /* the most bytes used, counted from the top of the stack */
+unsigned long port_stack_pictures, port_stack_lent; /* pictures looked at; those that reached the lent memory */
+enum { STACK_WATCH_WORD = 0x5afe57ac };
+__attribute__((noinline)) void port_stack_fill(void)
+{
+	unsigned long bottom, here;
+	unsigned long volatile *p;
+
+	if (!port_stack_watch) return;
+	__asm__ volatile("movl %%fs:8, %0; movl %%esp, %1" : "=r"(bottom), "=r"(here));
+	for (p = (unsigned long volatile *)(bottom + IDLE_MEMORY_SHARED); (unsigned long)p < here - 256; p++) *p = STACK_WATCH_WORD;
+	port_stack_watch = 2;
+}
+__attribute__((noinline)) void port_stack_look(void)
+{
+	unsigned long top, bottom, here;
+	unsigned long volatile *p;
+
+	if (port_stack_watch != 2) return;
+	__asm__ volatile("movl %%fs:4, %0; movl %%fs:8, %1; movl %%esp, %2" : "=r"(top), "=r"(bottom), "=r"(here));
+	for (p = (unsigned long volatile *)(bottom + IDLE_MEMORY_SHARED); (unsigned long)p < here && *p == STACK_WATCH_WORD; p++) {}
+	port_stack_pictures++;
+	if ((unsigned long)p == bottom + IDLE_MEMORY_SHARED) port_stack_lent++;
+	if (top - (unsigned long)p > port_stack_most)
+	{
+		port_stack_most = top - (unsigned long)p;
+		port_log("stack: a picture needs %u KB, there are %u KB", port_stack_most + 1023 >> 10, (top - bottom - IDLE_MEMORY_SHARED) >> 10);
+	}
+}
+#endif

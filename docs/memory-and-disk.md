@@ -48,7 +48,7 @@ The state and the level block must lie at these addresses, because the map files
 
 The gains are counted from whole memory pages, offline.
 
-Bit 1 works because only the game step uses the stack that deeply, and drawing starts with empty lists every time. The risk: drawing must stay within the other 224 KB. The deepest path found by reading the compiled code needs about 175 KB; calls through pointers could not be followed. Files: `port/memory/idle_memory.h`, `port/memory/idle_memory_code.h`.
+Bit 1 works because only the game step uses the stack that deeply, and drawing starts with empty lists every time. The risk: drawing must stay within the other 224 KB. The deepest path found by reading the compiled code needs about 175 KB; calls through pointers could not be followed. A test build measures it: write 1 to `port_stack_watch`, and the log names each new most. Do not measure speed meanwhile. Files: `port/memory/idle_memory.h`, `port/memory/idle_memory_code.h`.
 
 ### Tables that give their pages back (`O_idle_pages`, default 3)
 
