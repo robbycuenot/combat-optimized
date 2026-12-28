@@ -28,7 +28,7 @@ One heavy battle on "The Silent Cartographer", at 854x480 with full detail and t
 
 ### Memory
 
-- 124 KB less in use: tables that lie idle give their memory back
+- Tables that lie idle give 132 KB back. The program itself is 33 KB larger than 0.83.1, so about 100 KB less is in use (calculated)
 
 ## 0.83.1 (test release)
 
