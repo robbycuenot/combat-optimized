@@ -2,6 +2,7 @@
 #include <xtl.h>
 #include <stdarg.h>
 #include "port/system/library.h"
+#include "port/system/kernel.h"
 void port_large_off(void);
 #define EXP __stdcall
 struct _EXCEPTION_RECORD {
@@ -12,19 +13,6 @@ struct _EXCEPTION_RECORD {
 };
 int _vsnprintf(char *, unsigned, char const *, va_list);
 /* ---- log and crash report: \Device\Harddisk0\Partition1\halodbg.txt (E:\halodbg.txt), then reboot to the dashboard */
-typedef struct {
-	unsigned short len, max;
-	char *buf;
-} STR;
-typedef struct {
-	void *root;
-	STR *name;
-	unsigned long attr;
-} OBJ;
-__declspec(dllimport) long EXP NtCreateFile(
-	void **, unsigned long, OBJ *, void *, void *, unsigned long, unsigned long, unsigned long, unsigned long);
-__declspec(dllimport) long EXP NtWriteFile(void *, void *, void *, void *, void *, void const *, unsigned long, void *);
-__declspec(dllimport) long EXP NtFlushBuffersFile(void *, void *);
 __declspec(dllimport) void EXP HalReturnToFirmware(int);
 static void *g_log;
 void port_net_log(char const *, int);
@@ -39,15 +27,17 @@ void port_log(char const *f, ...)
 	if (!g_log)
 	{
 		char *p = "\\Device\\Harddisk0\\Partition1\\halodbg.txt";
-		STR s;
-		OBJ o;
-		s.buf = p;
-		s.len = strlen(p);
-		s.max = s.len + 1;
+		struct kernel_string s;
+		struct kernel_object o;
+		s.text = p;
+		s.length = strlen(p);
+		s.room = s.length + 1;
 		o.root = 0;
 		o.name = &s;
-		o.attr = 0x40;
-		if (NtCreateFile(&g_log, 0x40100000, &o, io, 0, 0x80, 1, 5, 0x20 | 0x2 | 0x40) < 0) { g_log = (void *)-1; }
+		o.attributes = 0x40;
+		if (NtCreateFile(&g_log, KERNEL_WRITE, &o, io, 0, KERNEL_NORMAL, KERNEL_SHARE_READ, KERNEL_MAKE_NEW,
+				KERNEL_WAIT | KERNEL_WRITE_THROUGH | KERNEL_FILE) < 0)
+			g_log = (void *)-1;
 	}
 	va_start(v, f);
 	_vsnprintf(b, sizeof b - 2, f, v);

@@ -1,25 +1,11 @@
 /* The player's display settings: kept on the hard drive, resolution and shape used from the next start on, the rest at once. */
 #include "port/system/port.h"
 #include "port/system/library.h"
+#include "port/system/kernel.h"
 void port_large_off(void);
 typedef unsigned long u32;
-typedef struct {
-	unsigned short len, max;
-	char *buf;
-} STR;
-typedef struct {
-	void *root;
-	STR *name;
-	u32 attr;
-} OBJ;
 #define EXP __stdcall
-__declspec(dllimport) long EXP NtCreateFile(void **, u32, OBJ *, void *, void *, u32, u32, u32, u32);
-__declspec(dllimport) long EXP NtWriteFile(void *, void *, void *, void *, void *, void const *, u32, void *);
-__declspec(dllimport) long EXP NtReadFile(void *, void *, void *, void *, void *, void *, u32, void *);
-__declspec(dllimport) long EXP NtFlushBuffersFile(void *, void *);
-__declspec(dllimport) long EXP NtClose(void *);
 __declspec(dllimport) void EXP AvSendTVEncoderOption(void *, u32, u32, u32 *);
-__declspec(dllimport) extern STR XeImageFileName[1];
 u32 EXP XLaunchNewImageA(char const *, void *);
 u32 EXP GetTickCount(void);
 void port_stall_finish(void);
@@ -49,19 +35,17 @@ struct file {
 static void *file(int write)
 {
 	char *p = "\\Device\\Harddisk0\\Partition1\\halo-display.cfg";
-	STR s;
-	OBJ o;
+	struct kernel_string s;
+	struct kernel_object o;
 	void *h;
 	u32 io[2];
 	int n = 0;
 	while (p[n]) n++;
-	s.buf = p;
-	s.len = n;
-	s.max = n + 1;
-	o.root = 0;
-	o.name = &s;
-	o.attr = 0x40;
-	return NtCreateFile(&h, write ? 0x40100000 : 0x80100000, &o, io, 0, 0x80, 1, write ? 5 : 1, 0x20 | 0x40) < 0 ? 0 : h;
+	kernel_name(&o, &s, p, n);
+	return NtCreateFile(&h, write ? KERNEL_WRITE : KERNEL_READ, &o, io, 0, KERNEL_NORMAL, KERNEL_SHARE_READ,
+			   write ? KERNEL_MAKE_NEW : KERNEL_OPEN, KERNEL_WAIT | KERNEL_FILE) < 0
+		? 0
+		: h;
 }
 /* DETAIL: 0 full, 1 dynamic (the governor in frame.c), 2 reduced: the usual phases always in blocks */
 int port_auto(void) { return port_set[S_detail] == 1; }
@@ -160,17 +144,17 @@ int port_settings_restart_needed(void) { return port_set[S_size] != port_running
  */
 void port_settings_restart(void)
 {
-	STR *n = XeImageFileName;
+	struct kernel_string *n = XeImageFileName;
 	char path[128];
 	int i, at = 0;
-	if (!n->buf || !n->len)
+	if (!n->text || !n->length)
 	{
 		port_log("no name to start again");
 		return;
 	}
-	for (i = 0; i < n->len; i++)
-		if (n->buf[i] == '\\') at = i + 1;
-	snprintf(path, sizeof path, "D:\\%.*s", n->len - at, n->buf + at);
+	for (i = 0; i < n->length; i++)
+		if (n->text[i] == '\\') at = i + 1;
+	snprintf(path, sizeof path, "D:\\%.*s", n->length - at, n->text + at);
 	port_set[S_trial] = direct_mode();
 	port_settings_save();
 	port_stall_finish(); /* a checkpoint is still being written behind the game */

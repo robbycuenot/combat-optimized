@@ -5,25 +5,11 @@
    and is made again. The pages themselves are in settings_screens.h. */
 #include "port/system/port.h"
 #include "port/system/library.h"
+#include "port/system/kernel.h"
 #include "port/film/film_format.h"
 typedef unsigned char u8;
 typedef unsigned long u32;
-typedef struct {
-	unsigned short len, max;
-	char *buf;
-} STR;
-typedef struct {
-	void *root;
-	STR *name;
-	u32 attr;
-} OBJ;
 #define EXP __stdcall
-__declspec(dllimport) long EXP NtCreateFile(void **, u32, OBJ *, void *, void *, u32, u32, u32, u32);
-__declspec(dllimport) long EXP NtWriteFile(void *, void *, void *, void *, void *, void const *, u32, void *);
-__declspec(dllimport) long EXP NtReadFile(void *, void *, void *, void *, void *, void *, u32, void *);
-__declspec(dllimport) long EXP NtFlushBuffersFile(void *, void *);
-__declspec(dllimport) long EXP NtClose(void *);
-__declspec(dllimport) long EXP NtSetInformationFile(void *, void *, void *, u32, u32);
 struct section {
 	u32 flags, address, size, file, file_size;
 	char const *name;
@@ -33,7 +19,6 @@ struct section {
 };
 __declspec(dllimport) long EXP XeLoadSection(struct section *);
 __declspec(dllimport) long EXP XeUnloadSection(struct section *);
-__declspec(dllimport) extern STR XeImageFileName[1];
 void *texture_cache_steal_memory(long size);
 void texture_cache_return_memory(void);
 int port_idle_memory_films(int on);
@@ -62,31 +47,37 @@ static u32 g_map, g_from, g_to;
 static int g_have[SIZES], g_mask;
 
 /* ---- files */
-static void *file(char const *name,
-	int make) /* make: 1 a file, 2 the folder, 3 a file that is there, to go on writing, 4 to read it past the system's cache */
+enum {
+	FILE_READ,
+	FILE_NEW,
+	FILE_FOLDER,
+	FILE_GO_ON, /* there already, for writing */
+	FILE_READ_PAST_CACHE
+};
+static void *file(char const *name, int make)
 {
 	char path[96];
-	STR s;
-	OBJ o;
+	struct kernel_string s;
+	struct kernel_object o;
 	void *h;
 	u32 io[2];
-	s.len = snprintf(path, sizeof path, "\\Device\\Harddisk0\\Partition1\\combat-optimized%s", name);
-	s.max = s.len + 1;
-	s.buf = path;
+	s.length = snprintf(path, sizeof path, "\\Device\\Harddisk0\\Partition1\\combat-optimized%s", name);
+	s.room = s.length + 1;
+	s.text = path;
 	o.root = 0;
 	o.name = &s;
-	o.attr = 0x40;
+	o.attributes = 0x40;
 	return NtCreateFile(&h,
-			   make == 2              ? 0x100001
-				   : make && make < 4 ? 0x40100000
-									  : 0x80100000,
-			   &o, io, 0, 0x80, 1,
-			   make == 2       ? 3
-				   : make == 1 ? 5
-							   : 1,
-			   make == 2       ? 0x21
-				   : make == 4 ? 0x68
-							   : 0x60) < 0
+			   make == FILE_FOLDER                          ? KERNEL_FOLDER_ACCESS
+				   : make == FILE_NEW || make == FILE_GO_ON ? KERNEL_WRITE
+															: KERNEL_READ,
+			   &o, io, 0, KERNEL_NORMAL, KERNEL_SHARE_READ,
+			   make == FILE_FOLDER    ? KERNEL_OPEN_OR_MAKE
+				   : make == FILE_NEW ? KERNEL_MAKE_NEW
+									  : KERNEL_OPEN,
+			   make == FILE_FOLDER                ? KERNEL_WAIT | KERNEL_FOLDER
+				   : make == FILE_READ_PAST_CACHE ? KERNEL_WAIT | KERNEL_FILE | KERNEL_PAST_CACHE
+												  : KERNEL_WAIT | KERNEL_FILE) < 0
 		? 0
 		: h;
 }
@@ -101,7 +92,7 @@ static void size_to(void *h, u32 n)
 	u32 io[2], to[2];
 	to[0] = n;
 	to[1] = 0;
-	NtSetInformationFile(h, io, to, 8, 20);
+	NtSetInformationFile(h, io, to, 8, KERNEL_SET_SIZE);
 }
 static int put(void *h, u32 at, void const *from, u32 n)
 {
@@ -125,7 +116,7 @@ static int head_good(struct head const *d)
 static struct head g_head;
 static int look(int size)
 {
-	void *h = logo(size, 0);
+	void *h = logo(size, FILE_READ);
 	int ok;
 	if (!h) return 0;
 	ok = get(h, 0, &g_head, sizeof g_head) && head_good(&g_head);
@@ -137,7 +128,7 @@ static int look(int size)
 void *port_first_start_open(int size, u32 *info)
 {
 	void *h;
-	if (size < 0 || size >= SIZES || !g_have[size] || !(h = logo(size, 0))) return 0;
+	if (size < 0 || size >= SIZES || !g_have[size] || !(h = logo(size, FILE_READ))) return 0;
 	if (!get(h, 0, &g_head, sizeof g_head) || !head_good(&g_head) || !g_head.bytes)
 	{
 		NtClose(h);
@@ -164,7 +155,7 @@ enum { FILM_RESERVED = 200000000 }; /* bytes, more than it needs */
 static int film_head(
 	struct film_file_head *d) /* 0 nothing of use, 1 a part of the film's own pictures, 2 all of those: 30 a second, 3 everything */
 {
-	void *h = file(FILM_NAME, 0);
+	void *h = file(FILM_NAME, FILE_READ);
 	int ok;
 	if (!h) return 0;
 	ok = get(h, 0, d, sizeof *d);
@@ -189,14 +180,14 @@ void port_film_again(void)
 {
 	struct film_file_head d;
 	void *h;
-	if (film_head(&d) == 2 && d.enough && (h = file(FILM_NAME, 3)))
+	if (film_head(&d) == 2 && d.enough && (h = file(FILM_NAME, FILE_GO_ON)))
 	{
 		d.enough = 0;
 		put(h, 0, &d, sizeof d);
 		NtClose(h);
 	}
 }
-void *port_film_open(struct film_file_head *d) { return port_set[S_film] && film_head(d) >= 2 ? file(FILM_NAME, 4) : 0; }
+void *port_film_open(struct film_file_head *d) { return port_set[S_film] && film_head(d) >= 2 ? file(FILM_NAME, FILE_READ_PAST_CACHE) : 0; }
 int port_film_read(void *h, u32 at, void *to, u32 n)
 {
 	u32 io[2] = { 0, 0 }, from[2];
@@ -238,15 +229,15 @@ static int film_code(int on)
 int port_film_table(void *to, u32 room) /* straight from the xbe */
 {
 	struct section *s = section("FILMTAB");
-	OBJ o;
+	struct kernel_object o;
 	void *h;
 	u32 io[2];
 	int ok;
 	if (!s || s->file_size > room) return 0;
 	o.root = 0;
 	o.name = XeImageFileName;
-	o.attr = 0x40;
-	if (NtCreateFile(&h, 0x80100000, &o, io, 0, 0x80, 1, 1, 0x60) < 0) return 0;
+	o.attributes = 0x40;
+	if (NtCreateFile(&h, KERNEL_READ, &o, io, 0, KERNEL_NORMAL, KERNEL_SHARE_READ, KERNEL_OPEN, KERNEL_WAIT | KERNEL_FILE) < 0) return 0;
 	ok = get(h, s->file, to, s->file_size);
 	NtClose(h);
 	return ok;
@@ -254,18 +245,13 @@ int port_film_table(void *to, u32 room) /* straight from the xbe */
 static int film_known(void) /* is it the intro.bik the table was made for? Every byte counts */
 {
 	static char const name[] = "\\??\\D:\\bink\\intro.bik";
-	STR s;
-	OBJ o;
+	struct kernel_string s;
+	struct kernel_object o;
 	void *h;
 	u32 io[2], at, i, n, sum = 2166136261u, *b = (u32 *)g_from;
 	int ok = 1;
-	s.buf = (char *)name;
-	s.len = sizeof name - 1;
-	s.max = sizeof name;
-	o.root = 0;
-	o.name = &s;
-	o.attr = 0x40;
-	if (NtCreateFile(&h, 0x80100000, &o, io, 0, 0x80, 1, 1, 0x60) < 0) return 0;
+	kernel_name(&o, &s, (char *)name, sizeof name - 1);
+	if (NtCreateFile(&h, KERNEL_READ, &o, io, 0, KERNEL_NORMAL, KERNEL_SHARE_READ, KERNEL_OPEN, KERNEL_WAIT | KERNEL_FILE) < 0) return 0;
 	for (at = 0; ok && at < FILM_FILM; at += n)
 	{
 		n = FILM_FILM - at < 0x40000 ? FILM_FILM - at : 0x40000;
@@ -294,9 +280,9 @@ static int film(void) /* the state to end with */
 	u32 t = GetTickCount();
 	struct film_file_head *d = &g_job.head;
 	if (!film_known()) return 5;
-	h = file("", 2);
+	h = file("", FILE_FOLDER);
 	if (h) NtClose(h);
-	if (film_head(d) && (g_film_file = file(FILM_NAME, 3)))
+	if (film_head(d) && (g_film_file = file(FILM_NAME, FILE_GO_ON)))
 		port_log("setup: the film goes on from picture %u + %u", d->done[0], d->done[1]);
 	else
 	{
@@ -305,12 +291,12 @@ static int film(void) /* the state to end with */
 		d->version = FILM_VERSION;
 		d->film = FILM_FILM;
 		d->from[0] = d->end[0] = FILM_DATA;
-		if (!(g_film_file = file(FILM_NAME, 1))) return 3;
+		if (!(g_film_file = file(FILM_NAME, FILE_NEW))) return 3;
 		{
 			u32 io[2], to[2];
 			to[0] = FILM_RESERVED;
 			to[1] = 0;
-			if (NtSetInformationFile(g_film_file, io, to, 8, 20) < 0)
+			if (NtSetInformationFile(g_film_file, io, to, 8, KERNEL_SET_SIZE) < 0)
 			{
 				size_to(g_film_file, 0);
 				NtClose(g_film_file);
@@ -519,9 +505,9 @@ static int save(int size, u8 *picture)
 {
 	u32 at;
 	int ok;
-	void *h = file("", 2);
+	void *h = file("", FILE_FOLDER);
 	if (h) NtClose(h);
-	if (!(h = logo(size, 1))) return 0;
+	if (!(h = logo(size, FILE_NEW))) return 0;
 	g_head.mark = 0;
 	ok = put(h, 0, &g_head, sizeof g_head);
 	for (at = 0; ok && at < g_head.bytes; at += PIECE)
