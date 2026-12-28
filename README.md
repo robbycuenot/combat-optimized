@@ -43,7 +43,7 @@ A web page turns your `default.xbe` into the new one, in your browser. Nothing i
 
 1. In the game's folder on the Xbox, rename `default.xbe` to `default-original.xbe`.
 2. Copy the new `default.xbe` into the same folder. The maps stay as they are.
-3. Start the game. The first start asks for your resolutions and draws the logo, about a minute for each.
+3. Start the game. The first start asks for your resolutions and draws the logo, about a minute for each. For widescreen, go to SETTINGS, DISPLAY SETTINGS and set SHAPE to 16:9.
 
 To go back, put the original file back.
 
@@ -57,12 +57,12 @@ In the main menu under SETTINGS, DISPLAY SETTINGS. In the campaign, SETTINGS in 
 
 **No picture after a change?** Hold BACK and press the right stick in for 5 seconds (up to 0.84.1: both sticks). All settings are reset and the game starts again in 480p 4:3, the picture of the original game. This works anywhere in the game, also when you cannot see anything.
 
-**Recommended: 480P, 16:9, 60 FPS.** This is also what the game starts with.
+**Recommended: 480P, 16:9, 60 FPS.** The first start is in 4:3, which every TV can show; set SHAPE to 16:9 for widescreen.
 
 | Setting | Choices | At first | Notes |
 |---|---|---|---|
 | RESOLUTION | 720P, 540P, 480P | 480P | 480P runs fastest. 720P falls well below 60 in big fights |
-| SHAPE | 16:9, 4:3 BARS, 4:3 DIRECT | 16:9 | 4:3 runs faster. DIRECT is for Project Stellar |
+| SHAPE | 16:9, 4:3 BARS, 4:3 DIRECT | 4:3 DIRECT | 4:3 runs faster. DIRECT is for Project Stellar |
 | FRAME COUNTER | OFF, ON | OFF | |
 | TARGET FRAME RATE | 30 FPS, 60 FPS | 60 FPS | |
 | DETAIL | FULL, DYNAMIC, REDUCED | FULL | DYNAMIC is coarser for a moment when a picture would be late |

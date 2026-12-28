@@ -35,7 +35,7 @@ Two locks: HTTPS (the page's certificate must come from Let's Encrypt), and our 
 | The page | `port/menu/settings_screens.h`, made from the game's own screens |
 
 - The code (about 390 KB) is in the sections `.upd*`, loaded only while the page is open. `build.py` puts the libraries there.
-- The work borrows the memory the main menu leaves unused, for the network's buffers too: at 720 lines only about 420 KB of ordinary memory are free, and the page needs about 280 KB of them.
+- The work borrows the memory the main menu leaves unused, for the network's buffers too: at 720 lines only about 420 KB of ordinary memory are free, and the page needs about 230 KB of them. When it opens, the background checkpoint gives back the 64 KB it keeps after the first one (`port_stall_give`), and the page's thread has its stack in the unused memory.
 - The game's network library only speaks the encrypted protocol of system link. The updater sends and receives whole Ethernet frames through it, beside the game. It needs a router that gives out addresses (DHCP).
 
 ## Publishing an update

@@ -16,7 +16,7 @@ The settings are in the main menu under SETTINGS, DISPLAY SETTINGS. ABOUT, next 
 | Setting | Choices | Default for players | Takes effect |
 |---|---|---|---|
 | RESOLUTION | 720P, 540P, 480P (*test build* also 1080P) | 480P | after a restart |
-| SHAPE | 16:9, 4:3 BARS, 4:3 DIRECT | 16:9 | after a restart |
+| SHAPE | 16:9, 4:3 BARS, 4:3 DIRECT | 4:3 DIRECT (up to 0.85.0: 16:9) | after a restart |
 | FRAME COUNTER | OFF, ON | OFF | at once |
 | TARGET FRAME RATE | 30 FPS, 60 FPS | 60 FPS | at once |
 | DETAIL | FULL, DYNAMIC, REDUCED | FULL | at once |
@@ -30,7 +30,7 @@ The settings are in the main menu under SETTINGS, DISPLAY SETTINGS. ABOUT, next 
 - A restart starts the same program file again. Before that the chip's clock is put back, a level copy that is under way is ended, and a checkpoint that is still being written is finished.
 - **A restart from inside a level** first stores the last checkpoint in the player's profile, exactly as SAVE AND QUIT does, so CAMPAIGN goes on from there. A level played by two is never stored, in the original either; the question says so.
 - **The pause menu's page** cannot use the main menu's pieces, because a level's file has none of them. It is made in memory from the pause menu's own box, bar and letters. In split screen it is laid out for half the height.
-- **Resetting with the buttons** (`port_settings_rescue`): BACK and the right stick pressed in, held for 5 seconds. Up to 0.84.1 it was both sticks. The game uses each of the two (scores, scope), but nobody holds both for that long. It is looked for whenever the controllers are read, so it also works during the intro film. Everything goes back: 480P, 4:3 DIRECT, 60 FPS, full detail, the original chip speed, the original film. 4:3 rather than the usual 16:9, because 16:9 can be the 854x480 mode, which not every television knows. In a level the progress since the last SAVE AND QUIT is lost.
+- **Resetting with the buttons** (`port_settings_rescue`): BACK and the right stick pressed in, held for 5 seconds. Up to 0.84.1 it was both sticks. The game uses each of the two (scores, scope), but nobody holds both for that long. It is looked for whenever the controllers are read, so it also works during the intro film. Everything goes back: 480P, 4:3 DIRECT, 60 FPS, full detail, the original chip speed, the original film. 4:3 rather than 16:9, because 16:9 can be the 854x480 mode, which not every television knows. The first start uses the same shape for that reason. In a level the progress since the last SAVE AND QUIT is lost.
 
 Files: `port/menu/display_settings.c`, `port/menu/settings_screens.h` (menu pages), `port/menu/settings_panel.h` (pause menu), `port/system/port.h` (names of the settings).
 

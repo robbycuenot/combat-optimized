@@ -17,8 +17,9 @@ int snprintf(char *, unsigned, char const *, ...);
 int port_out_w = 1280, port_out_h = 720, port_screen_w = 1280, port_side;
 float port_wide = 4.f / 3.f;
 #ifdef PORT_PLAYER
-/* 480 lines, 16:9, 60, full detail, the chip at its original speed: faster is the player's choice */
-#define FIRST_SETTINGS { 1, 0, 0, 1, 0, 0, 0, 0 }
+/* 640x480 in 4:3, which every television knows, 60, full detail, the chip at its original speed: wider and faster are the player's choice.
+   Up to 0.85.0 it was 16:9, with Stellar 854x480: some televisions show nothing then, and that was the first a player saw */
+#define FIRST_SETTINGS { 1, 2, 0, 1, 0, 0, 0, 0 }
 #define SIZES 3 /* no 1080 lines yet */
 #else
 #define FIRST_SETTINGS { 0, 0, 1, 1, 0, 0, 1, 0 }

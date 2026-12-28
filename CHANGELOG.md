@@ -2,6 +2,17 @@
 
 Releases are numbered 0.x.0 while this is being tested; x is the number of the build. The game shows this number under SETTINGS, ABOUT; up to 0.83.1 it showed r83 for 0.83.0. A release that only repairs one counts up the last number (r83.1 is 0.83.1). 0.83.0 is described in comparison with the original game. Details and measurements are in [docs/overview.md](docs/overview.md).
 
+## 0.85.1 (test release)
+
+### Changed
+
+- The first start uses 480p in 4:3, which every television knows. It was 16:9, with Stellar a mode of 854x480 that some televisions refuse. Widescreen is under SETTINGS, DISPLAY SETTINGS, SHAPE. Who updates in the game keeps their settings
+
+### Fixed
+
+- Consoles with a faster processor put in: from about 1000 MHz on the game took a 60 Hz screen for 30 Hz, which would have made it run twice as fast. Not tried on such a console yet. Nothing changes for the original processor
+- SETTINGS, UPDATE could say "There is not enough memory" at 720 lines after playing the campaign. The page now gets back 64 KB that saving checkpoints had kept, and needs 48 KB less
+
 ## 0.85.0 (test release)
 
 ### New

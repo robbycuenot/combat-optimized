@@ -14,6 +14,7 @@ void port_first_start_idle_end(void);
 void port_restart_as(char const *file);
 int port_update_work(u32 from, u32 to); /* work.c */
 int network_quiet(void);
+void port_stall_give(void);
 void port_mem(char const *when);
 __declspec(dllimport) long EXP NtAllocateVirtualMemory(void **, u32, u32 *, u32, u32);
 __declspec(dllimport) long EXP NtFreeVirtualMemory(void **, u32 *, u32);
@@ -28,9 +29,18 @@ static u32 g_from, g_to;
 static int volatile g_ended; /* 1: at an end, 2: but the network chip still needs its memory */
 static int g_kept; /* so the sections of the last time are still there */
 
+/* ordinary memory is short: the thread is made with a small stack and works on a large one, at the start of the memory the menu leaves
+   unused */
+enum { WORK_STACK = 65536 };
 static u32 EXP work(void *unused)
 {
-	g_ended = port_update_work(g_from, g_to) ? 1 : 2;
+	u32 kept, top = g_from + WORK_STACK, from = top, to = g_to;
+	int r;
+	__asm__ volatile("movl %%esp, %1\n movl %2, %%esp\n pushl %4\n pushl %3\n call *%5\n movl %1, %%esp"
+		: "=a"(r), "=&b"(kept)
+		: "r"(top - 8), "S"(from), "D"(to), "c"(port_update_work)
+		: "edx", "cc", "memory");
+	g_ended = r ? 1 : 2;
 	return 0;
 }
 void port_update_open(void)
@@ -40,13 +50,14 @@ void port_update_open(void)
 	port_log("update: page opened");
 	port_update_state = UPDATE_LOOKING;
 	port_update_done = port_update_count = port_update_go = port_update_stop = g_ended = 0;
+	port_stall_give();
 	port_mem("update page");
 	if (g_kept && network_quiet()) g_kept = !port_sections("Hupd", 0); /* they must come fresh: all in them is as they were left */
 	if (g_kept)
 		port_update_why = WHY_NETWORK;
 	else if (!port_first_start_idle(&g_from, &g_to))
 		port_update_why = WHY_MEMORY;
-	else if (!port_sections("Hupd", 1) || !(h = CreateThread(0, 65536, work, 0, 0, 0)))
+	else if (!port_sections("Hupd", 1) || !(h = CreateThread(0, 16384, work, 0, 0, 0)))
 		port_update_why = WHY_MEMORY;
 	port_mem("update page, loaded");
 	if (!h)

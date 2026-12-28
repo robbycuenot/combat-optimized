@@ -190,7 +190,7 @@ static char const *const port_text_intro[] = {
 static char const *const port_text_sizes[] = { "480P:", "540P:", "720P:", "ENHANCED INTRO:", NULL };
 static char const *const port_text_yes[] = { "YES", "NO", NULL };
 static char const *const port_text_size_help[] = { PORT_TEXT_480, PORT_TEXT_540, PORT_TEXT_720,
-	"Your resolution now, so it is always made.\rPress A to start.", PORT_TEXT_FILM NULL };
+	"Your resolution now, so it is always made.\rPress A to start.\rWidescreen: SETTINGS, DISPLAY SETTINGS.", PORT_TEXT_FILM NULL };
 static char const *const port_text_work[] = { "Drawing the menu's logo for 480p.\rPlease leave the console on.",
 	"Drawing the menu's logo for 540p.\rPlease leave the console on.", "Drawing the menu's logo for 720p.\rPlease leave the console on.",
 	"The pictures could not be saved: is the hard drive full?\rThe game goes on with its original pictures.",

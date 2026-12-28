@@ -383,6 +383,16 @@ void port_stall_finish(void)
 		port_texture_loan_end();
 	}
 }
+/* the 64 KB the disk writes from: taken at the first checkpoint and kept. The update page needs them more; the next checkpoint takes them
+   again, and without them it is written the old way */
+__declspec(dllimport) void EXP MmFreeContiguousMemory(void *);
+void port_stall_give(void)
+{
+	port_stall_finish();
+	if (port_stall_busy || !checkpoint_bounce) return;
+	MmFreeContiguousMemory(checkpoint_bounce);
+	checkpoint_bounce = 0;
+}
 void port_stall_end_all(void)
 {
 	checkpoint_all = 1;
