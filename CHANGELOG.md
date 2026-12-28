@@ -1,8 +1,8 @@
 # Changelog
 
-Nothing has been released yet. This is what the first release would contain, compared with the original game. Details and measurements are in [docs/overview.md](docs/overview.md).
+Releases are numbered 0.x.0 while this is being tested; x is the number of the build the game shows under SETTINGS, ABOUT (r83 is 0.83.0). This is what the first one contains, compared with the original game. Details and measurements are in [docs/overview.md](docs/overview.md).
 
-## Unreleased
+## 0.83.0 (test release)
 
 ### New
 

@@ -88,6 +88,7 @@ The header is needed because the order in which the linker places things depends
 | File | Purpose |
 |---|---|
 | `index.html` | the page |
+| `ring.js` | calculates the picture behind the page |
 | `patch.js` | checks the file and applies the patch |
 | `patch-data.js` | the patch; made for each release, not in the repository |
 | `make_patch.py` | makes `patch-data.js` |
@@ -103,7 +104,9 @@ Use only a players' build made by `build.sh` with its own nxdk. Search the XBE f
 
 ### Publishing it
 
-`.github/workflows/page.yml` puts the page on https://combat-optimized.cuenot.io. It takes `patch-data.js` from the files of the newest GitHub release. Without one the page says that nothing is released yet. After a release, start the workflow again.
+`.github/workflows/page.yml` puts the page on https://combat-optimized.cuenot.io. It takes `patch-data.js` from the files of the newest GitHub release, test releases included. After a release, start the workflow by hand: `gh workflow run page.yml`.
+
+Releases are tagged `v0.83.0` for build r83, and so on. The tag must hold exactly the source the patch was built from.
 
 ### The format
 
