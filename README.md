@@ -16,7 +16,7 @@ This is an unofficial project. It is not affiliated with or endorsed by Microsof
 
 [docs/overview.md](docs/overview.md) lists every change, what it gains and what it alters. It also has the [known limits](docs/overview.md#known-limits).
 
-How fast is it? In one heavy battle on "The Silent Cartographer", at 854x480 with full detail, 0.84.0 reached @FPS@ frames per second on average. That was measured on one console with the graphics chip at 266 MHz. At the chip's original speed, which is the default, it is somewhat slower: in two still scenes a picture took 5.9 and 7.5 % longer.
+How fast is it? In one heavy battle on "The Silent Cartographer", at 854x480 with full detail, 0.84.0 reached 58.32 frames per second on average. That was measured on one console with the graphics chip at 266 MHz. At the chip's original speed, which is the default, it is somewhat slower: in two still scenes a picture took 5.9 and 7.5 % longer.
 
 ## What you need
 
@@ -33,7 +33,7 @@ Halo: Combat Evolved for Xbox, build 01.10.12.2276, with the certificate of Nove
 | `default.xbe` | Size | SHA-256 |
 |---|---|---|
 | Before: your original | 2,535,424 bytes | `4094e994243ddeae3f1b478bde6a7ee81498218ccd7c9d7bc2327db547d95aae` |
-| After: 0.84.0 | @SIZE@ bytes | `@SHA@` |
+| After: 0.84.0 | 5,361,664 bytes | `d9558c5889c1ca05ecebb577e0275d27d5f0ff4ea8607a4e09f7da63db4c87c4` |
 
 The page checks both by itself. To check a file in Windows PowerShell: `Get-FileHash default.xbe`. Other printings of the disc can have another checksum, and are refused for now. If yours is, please open an issue with its SHA-256 (never the file).
 

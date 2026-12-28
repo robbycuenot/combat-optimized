@@ -8,9 +8,9 @@ One heavy battle on "The Silent Cartographer", at 854x480 with full detail and t
 
 | | 0.83.0 | 0.84.0 |
 |---|---|---|
-| Frames per second, average | 56.95 | @FPS@ |
-| Processor time per picture | 15.40 ms | 14.13 ms |
-| Chip time per picture | 14.35 ms | 13.94 ms |
+| Frames per second, average | 56.95 | 58.32 |
+| Processor time per picture | 15.40 ms | 14.09 ms |
+| Chip time per picture | 14.35 ms | 13.93 ms |
 
 ### New
 
@@ -33,7 +33,7 @@ One heavy battle on "The Silent Cartographer", at 854x480 with full detail and t
 
 ### Memory
 
-- Tables that lie idle give 132 KB back. The program itself is 33 KB larger than 0.83.1, so about 100 KB less is in use (calculated)
+- Tables that lie idle give 132 KB back. The program itself is 42 KB larger than 0.83.1, so about 90 KB less is in use (calculated)
 
 ## 0.83.1 (test release)
 
