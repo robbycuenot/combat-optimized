@@ -2,7 +2,7 @@
 
 Halo: Combat Evolved for the original Xbox, recompiled and optimized: widescreen, higher resolutions and up to 60 frames per second, on the original console.
 
-**Status: test release [0.84.1](https://github.com/robbycuenot/combat-optimized/releases).** So far it has been tested on one console only. Not tried yet: an original hard disk, a console without Project Stellar, and a whole multiplayer match. Split screen was only tried briefly.
+**Status: test release [0.85.0](https://github.com/robbycuenot/combat-optimized/releases).** So far it has been tested on one console only. Not tried yet: an original hard disk, a console without Project Stellar, and a whole multiplayer match. Split screen was only tried briefly.
 
 This is an unofficial project. It is not affiliated with or endorsed by Microsoft, Bungie or Halo Studios. It contains no game files: **you need your own copy of the game**.
 
@@ -33,7 +33,7 @@ Halo: Combat Evolved for Xbox, build 01.10.12.2276, with the certificate of Nove
 | `default.xbe` | Size | SHA-256 |
 |---|---|---|
 | Before: your original | 2,535,424 bytes | `4094e994243ddeae3f1b478bde6a7ee81498218ccd7c9d7bc2327db547d95aae` |
-| After: 0.84.1 | 5,365,760 bytes | `144b82c9cd338b884bef970309436a0fb8c5c32b546b727a7eff8430bc1661ad` |
+| After: 0.85.0 | 5,365,760 bytes | `6f0fd7cb00db98d5e63e27de42db71e1bdcfaa0df6712fb4c95d9f467eec6ce0` |
 
 The page checks both by itself. To check a file in Windows PowerShell: `Get-FileHash default.xbe`. Other printings of the disc can have another checksum, and are refused for now. If yours is, please open an issue with its SHA-256 (never the file).
 
