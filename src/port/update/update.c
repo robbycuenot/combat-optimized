@@ -13,6 +13,10 @@ int port_first_start_idle(u32 *from, u32 *to);
 void port_first_start_idle_end(void);
 void port_restart_as(char const *file);
 int port_update_work(u32 from, u32 to); /* work.c */
+int network_quiet(void);
+void port_mem(char const *when);
+__declspec(dllimport) long EXP NtAllocateVirtualMemory(void **, u32, u32 *, u32, u32);
+__declspec(dllimport) long EXP NtFreeVirtualMemory(void **, u32 *, u32);
 void port_log(char const *, ...);
 int memcmp(void const *, void const *, unsigned);
 
@@ -22,6 +26,7 @@ char port_update_version[20];
 void (*volatile port_update_receive)(u8 const *frame, int size); /* network.c, while it is loaded */
 static u32 g_from, g_to;
 static int volatile g_ended; /* 1: at an end, 2: but the network chip still needs its memory */
+static int g_kept; /* so the sections of the last time are still there */
 
 static u32 EXP work(void *unused)
 {
@@ -35,12 +40,18 @@ void port_update_open(void)
 	port_log("update: page opened");
 	port_update_state = UPDATE_LOOKING;
 	port_update_done = port_update_count = port_update_go = port_update_stop = g_ended = 0;
-	if (!port_first_start_idle(&g_from, &g_to))
+	port_mem("update page");
+	if (g_kept && network_quiet()) g_kept = !port_sections("Hupd", 0); /* they must come fresh: all in them is as they were left */
+	if (g_kept)
+		port_update_why = WHY_NETWORK;
+	else if (!port_first_start_idle(&g_from, &g_to))
 		port_update_why = WHY_MEMORY;
 	else if (!port_sections("Hupd", 1) || !(h = CreateThread(0, 65536, work, 0, 0, 0)))
 		port_update_why = WHY_MEMORY;
+	port_mem("update page, loaded");
 	if (!h)
 	{
+		if (!g_kept) port_sections("Hupd", 0); /* what was loaded before one failed */
 		port_update_state = UPDATE_FAILED;
 		g_ended = 1;
 		return;
@@ -53,7 +64,8 @@ int port_update_over(void)
 	port_update_stop = 1;
 	if (!port_update_state) return 1;
 	if (!g_ended) return 0;
-	if (g_ended == 1) port_sections("Hupd", 0);
+	if (g_ended == 2) g_kept = 1;
+	else if (!g_kept) port_sections("Hupd", 0);
 	port_first_start_idle_end();
 	port_log("update: page closed, %d", g_ended);
 	port_update_state = UPDATE_NOTHING;
@@ -73,7 +85,7 @@ void port_update_restart(void)
 /* ---- the new version runs as NAME-update.xbe. It keeps the old NAME.xbe as NAME-previous.xbe and puts itself in its place: a program
    cannot replace itself while it runs, and this way the old one goes only when the new one has started. Each copy is written under another
    name, read again and compared; until the last step the old one is whole */
-extern u8 update_copy[2][32768]; /* work.c: only in memory while it is used */
+static u8 (*update_copy)[32768]; /* two; only there while they are used */
 #define g_a update_copy[0]
 #define g_b update_copy[1]
 static int same(file_name const *one, file_name const *other)
@@ -116,12 +128,20 @@ void port_update_first(void)
 	if (mark)
 	{
 		if (!file_beside(&me, 0, mark == 1 ? "-update.xbe" : "-update2.xbe") || !file_beside(&before, 0, "-previous.xbe")) return;
-		if (!port_sections("Hupdz", 1)) return;
+		void *at = 0;
+		u32 size = 2 * sizeof *update_copy;
+		if (NtAllocateVirtualMemory(&at, 0, &size, 0x3000 /* MEM_RESERVE | MEM_COMMIT */, 4 /* PAGE_READWRITE */) < 0)
+		{
+			port_log("update: no memory to take its place");
+			return;
+		}
+		update_copy = at;
 		if (same(&me, &place)) step = 2; /* started under this name once more: it is in its place, and the old one is kept already */
 		else if (copy(&place, &half) && file_rename(&half, &before)) step = 1;
 		if (step == 1 && copy(&me, &half) && file_rename(&half, &place)) step = 2;
 		if (step != 2) file_delete(&half);
-		port_sections("Hupdz", 0);
+		size = 0;
+		NtFreeVirtualMemory(&at, &size, 0x8000 /* MEM_RELEASE */);
 		port_log("update: %s", step == 2 ? "in its place" : step ? "could not take its place" : "the old version could not be kept");
 		return;
 	}

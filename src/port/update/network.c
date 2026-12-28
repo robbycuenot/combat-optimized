@@ -39,7 +39,9 @@ static struct {
 static struct {
 	u16 size;
 	u8 bytes[FRAME];
-} g_arrived[ARRIVED];
+} *g_arrived; /* of ARRIVED */
+unsigned char *update_heap; /* lwipopts.h */
+void *update_new(size_t);
 static unsigned volatile g_in, g_out;
 static struct netif g_netif;
 extern void (*volatile port_update_receive)(u8 const *frame, int size);
@@ -195,6 +197,7 @@ int network_open(char const *host, int port, int volatile *stop)
 	if (!LIBRARY) return NETWORK_NONE;
 	if (!up)
 	{
+		if (!(g_arrived = update_new(ARRIVED * sizeof *g_arrived)) || !(update_heap = update_new(MEM_SIZE + 64))) return NETWORK_MEMORY;
 		lwip_init();
 		if (!netif_add(&g_netif, IP4_ADDR_ANY4, IP4_ADDR_ANY4, IP4_ADDR_ANY4, 0, start, ethernet_input)) return NETWORK_NONE;
 		netif_set_default(&g_netif);
@@ -237,6 +240,12 @@ void network_hang_up(void)
 	g_waiting = 0;
 	g_taken = 0;
 }
+int network_quiet(void)
+{
+	int i;
+	for (i = 0; i < SENDING && !g_send[i].busy; i++);
+	return i == SENDING;
+}
 /* 0: the chip still has a frame of ours, so this code must stay in memory */
 int network_close(void)
 {
@@ -247,10 +256,7 @@ int network_close(void)
 	port_update_receive = 0; /* the address stays the console's: the game's library has it too */
 	Sleep(20);
 	for (wait = 0; wait < 100; wait++, Sleep(10))
-	{
-		for (i = 0; i < SENDING && !g_send[i].busy; i++);
-		if (i == SENDING) return 1;
-	}
+		if (network_quiet()) return 1;
 	return 0;
 }
 /* the compiler asks for this by name: the rest of a division of 64-bit numbers. Hardly used here, so short rather than fast */

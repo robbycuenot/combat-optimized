@@ -14,7 +14,11 @@
 #define LWIP_HAVE_LOOPIF 0
 #define LWIP_NETIF_LOOPBACK 0
 #define MEM_ALIGNMENT 4
-#define MEM_SIZE 32768
+/* the memory of all of it, in what the main menu leaves unused (network_open): ordinary memory is short at 720 lines */
+#define MEM_SIZE 163840
+#define MEMP_MEM_MALLOC 1
+extern unsigned char *update_heap;
+#define LWIP_RAM_HEAP_POINTER update_heap
 #define PBUF_POOL_SIZE 40
 #define MEMP_NUM_TCP_PCB 4
 #define MEMP_NUM_TCP_SEG 32

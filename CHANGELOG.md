@@ -2,6 +2,12 @@
 
 Releases are numbered 0.x.0 while this is being tested; x is the number of the build. The game shows this number under SETTINGS, ABOUT; up to 0.83.1 it showed r83 for 0.83.0. A release that only repairs one counts up the last number (r83.1 is 0.83.1). 0.83.0 is described in comparison with the original game. Details and measurements are in [docs/overview.md](docs/overview.md).
 
+## 0.84.1 (test release)
+
+### Fixed
+
+- SETTINGS, UPDATE said "There is not enough memory" when the picture had 720 lines. That is also the case with 540p chosen on a console that cannot send 540 lines. The page now needs 269 KB less of the memory that is short there: its buffers are in what the main menu leaves unused, or exist only while they are needed. To get this version on such a console, choose 480p first, start the game again, and update then
+
 ## 0.84.0 (test release)
 
 One heavy battle on "The Silent Cartographer", at 854x480 with full detail and the graphics chip at 266 MHz, measured on one console:

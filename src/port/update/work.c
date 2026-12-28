@@ -61,8 +61,6 @@ static void *zeros(size_t n, size_t k)
 	return p;
 }
 
-unsigned char update_copy[2][32768]; /* update.c, port_update_first */
-
 /* ---- the secure connection */
 static mbedtls_ssl_context g_tls;
 static mbedtls_ssl_config g_config;
@@ -150,7 +148,7 @@ static size_t ask(char const *file)
 	int n = 0, i, r;
 	r = network_open(UPDATE_ADDRESS, UPDATE_PORT, &port_update_stop);
 	port_log("update: network %d, %u ms", r, GetTickCount() - t);
-	if (r) return failed(r == NETWORK_NONE ? WHY_NETWORK : r == NETWORK_ADDRESS ? WHY_ADDRESS : r == NETWORK_NAME ? WHY_NAME : WHY_SERVER);
+	if (r) return failed(r == NETWORK_NONE ? WHY_NETWORK : r == NETWORK_ADDRESS ? WHY_ADDRESS : r == NETWORK_NAME ? WHY_NAME : r == NETWORK_MEMORY ? WHY_MEMORY : WHY_SERVER);
 	t = GetTickCount();
 	if (!secure_start()) return failed(WHY_MEMORY);
 	mbedtls_ssl_session_reset(&g_tls);
@@ -183,7 +181,7 @@ static size_t ask(char const *file)
 }
 /* the versions to choose from. versions.bin is the heads of their files, one after the other: each has its own signature. The running version
    is put among them when it is not there, without a file */
-static unsigned char g_heads[UPDATE_VERSIONS][HEAD];
+static unsigned char (*g_heads)[HEAD]; /* of UPDATE_VERSIONS */
 static struct choice {
 	struct update u;
 	unsigned char const *head;
@@ -207,6 +205,7 @@ static int versions(void)
 	if (!size) return 0;
 	if (size % HEAD) return failed(WHY_DAMAGED);
 	there = size / HEAD < UPDATE_VERSIONS ? size / HEAD : UPDATE_VERSIONS; /* the newest are first */
+	if (!(g_heads = update_new(UPDATE_VERSIONS * HEAD))) return failed(WHY_MEMORY);
 	if (!get(g_heads[0], there * HEAD)) return failed(WHY_CUT);
 	network_hang_up();
 	for (i = 0; i < there; i++)
