@@ -45,7 +45,8 @@ for at in range(section_list, section_list + section_count * LIST_ENTRY, LIST_EN
 print('digests of the original verified:', section_count)
 
 # ---- the sections of our program, their names with an H in front. Flags: 1 may be written, 2 loaded at the start, 4 code
-PROGRAM_FLAGS = {'.text': 0x16, '.rdata': 6, '.filmc': 0x14, '.filmr': 4, '.filmd': 5, '.filmz': 5}  # .film*: loaded when needed
+PROGRAM_FLAGS = {'.text': 0x16, '.rdata': 6, '.filmc': 0x14, '.filmr': 4, '.filmd': 5, '.filmz': 5,  # .film*: loaded when needed
+                 '.updc': 0x14, '.updr': 4, '.updd': 5, '.updz': 5}  # .upd*: the updater, the same
 pe = number(program, 0x3c)
 pe_count, optional_size = struct.unpack_from('<H', program, pe + 6)[0], struct.unpack_from('<H', program, pe + 20)[0]
 base = number(program, pe + 24 + 28)
@@ -111,11 +112,8 @@ CALL, JUMP, NOTHING = 0xe8, 0xe9, b'\x90'
 # the start of the program calls ours instead of the old main
 patch(0x15cb1, branch(CALL, 0x15cb1, 0x56960), branch(CALL, 0x15cb1, entry), 'start')
 
-# test build: the interrupt's call to CXnEnet::EnetRecv goes to the debug link first
-receive = in_map('port_enet_recv@16')
-if receive:
-    patch(0x1b366b, branch(CALL, 0x1b366b, 0x1b404b), branch(CALL, 0x1b366b, receive), 'network')
-    print('receive hook', hex(receive))
+# the interrupt's call to CXnEnet::EnetRecv goes to port/system/frame.c first, for the updater (and the test build's debug link)
+patch(0x1b366b, branch(CALL, 0x1b366b, 0x1b404b), branch(CALL, 0x1b366b, in_map('port_enet_recv@16')), 'network')
 
 # LoadHRTFFilter asked the sound chip for room before each of 16 words, a slow read every time: ask once for 24 free words (of 32), then
 # send them all

@@ -1,0 +1,297 @@
+/* The updater's work, in a thread of its own: a secure connection to the project's page, the newest version's head, and when the player
+   wants it the rest, made into the new program beside the running one. Nothing is sent but the request for the file. */
+#include "network.h"
+#include "patch.h"
+#include "port/update/update.h"
+#include "port/update/files.h"
+#include "port/system/version.h"
+#include "roots.h"
+#include <mbedtls/ctr_drbg.h>
+#include <mbedtls/entropy.h>
+#include <mbedtls/platform.h>
+#include <mbedtls/ssl.h>
+#include <string.h>
+#ifndef UPDATE_HOST
+#define UPDATE_HOST "combat-optimized.cuenot.io"
+#define UPDATE_ADDRESS UPDATE_HOST
+#define UPDATE_PORT 443
+#endif
+#define EXP __attribute__((stdcall))
+unsigned long EXP GetTickCount(void);
+int EXP XNetRandom(unsigned char *, unsigned);
+void port_log(char const *, ...);
+
+/* ---- memory: what the menu's level leaves unused. Pieces one after the other, free neighbours are joined */
+struct piece {
+	size_t size, free, pad[2];
+};
+static struct piece *g_pool, *g_end;
+#define NEXT(p) ((struct piece *)((char *)(p) + (p)->size))
+void *update_new(size_t n)
+{
+	struct piece *p, *q;
+	if (n > 1u << 28) return 0;
+	n = ((n + 15) & ~15u) + sizeof *p;
+	for (p = g_pool; p < g_end; p = NEXT(p))
+	{
+		if (!p->free) continue;
+		while ((q = NEXT(p)) < g_end && q->free) p->size += q->size;
+		if (p->size < n) continue;
+		if (p->size >= n + 64)
+		{
+			q = (struct piece *)((char *)p + n);
+			q->size = p->size - n;
+			q->free = 1;
+			p->size = n;
+		}
+		p->free = 0;
+		return p + 1;
+	}
+	return 0;
+}
+void update_free(void *a)
+{
+	if (a) ((struct piece *)a - 1)->free = 1;
+}
+static void *zeros(size_t n, size_t k)
+{
+	void *p = k && n > (1u << 28) / k ? 0 : update_new(n * k);
+	if (p) memset(p, 0, n * k);
+	return p;
+}
+
+unsigned char update_copy[2][32768]; /* update.c, port_update_first */
+
+/* ---- the secure connection */
+static mbedtls_ssl_context g_tls;
+static mbedtls_ssl_config g_config;
+static mbedtls_x509_crt g_roots;
+static mbedtls_entropy_context g_entropy;
+static mbedtls_ctr_drbg_context g_random;
+static int chance(void *unused, unsigned char *to, size_t n, size_t *got)
+{
+	size_t i;
+	XNetRandom(to, (unsigned)n); /* the library's, which the keys of system link come from; and the clock on top */
+	for (i = 0; i < n; i++)
+	{
+		unsigned a, d;
+		__asm__ volatile("rdtsc" : "=a"(a), "=d"(d));
+		to[i] ^= (unsigned char)(a ^ a >> 7);
+	}
+	*got = n;
+	return 0;
+}
+static int failed(int why)
+{
+	port_update_why = why;
+	return 0;
+}
+static int secure_start(void)
+{
+	static int done;
+	if (done) return 1;
+	mbedtls_platform_set_calloc_free(zeros, update_free);
+	mbedtls_ssl_init(&g_tls);
+	mbedtls_ssl_config_init(&g_config);
+	mbedtls_x509_crt_init(&g_roots);
+	mbedtls_entropy_init(&g_entropy);
+	mbedtls_ctr_drbg_init(&g_random);
+	mbedtls_entropy_add_source(&g_entropy, chance, 0, 32, MBEDTLS_ENTROPY_SOURCE_STRONG);
+	if (mbedtls_ctr_drbg_seed(&g_random, mbedtls_entropy_func, &g_entropy, 0, 0)) return 0;
+#ifdef UPDATE_TEST_ROOT
+	{
+#include UPDATE_TEST_ROOT
+		if (mbedtls_x509_crt_parse_der_nocopy(&g_roots, test_root, sizeof test_root)) return 0;
+	}
+#endif
+	if (mbedtls_x509_crt_parse_der_nocopy(&g_roots, root_x1, sizeof root_x1) || mbedtls_x509_crt_parse_der_nocopy(&g_roots, root_x2, sizeof root_x2))
+		return 0;
+	if (mbedtls_ssl_config_defaults(&g_config, MBEDTLS_SSL_IS_CLIENT, MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT)) return 0;
+	mbedtls_ssl_conf_authmode(&g_config, MBEDTLS_SSL_VERIFY_REQUIRED);
+	/* dates are not looked at: a console whose clock ran out thinks it is 2000. The update's own signature does not depend on them */
+	mbedtls_ssl_conf_ca_chain(&g_config, &g_roots, 0);
+	mbedtls_ssl_conf_rng(&g_config, mbedtls_ctr_drbg_random, &g_random);
+	return done = !mbedtls_ssl_setup(&g_tls, &g_config);
+}
+static int put(unsigned char const *from, int n)
+{
+	while (n)
+	{
+		int r = mbedtls_ssl_write(&g_tls, from, n);
+		if (r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE) continue;
+		if (r <= 0) return 0;
+		from += r;
+		n -= r;
+	}
+	return 1;
+}
+static int get(unsigned char *to, size_t n)
+{
+	while (n)
+	{
+		int r = mbedtls_ssl_read(&g_tls, to, n);
+		if (r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE) continue;
+		if (r <= 0) return 0;
+		to += r;
+		n -= r;
+	}
+	return 1;
+}
+
+/* asks for the file and reads its head. Returns the whole size the server names, 0: failed */
+static size_t ask(unsigned char head[HEAD])
+{
+	static char const request[] = "GET /update.bin HTTP/1.0\r\nHost: " UPDATE_HOST "\r\nUser-Agent: combat-optimized\r\nConnection: close\r\n\r\n";
+	static char line[2048];
+	static char const name[] = "\ncontent-length:";
+	unsigned long t = GetTickCount();
+	size_t size = 0;
+	int n = 0, i, r;
+	r = network_open(UPDATE_ADDRESS, UPDATE_PORT, &port_update_stop);
+	port_log("update: network %d, %u ms", r, GetTickCount() - t);
+	if (r) return failed(r == NETWORK_NONE ? WHY_NETWORK : r == NETWORK_ADDRESS ? WHY_ADDRESS : r == NETWORK_NAME ? WHY_NAME : WHY_SERVER);
+	t = GetTickCount();
+	if (!secure_start()) return failed(WHY_MEMORY);
+	mbedtls_ssl_session_reset(&g_tls);
+	mbedtls_ssl_set_hostname(&g_tls, UPDATE_HOST);
+	mbedtls_ssl_set_bio(&g_tls, 0, network_send, network_receive, 0);
+	while ((r = mbedtls_ssl_handshake(&g_tls)))
+		if (r != MBEDTLS_ERR_SSL_WANT_READ && r != MBEDTLS_ERR_SSL_WANT_WRITE)
+		{
+			port_log("update: secure connection refused, -%x, %x", -r, mbedtls_ssl_get_verify_result(&g_tls));
+			return failed(WHY_SECURE);
+		}
+	port_log("update: secure, %u ms", GetTickCount() - t);
+	if (!put((unsigned char const *)request, sizeof request - 1)) return failed(WHY_CUT);
+	do
+	{
+		if (n == sizeof line - 1 || !get((unsigned char *)line + n, 1)) return failed(WHY_CUT);
+		if (line[n] >= 'A' && line[n] <= 'Z') line[n] += 32;
+		line[++n] = 0;
+	} while (n < 4 || memcmp(line + n - 4, "\r\n\r\n", 4));
+	if (n < 13 || memcmp(line, "http/1.", 7) || memcmp(line + 9, "200", 3)) return failed(WHY_FILE);
+	for (i = 0; i < n; i++)
+		if (!memcmp(line + i, name, sizeof name - 1))
+		{
+			for (i += sizeof name - 1; line[i] == ' '; i++);
+			while (line[i] >= '0' && line[i] <= '9' && size < 100000000) size = size * 10 + (line[i++] - '0');
+			break;
+		}
+	if (size < HEAD) return failed(WHY_FILE);
+	return get(head, HEAD) ? size : (size_t)failed(WHY_CUT);
+}
+static int head_good(unsigned char const *head, size_t size, struct update *u)
+{
+	u_result r = update_head(head, PORT_BUILD, u);
+	if (r == U_NOT_NEWER) return -1;
+	if (r != U_OK) return failed(r == U_SIGNATURE ? WHY_SIGNATURE : WHY_DAMAGED);
+	return size == HEAD + u->data_size ? 1 : failed(WHY_DAMAGED);
+}
+
+/* the player's original: as the page tells them to keep it, or under its first name when the game was put beside it */
+static unsigned char *original(struct update const *u)
+{
+	static char const *const names[] = { "default-original.xbe", "default.xbe" };
+	unsigned char *p = update_new(u->from_size + 1), sha[32];
+	file_name f;
+	int i;
+	if (!p) return failed(WHY_MEMORY), (unsigned char *)0;
+	for (i = 0; i < 2; i++)
+	{
+		void *h = file_beside(&f, names[i], "") ? file_open(&f, 0) : 0;
+		int n = h ? file_read(h, 0, p, u->from_size + 1) : 0;
+		if (h) NtClose(h);
+		if (n != (int)u->from_size) continue;
+		sha_of(p, n, sha);
+		if (!memcmp(sha, u->from_sha, 32)) return p;
+	}
+	update_free(p);
+	failed(WHY_ORIGINAL);
+	return 0;
+}
+static int store(unsigned char const *p, struct update const *u)
+{
+	enum { PIECE = 65536 };
+	file_name f, whole;
+	unsigned long at, n;
+	unsigned char sha[32], *back;
+	void *h;
+	int ok;
+	if (!file_beside(&f, 0, "-half.xbe") || !file_beside(&whole, 0, "-update.xbe") || !(h = file_open(&f, 1))) return failed(WHY_DRIVE);
+	for (ok = 1, at = 0; ok && at < u->to_size; at += n)
+	{
+		n = u->to_size - at < PIECE ? u->to_size - at : PIECE;
+		ok = file_write(h, at, p + at, n) && !port_update_stop;
+		port_update_done = 800 + 100 * (at >> 10) / (u->to_size >> 10);
+	}
+	ok = ok && file_flush(h);
+	NtClose(h);
+	if (ok && (back = update_new(u->to_size + 1)))
+	{
+		h = file_open(&f, 0);
+		ok = h && file_read(h, 0, back, u->to_size + 1) == (int)u->to_size;
+		if (h) NtClose(h);
+		if (ok) sha_of(back, u->to_size, sha), ok = !memcmp(sha, u->to_sha, 32);
+		update_free(back);
+	}
+	else ok = 0;
+	ok = ok && file_rename(&f, &whole);
+	if (!ok) file_delete(&f);
+	return ok ? 1 : failed(WHY_DRIVE);
+}
+
+static int whole_update(void)
+{
+	static unsigned char head[HEAD];
+	struct update u, now;
+	unsigned char *from, *data = 0, *to = 0;
+	unsigned long t, at, n;
+	size_t size = ask(head);
+	int r;
+	u_result made;
+	if (!size || !(r = head_good(head, size, &u))) return 0;
+	network_hang_up();
+	if (r < 0) return port_update_state = UPDATE_NEWEST;
+	if (!(from = original(&u))) return 0; /* said now, not after the download */
+	memcpy(port_update_version, u.version, sizeof u.version);
+	port_update_state = UPDATE_THERE;
+	while (!port_update_go)
+		if (!network_wait()) return 0;
+	port_update_state = UPDATE_FETCHING;
+	if (!(size = ask(head)) || (r = head_good(head, size, &now)) <= 0) return r < 0 ? failed(WHY_DAMAGED) : 0;
+	if (memcmp(&now, &u, sizeof u)) return failed(WHY_DAMAGED); /* another one was published in between */
+	if (!(data = update_new(u.data_size))) return failed(WHY_MEMORY);
+	for (t = GetTickCount(), at = 0; at < u.data_size; at += n)
+	{
+		n = u.data_size - at < 16384 ? u.data_size - at : 16384;
+		if (!get(data + at, n)) return failed(WHY_CUT);
+		port_update_done = 400 * (at >> 10) / (u.data_size >> 10);
+	}
+	port_log("update: %u KB fetched in %u ms", u.data_size >> 10, GetTickCount() - t);
+	network_hang_up();
+	port_update_state = UPDATE_MAKING;
+	t = GetTickCount();
+	made = update_make(&u, from, u.from_size, data, &to);
+	port_log("update: made in %u ms, %s", GetTickCount() - t, u_text(made));
+	if (made != U_OK) return failed(made == U_MEMORY ? WHY_MEMORY : WHY_DAMAGED);
+	port_update_state = UPDATE_WRITING;
+	t = GetTickCount();
+	if (port_update_stop || !store(to, &u)) return 0;
+	port_log("update: written in %u ms", GetTickCount() - t);
+	port_update_done = 1000;
+	return port_update_state = UPDATE_READY;
+}
+/* 0: this code must stay in memory */
+int port_update_work(unsigned long from, unsigned long to)
+{
+	g_pool = (struct piece *)((from + 15) & ~15ul);
+	g_end = (struct piece *)(to & ~15ul);
+	g_pool->size = (char *)g_end - (char *)g_pool;
+	g_pool->free = 1;
+	if (!whole_update())
+	{
+		port_log("update: over, reason %d, stopped %d", port_update_why, port_update_stop);
+		port_update_state = UPDATE_FAILED;
+	}
+	return network_close();
+}

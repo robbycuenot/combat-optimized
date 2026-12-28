@@ -51,7 +51,7 @@ cp -r opence/port/include/xdk xdk
 # the C library
 [ -n "$NXDK" ] || {
 	get nxdk "${NXDK_GIT:-https://github.com/XboxDev/nxdk.git}" $NX
-	git -C nxdk submodule -q update --init lib/pdclib
+	git -C nxdk submodule -q update --init lib/pdclib lib/net/lwip
 	export NXDK=$WORK/nxdk
 	sed -i '/lib\/net/d' $NXDK/Makefile	# not needed here, and its sources are not fetched
 	(

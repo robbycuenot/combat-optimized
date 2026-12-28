@@ -2,6 +2,7 @@
    Made in memory from copies of the game's own screens each time the main menu loads; the map is not changed on the disk.
    Copies are known by tag numbers of our own (port_tag in ui_widget_group.h). Included by ui_widget.c. */
 #include "port/system/version.h"
+#include "port/update/update.h"
 #include "port/memory/idle_pages.h"
 #define PORT_MM "ui\\shell\\main_menu\\"
 #define PORT_MP PORT_MM "multiplayer_type_select\\"
@@ -15,6 +16,9 @@ enum {
 	PORT_EVENT_SETUP_START,
 	PORT_EVENT_NOTHING,
 	PORT_EVENT_STOP,
+	PORT_EVENT_UPDATE,
+	PORT_EVENT_UPDATE_GO,
+	PORT_EVENT_UPDATE_BACK,
 	PORT_INPUT_SETTINGS = 200,
 	PORT_INPUT_DISPLAY,
 	PORT_INPUT_SETUP
@@ -34,6 +38,10 @@ enum {
 	W_version_header,
 	W_version_name,
 	W_version_text,
+	W_update_item,
+	W_update,
+	W_update_header,
+	W_update_text,
 	W_display,
 	W_display_header,
 	W_display_list,
@@ -69,6 +77,7 @@ enum {
 	T_yes,
 	T_work,
 	T_version,
+	T_update,
 	T_choice,
 	PORT_TAGS_USED = T_choice + PORT_ROWS
 };
@@ -78,10 +87,10 @@ void *port_tag_table[PORT_TAGS];
 static struct __declspec(align(4096)) {
 	struct ui_widget_definition widget[PORT_WIDGETS];
 	struct unicode_string_list_group_header list[PORT_TAGS_USED - PORT_WIDGETS];
-	struct unicode_string_list_string_reference ref[120];
-	wchar_t text[5000];
-	struct child_widget_reference child[102];
-	struct event_handler_reference event[30];
+	struct unicode_string_list_string_reference ref[128];
+	wchar_t text[5700];
+	struct child_widget_reference child[112];
+	struct event_handler_reference event[46];
 	struct game_data_input_reference input[3];
 } port_menus;
 struct idle_pages port_idle_menus = { &port_menus, sizeof port_menus };
@@ -96,16 +105,19 @@ static short port_refs, port_chars, port_children, port_events;
 static boolean port_screens_ok;
 static short port_choice[PORT_ROWS];
 static boolean port_keep_choices;
+static boolean port_update_wanted; /* the update page is open and its work not begun: that of the last time may still be ending */
 static float port_crop_x, port_crop_y;
 
-static char const *const port_text_items[] = { "PLAYER PROFILES", "DISPLAY SETTINGS", "ABOUT", NULL };
+static char const *const port_text_items[] = { "PLAYER PROFILES", "DISPLAY SETTINGS", "UPDATE", "ABOUT", NULL };
 static char const *const port_text_about[] = { "Change the name, controls and\rcolor of a player profile.",
-	"Set the resolution, smoothness\rand other picture options.", "The version of this game\rand who made it possible.", NULL };
+	"Set the resolution, smoothness\rand other picture options.", "Look for a new version\ron the internet.", "The version of this game\rand who made it possible.", NULL };
 #ifdef PORT_PLAYER
 #define PORT_VERSION_KIND ""
 #else
 #define PORT_VERSION_KIND " TEST"
 #endif
+/* room for the longest text of the update page, which is written each time it changes */
+static char const *const port_text_update[] = { "                                                                                                                                                                                                       ", NULL };
 static char const *const port_text_version[] = { "COMBAT-OPTIMIZED",
 	"Version " PORT_VERSION PORT_VERSION_KIND
 	"\rMade from Halo 01.10.12.2276\rcombat-optimized.cuenot.io\r \rAn unofficial project, not affiliated with\rMicrosoft, Bungie or Halo Studios.\r \rBuilt on the decompilation by punpckhdq and others.\rInspired by Grimdoomer's HD patch for Halo 2.",
@@ -296,7 +308,8 @@ static void port_screens_make(void)
 	port_copy(W_settings_list, PORT_MP "multiplayer_type_select_list")->extended_description_widget_tag.index = PORT_ID(W_about);
 	port_add(W_settings_list, PORT_ID(W_profiles_item), 0, -33);
 	port_add(W_settings_list, PORT_ID(W_display_item), 0, -33);
-	port_add(W_settings_list, PORT_ID(W_version_item), 0, -33);
+	port_add(W_settings_list, PORT_ID(W_update_item), 0, -33);
+	port_add(W_settings_list, PORT_ID(W_version_item), 0, 0);
 	port_updates(W_settings_list, 0, PORT_INPUT_SETTINGS);
 	port_copy(W_profiles_item, PORT_MP "multiplayer_type_coop_item");
 	port_label(W_profiles_item, T_items, 0);
@@ -306,8 +319,12 @@ static void port_screens_make(void)
 	port_label(W_display_item, T_items, 1);
 	port_on(W_display_item, _widget_event_button_a, open, 0, PORT_ID(W_display));
 	port_on(W_display_item, _widget_event_button_start, open, 0, PORT_ID(W_display));
+	port_copy(W_update_item, PORT_MP "multiplayer_type_conn_item");
+	port_label(W_update_item, T_items, 2);
+	port_on(W_update_item, _widget_event_button_a, open, 0, PORT_ID(W_update));
+	port_on(W_update_item, _widget_event_button_start, open, 0, PORT_ID(W_update));
 	port_copy(W_version_item, PORT_MP "multiplayer_type_conn_item");
-	port_label(W_version_item, T_items, 2);
+	port_label(W_version_item, T_items, 3);
 	port_on(W_version_item, _widget_event_button_a, open, 0, PORT_ID(W_version));
 	port_on(W_version_item, _widget_event_button_start, open, 0, PORT_ID(W_version));
 	port_copy(W_about, PORT_MP "multiplayer_type_list_ext_desc");
@@ -317,6 +334,18 @@ static void port_screens_make(void)
 	port_copy(W_about_text, PORT_MP "multiplayer_options_txt");
 	port_label(W_about_text, T_about, 0);
 
+	port_strings(T_update, port_text_update);
+	port_copy(W_update, PORT_PE "advanced_controls\\advanced_controls_screen");
+	port_add(W_update, PORT_ID(W_update_header), 0, 0);
+	port_add(W_update, PORT_ID(W_update_text), 0, -160);
+	port_on(W_update, _widget_event_created, run, PORT_EVENT_UPDATE, NONE);
+	port_on(W_update, _widget_event_button_a, run, PORT_EVENT_UPDATE_GO, NONE);
+	port_on(W_update, _widget_event_button_start, run, PORT_EVENT_UPDATE_GO, NONE);
+	port_on(W_update, _widget_event_button_b, run, PORT_EVENT_UPDATE_BACK, NONE);
+	port_on(W_update, _widget_event_button_back, run, PORT_EVENT_UPDATE_BACK, NONE);
+	port_copy(W_update_header, PORT_PE "header_profile_settings")->background_bitmap.index = NONE;
+	port_copy(W_update_text, PORT_PE "advanced_controls\\advanced_controls_help");
+	port_label(W_update_text, T_update, 0);
 	port_strings(T_version, port_text_version);
 	port_copy(W_version, PORT_PE "advanced_controls\\advanced_controls_screen");
 	port_add(W_version, PORT_ID(W_version_header), 0, 0);
@@ -529,6 +558,27 @@ boolean port_screen_event(struct widget_instance *widget, short function, boolea
 		ui_widget_launch_widget(widget, PORT_ID(W_work));
 		*widget_deleted = TRUE;
 	}
+	else if (function == PORT_EVENT_UPDATE)
+		port_update_wanted = TRUE;
+	else if (function == PORT_EVENT_UPDATE_GO)
+	{
+		if (port_update_state == UPDATE_THERE && !port_update_go)
+		{
+			port_update_go = 1;
+			ui_play_audio_feedback_sound(_audio_feedback_forward);
+		}
+	}
+	else if (function == PORT_EVENT_UPDATE_BACK)
+	{ /* the work ends by itself, port_update_frame waits for it */
+		port_update_wanted = FALSE;
+		port_update_stop = 1;
+		if (port_update_state != UPDATE_READY)
+		{
+			ui_play_audio_feedback_sound(_audio_feedback_backward);
+			widget_instance_go_back_to_previous(widget);
+			*widget_deleted = TRUE;
+		}
+	}
 	else if (function == PORT_EVENT_STOP)
 		port_first_start_stop();
 	else if (function == PORT_EVENT_RESTART)
@@ -568,6 +618,38 @@ void port_screen_input(struct widget_instance *list, short function)
 		about->children->next->parameters.text_box_parameters.string_list_index = i;
 	}
 }
+static void port_update_say(void)
+{
+	static char const *const why[] = {
+		"The network did not start.\rConnect the cable, then start the game again.", "The network gave this console no address.\rIs the cable connected?",
+		"The page was not found.\rIs the internet reachable?", "The page does not answer.\rTry again later.",
+		"The connection was not secure, so it was ended.", "There is no update on the page right now.\rTry again later.",
+		"The connection was cut off. Nothing was changed.\rTry again.", "The update is not signed by this project.\rNothing was changed.",
+		"Your original default.xbe is needed. Put it in\rthe game's folder as default-original.xbe.", "The update is damaged. Nothing was changed.\rTry again later.",
+		"There is not enough memory.\rStart the game again, then try once more.", "The hard drive could not be written.\rIs it full? Nothing was changed.",
+	};
+	char line[200];
+	struct unicode_string_list_string_reference *r = port_list[T_update - PORT_WIDGETS].string_references.address;
+	wchar_t *to = r->string.address;
+	int k;
+	switch (port_update_wanted ? UPDATE_LOOKING : port_update_state)
+	{
+	case UPDATE_LOOKING: snprintf(line, sizeof line, "Looking for a new version..."); break;
+	case UPDATE_NEWEST: snprintf(line, sizeof line, "You have the newest version, %s.\rPress B to go back.", PORT_VERSION); break;
+	case UPDATE_THERE:
+		snprintf(line, sizeof line, "Version %s is available. You have %s.\rPress A to install it, B to go back.", port_update_version, PORT_VERSION);
+		break;
+	case UPDATE_FETCHING: snprintf(line, sizeof line, "Downloading version %s.\rPress B to stop.", port_update_version); break;
+	case UPDATE_MAKING: snprintf(line, sizeof line, "Making version %s from your own game.", port_update_version); break;
+	case UPDATE_WRITING: snprintf(line, sizeof line, "Writing version %s to the hard drive.", port_update_version); break;
+	case UPDATE_READY: snprintf(line, sizeof line, "Version %s is ready.\rThe game starts again now.", port_update_version); break;
+	case UPDATE_FAILED: snprintf(line, sizeof line, "%s", why[port_update_why]); break;
+	default: line[0] = 0;
+	}
+	for (k = 0; line[k]; k++) to[k] = line[k];
+	to[k] = 0;
+	r->string.size = (k + 1) * sizeof(wchar_t);
+}
 /* part of a menu picture, at any size */
 static void port_piece(
 	char const *name, short frame, short sx, short sy, short sw, short sh, short x, short y, short w, short h, real alpha)
@@ -590,6 +672,21 @@ static void port_piece(
 	port_crop_x = port_crop_y = 0.f;
 }
 static void port_pause_draw(struct widget_instance *widget, point2d offset); /* settings_panel.h */
+static void port_bar(real *shown, real to, point2d offset, real a) /* how far: it glides from one step to the next */
+{
+	rectangle2d r;
+	*shown = to < *shown ? to : *shown + (to - *shown) * .05f;
+	r.x0 = offset.x + 68;
+	r.x1 = offset.x + 550;
+	r.y0 = offset.y + 232;
+	r.y1 = offset.y + 248;
+	draw_quad(&r, PIXEL32_FROM_ALPHA(fast_ftol(a * 160.f)) | 0x1c3f70);
+	r.x0 += 2;
+	r.y0 += 2;
+	r.y1 -= 2;
+	r.x1 = r.x0 + (short)(478 * *shown);
+	if (r.x1 > r.x0) draw_quad(&r, PIXEL32_FROM_ALPHA(fast_ftol(a * 255.f)) | 0x4aa0ff);
+}
 /* what has no picture of its own in the game: the titles, set in letters of its other titles, and the television of its split screen
    picture without the split */
 static void port_screen_draw(struct widget_instance *widget, point2d offset)
@@ -643,21 +740,27 @@ static void port_screen_draw(struct widget_instance *widget, point2d offset)
 		{
 			static real shown;
 			int left, picture;
-			real to = (port_first_start_film ? port_first_start_film_done(&left, &picture) : port_first_start_done) * .001f;
-			rectangle2d r; /* it glides from one step to the next */
-			shown = to < shown ? to : shown + (to - shown) * .05f;
-			r.x0 = offset.x + 68;
-			r.x1 = offset.x + 550;
-			r.y0 = offset.y + 232;
-			r.y1 = offset.y + 248;
-			draw_quad(&r, PIXEL32_FROM_ALPHA(fast_ftol(a * 160.f)) | 0x1c3f70);
-			r.x0 += 2;
-			r.y0 += 2;
-			r.y1 -= 2;
-			r.x1 = r.x0 + (short)(478 * shown);
-			if (r.x1 > r.x0) draw_quad(&r, PIXEL32_FROM_ALPHA(fast_ftol(a * 255.f)) | 0x4aa0ff);
+			port_bar(&shown, (port_first_start_film ? port_first_start_film_done(&left, &picture) : port_first_start_done) * .001f, offset, a);
 		}
 		break;
+	case W_update_header: /* U P D A T E, from three titles */
+		port_piece(title, 0, 0, 0, 28, 59, x, y, 28, 59, a);
+		port_piece(play, 0, 57, 0, 23, 59, x + 28, y, 23, 59, a);
+		port_piece(title, 0, 112, 0, 22, 59, x + 51, y, 22, 59, a);
+		port_piece(title, 0, 50, 0, 22, 59, x + 73, y, 22, 59, a);
+		port_piece(PORT_MM "solo_level_select\\header_load_level", 0, 69, 0, 23, 59, x + 95, y, 23, 59, a);
+		port_piece(title, 0, 80, 0, 21, 59, x + 118, y, 21, 59, a);
+		port_piece(title, 0, 28, 0, 22, 59, x + 139, y, 22, 59, a);
+		port_piece(title, 0, 415, 0, 40, 59, x + 161, y, 40, 59, a);
+		break;
+	case W_update:
+		if (port_update_state >= UPDATE_FETCHING && port_update_state <= UPDATE_READY)
+		{
+			static real shown;
+			port_bar(&shown, port_update_done * .001f, offset, a);
+		}
+		break;
+	case W_update_text: port_update_say(); break;
 	case W_work_text:
 		if (port_first_start_film)
 		{
@@ -692,7 +795,7 @@ static void port_screen_draw(struct widget_instance *widget, point2d offset)
 		{
 			x = offset.x + 334;
 			y = offset.y + 92;
-			if (widget->children->next && widget->children->next->parameters.text_box_parameters.string_list_index == 2)
+			if (widget->children->next && widget->children->next->parameters.text_box_parameters.string_list_index >= 2)
 			{
 				port_piece(PORT_MM "halo_logo", 0, 0, 0, 640, 256, offset.x + 281, y + 33, 300, 120, a);
 				break;
@@ -703,6 +806,22 @@ static void port_screen_draw(struct widget_instance *widget, point2d offset)
 		}
 		break;
 	}
+}
+/* every picture: gives the updater's thread its turn, and ends its work when the page has closed */
+static void port_update_frame(void)
+{
+	static unsigned long since;
+	if (!port_update_state)
+	{
+		if (port_update_wanted) port_update_open();
+		port_update_wanted = FALSE;
+		return;
+	}
+	attract_mode_reset_timer();
+	if (port_update_state != UPDATE_READY) since = widget_globals.current_system_milliseconds;
+	else if (widget_globals.current_system_milliseconds - since > 2500) port_update_restart(); /* long enough to be read */
+	if (port_update_stop && port_update_state != UPDATE_READY) port_update_over();
+	if (port_update_state != UPDATE_THERE && port_update_state != UPDATE_NEWEST && port_update_state < UPDATE_READY) Sleep(27); /* as port_setup_frame */
 }
 /* every picture: the setup is over, the menu may open */
 static void port_setup_frame(void)

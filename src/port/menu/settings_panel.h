@@ -218,5 +218,6 @@ static void port_menu_frame(void)
 {
 	port_menus_give(FALSE);
 	port_setup_frame();
+	port_update_frame();
 	if (!we_are_at_the_main_menu && game_time_get() > 90) port_settings_proven();
 }

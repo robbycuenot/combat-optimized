@@ -214,11 +214,12 @@ static struct section *section(char const *name)
 	}
 	return 0;
 }
-static int film_code(int on)
+/* the program's sections whose names begin so: into memory or out of it */
+int port_sections(char const *start, int on)
 {
-	struct section *s = section("Hfilm");
+	struct section *s = section(start);
 	int ok = s != 0;
-	for (; s && s->name[0] == 'H' && s->name[1] == 'f' && s->name[2] == 'i'; s++)
+	for (; s && s->name[0] == start[0] && s->name[1] == start[1] && s->name[2] == start[2]; s++)
 		if (on ? XeLoadSection(s) < 0 : s->wanted > 0 && XeUnloadSection(s) < 0)
 		{
 			port_log("setup: section %s: failed", s->name);
@@ -318,7 +319,7 @@ static int film(void) /* the state to end with */
 	g_film_first = film_cost(g_job.track, g_job.picture);
 	g_film_start = GetTickCount();
 	port_first_start_film = 1;
-	if (!film_code(1)) r = FILM_MEMORY;
+	if (!port_sections("Hfilm", 1)) r = FILM_MEMORY;
 	while (r == FILM_OK && d->done[1] != FILM_PICTURES) /* the film's own pictures first: with those it can be played */
 	{
 		g_job.track = d->done[0] == FILM_PICTURES;
@@ -327,7 +328,7 @@ static int film(void) /* the state to end with */
 		port_log("setup: film, track %d: %u pictures, %u bytes, %u ms, result %d", g_job.track + 1, d->done[g_job.track],
 			d->end[g_job.track] - d->from[g_job.track], GetTickCount() - t, r);
 	}
-	film_code(0);
+	port_sections("Hfilm", 0);
 	port_first_start_film = 0;
 	if (d->done[0] == FILM_PICTURES)
 	{

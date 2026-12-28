@@ -1,0 +1,134 @@
+/* the part of the updater that is always there: see update.h */
+#include "port/update/update.h"
+#include "port/update/files.h"
+#include "port/system/port.h"
+typedef unsigned char u8;
+typedef unsigned long u32;
+#define EXP __stdcall
+void *EXP CreateThread(void *, u32, u32(EXP *)(void *), void *, u32, u32 *);
+int EXP SetThreadPriority(void *, int);
+int EXP CloseHandle(void *);
+int port_sections(char const *start, int on);
+int port_first_start_idle(u32 *from, u32 *to);
+void port_first_start_idle_end(void);
+void port_restart_as(char const *file);
+int port_update_work(u32 from, u32 to); /* work.c */
+void port_log(char const *, ...);
+int memcmp(void const *, void const *, unsigned);
+
+int volatile port_update_state, port_update_why, port_update_done, port_update_go, port_update_stop;
+char port_update_version[20];
+void (*volatile port_update_receive)(u8 const *frame, int size); /* network.c, while it is loaded */
+static u32 g_from, g_to;
+static int volatile g_ended; /* 1: at an end, 2: but the network chip still needs its memory */
+
+static u32 EXP work(void *unused)
+{
+	g_ended = port_update_work(g_from, g_to) ? 1 : 2;
+	return 0;
+}
+void port_update_open(void)
+{
+	void *h = 0;
+	if (port_update_state) return;
+	port_log("update: page opened");
+	port_update_state = UPDATE_LOOKING;
+	port_update_done = port_update_go = port_update_stop = g_ended = 0;
+	if (!port_first_start_idle(&g_from, &g_to))
+		port_update_why = WHY_MEMORY;
+	else if (!port_sections("Hupd", 1) || !(h = CreateThread(0, 65536, work, 0, 0, 0)))
+		port_update_why = WHY_MEMORY;
+	if (!h)
+	{
+		port_update_state = UPDATE_FAILED;
+		g_ended = 1;
+		return;
+	}
+	SetThreadPriority(h, -1);
+	CloseHandle(h);
+}
+int port_update_over(void)
+{
+	port_update_stop = 1;
+	if (!port_update_state) return 1;
+	if (!g_ended) return 0;
+	if (g_ended == 1) port_sections("Hupd", 0);
+	port_first_start_idle_end();
+	port_log("update: page closed, %d", g_ended);
+	port_update_state = UPDATE_NOTHING;
+	return 1;
+}
+#define MARK "-update"
+void port_update_restart(void)
+{
+	file_name f;
+	int i, at = 0;
+	file_beside(&f, 0, MARK ".xbe");
+	for (i = 0; f.s[i]; i++)
+		if (f.s[i] == '\\') at = i + 1;
+	port_restart_as(f.s + at);
+}
+
+/* ---- the new version runs as NAME-update.xbe. It keeps the old NAME.xbe as NAME-previous.xbe and puts itself in its place: a program
+   cannot replace itself while it runs, and this way the old one goes only when the new one has started. Each copy is written under another
+   name, read again and compared; until the last step the old one is whole */
+extern u8 update_copy[2][32768]; /* work.c: only in memory while it is used */
+#define g_a update_copy[0]
+#define g_b update_copy[1]
+static int same(file_name const *one, file_name const *other)
+{
+	void *f = file_open(one, 0), *t = file_open(other, 0);
+	int n, ok = f && t;
+	u32 at;
+	for (at = 0; ok; at += n)
+	{
+		n = file_read(f, at, g_a, sizeof g_a);
+		ok = file_read(t, at, g_b, sizeof g_b) == n && !memcmp(g_a, g_b, n);
+		if (n <= 0) break;
+	}
+	if (t) NtClose(t);
+	if (f) NtClose(f);
+	return ok && at > 0;
+}
+static int copy(file_name const *from, file_name const *to)
+{
+	void *f = file_open(from, 0), *t = f ? file_open(to, 1) : 0;
+	int n, ok = t != 0;
+	u32 at = 0;
+	while (ok && (n = file_read(f, at, g_a, sizeof g_a)) > 0)
+	{
+		ok = file_write(t, at, g_a, n);
+		at += n;
+	}
+	ok = ok && at > 0 && file_flush(t);
+	if (t) NtClose(t);
+	if (f) NtClose(f);
+	return ok && same(from, to);
+}
+void port_update_first(void)
+{
+	static file_name me, place, before, half;
+	static int done; /* the mode is chosen more than once at a start */
+	int i, n, cut, step = 0;
+	if (done++) return;
+	if (!file_beside(&me, 0, ".xbe")) return;
+	for (n = 0; me.s[n]; n++);
+	cut = n - (int)(sizeof MARK ".xbe" - 1);
+	if (cut > 0 && !memcmp(me.s + cut, MARK ".xbe", sizeof MARK ".xbe" - 1))
+	{
+		snprintf(place.s, sizeof place.s, "%.*s.xbe", cut, me.s);
+		snprintf(before.s, sizeof before.s, "%.*s-previous.xbe", cut, me.s);
+		snprintf(half.s, sizeof half.s, "%.*s-half.xbe", cut, me.s);
+		if (!port_sections("Hupdz", 1)) return;
+		if (same(&me, &place)) step = 2; /* started under this name once more: it is in its place, and the old one is kept already */
+		else if (copy(&place, &half) && file_rename(&half, &before)) step = 1;
+		if (step == 1 && copy(&me, &half) && file_rename(&half, &place)) step = 2;
+		if (step != 2) file_delete(&half);
+		port_sections("Hupdz", 0);
+		port_log("update: %s", step == 2 ? "in its place" : step ? "could not take its place" : "the old version could not be kept");
+		return;
+	}
+	/* started from its place: the file it came as is no longer needed */
+	for (i = 0; i < 2; i++)
+		if (file_beside(&half, 0, i ? "-half.xbe" : MARK ".xbe")) file_delete(&half);
+}

@@ -1,0 +1,10 @@
+#pragma once
+#include <stddef.h>
+enum { NETWORK_PATIENCE = 12000 }; /* milliseconds without an answer */
+enum { NETWORK_OK, NETWORK_NONE, NETWORK_ADDRESS, NETWORK_NAME, NETWORK_SERVER };
+int network_open(char const *host, int port, int volatile *stop);
+int network_wait(void); /* keeps the network going for a moment; 0: stop */
+void network_hang_up(void); /* ends the connection */
+int network_close(void); /* ends everything */
+int network_send(void *, unsigned char const *, size_t); /* both as mbedTLS wants them */
+int network_receive(void *, unsigned char *, size_t);

@@ -278,10 +278,22 @@ static void phase_only(int id)
 }
 
 /* ---- network. PORT_PLAYER, the build for players (build.sh), has no debug link, no commands, no bot and no benchmark */
+extern void (*volatile port_update_receive)(u8 const *frame, int size);		/* port/update/update.c */
 #ifdef PORT_PLAYER
 void port_net_send(int type, void const *d, int n) {}
 void port_net_log(char const *s, int n) {}
 #define PORT_LISTENED 0
+struct packet {
+	u8 *data;
+	u16 len, flags;
+};
+/* replaces the call to CXnEnet::EnetRecv in the receive interrupt (see mkxbe.py): while the update page is open its network sees every frame too */
+void __fastcall port_enet_recv(void *net, int edx, struct packet *p, u32 type)
+{
+	void (*look)(u8 const *, int) = port_update_receive;
+	if (look) look(p->data - 14, p->len + 14);
+	((void (__fastcall *)(void *, int, struct packet *, u32))0x1b404b)(net, 0, p, type);
+}
 #else
 #define PORT_LISTENED g_peer.known
 struct packet {
@@ -400,6 +412,8 @@ void __fastcall port_enet_recv(void *net, int edx, struct packet *p, u32 type)
 {
 	u8 *d = p->data;
 	int n = p->len;
+	void (*look)(u8 const *, int) = port_update_receive;
+	if (look) look(d - 14, n + 14);
 	/* the library never answers ARP; a router needs it to */
 	if ((type & 0xffff) == 0x0608 && n >= 28 && d[7] == 1 && !memcmp(d + 24, g_ip, 4))
 	{

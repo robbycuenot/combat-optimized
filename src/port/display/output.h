@@ -24,6 +24,7 @@ static void port_choose_mode(D3DPRESENT_PARAMETERS *p)
 {
 	unsigned long caps = D3D_DISPLAY_CAPABILITIES();
 	port_hd = 0;
+	{ void port_update_first(void); port_update_first(); }
 	port_settings_load();
 	port_running[0] = port_set[S_size];
 	port_running[1] = port_set[S_shape];

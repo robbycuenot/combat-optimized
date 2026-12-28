@@ -144,19 +144,10 @@ void port_settings_proven(void)
 int port_settings_restart_needed(void) { return port_set[S_size] != port_running[0] || port_set[S_shape] != port_running[1]; }
 /* starts this same file again; its name comes from the kernel (build/mkxbe.py adds XeImageFileName to the game's list of kernel functions)
  */
-void port_settings_restart(void)
+void port_restart_as(char const *file) /* a program in the game's folder */
 {
-	struct kernel_string *n = XeImageFileName;
 	char path[128];
-	int i, at = 0;
-	if (!n->text || !n->length)
-	{
-		port_log("no name to start again");
-		return;
-	}
-	for (i = 0; i < n->length; i++)
-		if (n->text[i] == '\\') at = i + 1;
-	snprintf(path, sizeof path, "D:\\%.*s", n->length - at, n->text + at);
+	snprintf(path, sizeof path, "D:\\%s", file);
 	port_set[S_trial] = direct_mode();
 	port_settings_save();
 	port_stall_finish(); /* a checkpoint is still being written behind the game */
@@ -166,6 +157,21 @@ void port_settings_restart(void)
 	port_clock_stock();
 	port_large_off();
 	port_log("that failed: %u", XLaunchNewImageA(path, 0));
+}
+void port_settings_restart(void)
+{
+	struct kernel_string *n = XeImageFileName;
+	char file[96];
+	int i, at = 0;
+	if (!n->text || !n->length)
+	{
+		port_log("no name to start again");
+		return;
+	}
+	for (i = 0; i < n->length; i++)
+		if (n->text[i] == '\\') at = i + 1;
+	snprintf(file, sizeof file, "%.*s", n->length - at, n->text + at);
+	port_restart_as(file);
 }
 void port_flush_file(void *h)
 {

@@ -8,6 +8,7 @@ import glob
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -44,7 +45,7 @@ SKIP = re.compile(r'libtiff|ai_debug\.c|tiff_file|linker_common')
 # our files that see none of the game's headers
 ALONE = ['port/system/kernel_glue.c', 'port/system/log_and_crash.c', 'port/system/frame.c', 'port/system/fast_libc.c',
          'port/chip/corner_lists.c', 'port/chip/d3d_fast.c', 'port/menu/display_settings.c', 'port/menu/first_start.c',
-         'port/film/film_play.c', 'port/film/film_make.c']
+         'port/film/film_play.c', 'port/film/film_make.c', 'port/update/update.c']
 project = json.load(open('halo/config/config.json'))['projects'][0]
 sources = ['halo/' + o['name'] for o in project['objects'] if o['status'] != 'MISSING' and not SKIP.search(o['name'])]
 sources += ['port/system/common_symbols.c'] + ALONE
@@ -180,6 +181,52 @@ if failed:
     sys.exit('error: %d files do not compile' % len(failed))
 objects = [r[3] for r in results]
 
+# ---- the updater and its libraries: in sections of their own, .upd*, which are in memory only while its page is open
+UPDATER = ['port/update/' + f for f in ('work.c', 'network.c', 'patch.c')]
+LWIP, TLS, ZLIB = NXDK + '/lib/net/lwip/src', 'opence/port/third_party/mbedtls', 'opence/port/third_party/zlib'
+UPDATER += [LWIP + '/core/%s.c' % f for f in ('init', 'def', 'dns', 'inet_chksum', 'ip', 'mem', 'memp', 'netif', 'pbuf', 'tcp', 'tcp_in',
+                                              'tcp_out', 'timeouts', 'udp', 'ipv4/dhcp', 'ipv4/etharp', 'ipv4/icmp', 'ipv4/ip4',
+                                              'ipv4/ip4_addr', 'ipv4/ip4_frag')]
+UPDATER += [LWIP + '/netif/ethernet.c', *(ZLIB + '/%s.c' % f for f in ('inflate', 'inffast', 'inftrees', 'adler32', 'crc32', 'zutil'))]
+UPDATER += sorted(glob.glob(TLS + '/library/*.c'))
+# the target "gnu" keeps strings and constants private to each file. With "msvc" the game could be given the updater's copy of one
+UPDATER_FLAGS = ['clang', '--target=i386-pc-windows-gnu', '-march=pentium3', '-Os', '-std=gnu11', '-ffreestanding', '-fno-common',
+                 '-ffunction-sections', '-fdata-sections', '-fno-asynchronous-unwind-tables', '-fno-strict-aliasing', '-fwrapv',
+                 '-fomit-frame-pointer', '-mno-stack-arg-probe', '-fms-extensions', '-w', '-nostdinc', '-U_WIN32', '-U__MINGW32__', '-DZ_SOLO', '-DZ_PREFIX', '-Dz_errmsg=update_z_errmsg',
+                 '-DMBEDTLS_CONFIG_FILE="tls_config.h"', '-Iport/update', '-I.', '-I' + LWIP + '/include', '-I' + TLS + '/include',
+                 '-I' + TLS + '/library', '-I' + ZLIB, *isystem(nxdk_folders), *os.environ.get('UPDATE_TEST', '').split()]
+SECTIONS = {'.text': '.updc', '.rdata': '.updr', '.data': '.updd', '.bss': '.updz'}
+
+
+def rename_sections(path):
+    data = bytearray(open(path, 'rb').read())
+    count, symbols_at, symbols = struct.unpack_from('<H', data, 2)[0], *struct.unpack_from('<II', data, 8)
+    for at in range(20, 20 + 40 * count, 40):
+        name = bytes(data[at:at + 8]).rstrip(b'\0').decode()
+        if name[0] == '/':
+            name = data[symbols_at + 18 * symbols + int(name[1:]):].split(b'\0')[0].decode()
+        name = SECTIONS.get(name.split('$')[0])
+        if name:
+            data[at:at + 8] = name.encode().ljust(8, b'\0')
+    open(path, 'wb').write(data)
+
+
+def compile_updater(source):
+    object_file = 'obj/upd_' + os.path.basename(source)[:-2] + '.obj'
+    more = ['-O2'] if source.endswith(('patch.c', 'inffast.c', 'bignum_core.c', 'chacha20.c', 'poly1305.c')) else []
+    done = run(*UPDATER_FLAGS, *more, '-c', source, '-o', object_file)
+    if not done.returncode:
+        rename_sections(object_file)
+    return source, done.returncode, done.stderr, object_file
+
+
+results = list(ThreadPoolExecutor(12).map(compile_updater, UPDATER))
+for source, _, errors, _ in [r for r in results if r[1]]:
+    print(source, '\n'.join(line for line in errors.splitlines() if 'error:' in line)[:600])
+if any(r[1] for r in results):
+    sys.exit('error: the updater does not compile')
+objects += [r[3] for r in results]
+
 # ---- what our program uses and does not have, it finds in the libraries of the player's file, at a fixed address
 LIBRARY = json.load(open('libsyms.json'))
 LIBRARY.update({
@@ -230,9 +277,8 @@ json.dump(bound, open('out/bound.json', 'w'), indent=0)
 open('out/rsp', 'w').write('\n'.join(objects + ['out/abs.obj']))
 if os.path.exists('out/halo.exe'):
     os.remove('out/halo.exe')  # a failed link must not leave the old program
-debug_link = [] if '-DPORT_PLAYER' in FLAGS else ['/include:@port_enet_recv@16']
 linked = run('lld-link', '/nologo', '/entry:port_main', '/subsystem:console', '/base:%#x' % BASE, '/fixed', '/safeseh:no',
-             '/alternatename:?error@@YAXFPBDZZ=_error', *debug_link, '/include:_port_xdk_hooks', '/opt:ref', '/opt:noicf',
+             '/alternatename:?error@@YAXFPBDZZ=_error', '/include:@port_enet_recv@16', '/include:_port_xdk_hooks', '/opt:ref', '/opt:noicf',
              '/nodefaultlib', '/out:out/halo.exe', '/map:out/halo.map', '/errorlimit:0', *LINK, '@out/rsp',
              NXDK + '/lib/libpdclib.lib', NXDK + '/lib/libxboxrt.lib')
 undefined = re.findall(r'undefined symbol: (.*)', linked.stderr)
