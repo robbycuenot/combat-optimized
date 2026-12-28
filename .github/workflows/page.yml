@@ -1,0 +1,23 @@
+# The patcher's page. The patch itself comes from the newest release, never from the repository
+name: page
+on:
+  push: { branches: [main], paths: [patcher/**, .github/workflows/page.yml] }
+  release: { types: [published] }
+  workflow_dispatch:
+permissions: { contents: read, pages: write, id-token: write }
+concurrency: { group: page }
+jobs:
+  page:
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.put.outputs.page_url }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          mkdir site; cp patcher/index.html patcher/patch.js site/
+          if gh release view >/dev/null 2>&1; then gh release download --pattern patch-data.js --dir site; else echo "no release yet"; fi
+          ls -la site
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: site }
+      - id: put
+        uses: actions/deploy-pages@v5
