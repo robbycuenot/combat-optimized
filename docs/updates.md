@@ -1,13 +1,13 @@
 # Updates in the game
 
-SETTINGS, UPDATE looks for a new version on https://combat-optimized.cuenot.io, and installs it when the player presses A. Nothing happens without the player, and nothing is sent but the request for the file.
+SETTINGS, UPDATE looks for a new version on https://combat-optimized.cuenot.io, and installs it when the player presses A. The newest is chosen already; left and right choose another one, also an older one. Nothing happens without the player, and nothing is sent but the request for the file.
 
 ## What happens
 
-1. The game fetches the first 640 bytes of `update.bin`: which version it is, and a signature.
-2. If it is newer, and the player's original is there (`default-original.xbe`, or `default.xbe` when our program has another name), it asks.
-3. It fetches the patch, makes the new program from the original in memory, and writes it as `NAME-update.xbe` beside the running `NAME.xbe`. No game data is downloaded.
-4. It starts `NAME-update.xbe`. That keeps the old program as `NAME-previous.xbe` and puts itself in its place (`port_update_first`). A program cannot replace itself while it runs. The next start from `NAME.xbe` deletes `NAME-update.xbe`.
+1. The game fetches `versions.bin`: for each version 640 bytes that say what it is, with a signature. It lists the 16 newest, and asks.
+2. It looks for the player's original (`default-original.xbe`, or `default.xbe` when our program has another name).
+3. It fetches `update-VERSION.bin`, which must begin with the same 640 bytes and holds the patch, makes the new program from the original in memory, and writes it as `NAME-update.xbe` beside the running `NAME.xbe`. No game data is downloaded.
+4. It starts `NAME-update.xbe`. That keeps the old program as `NAME-previous.xbe` and puts itself in its place (`port_update_first`). A program cannot replace itself while it runs. The next start from `NAME.xbe` deletes `NAME-update.xbe`. If the player installs yet another version before that, it is `NAME-update2.xbe`.
 
 Every file is written under another name, read again and compared before it gets its real name.
 
@@ -16,7 +16,7 @@ Every file is written under another name, read again and compared before it gets
 | Case | What happens |
 |---|---|
 | Update not signed with our key, or changed | refused before anything in it is used |
-| Older or the same version | "You have the newest version" |
+| No newer version | "You have the newest version". An older one is installed only when the player chooses it |
 | Download damaged or cut off, wrong certificate, silent server | said, nothing is changed |
 | Original missing or another version | said before the download |
 | The result differs from what was signed | thrown away |
@@ -40,6 +40,6 @@ Two locks: HTTPS (the page's certificate must come from Let's Encrypt), and our 
 
 ## Publishing an update
 
-    python3 patcher/make_update.py make KEY.pem patcher/patch-data.js BUILD update.bin
+    python3 patcher/make_update.py make KEY.pem patcher/patch-data.js update.bin
 
-`update.bin` goes to the release beside `patch-data.js`, and the page's workflow puts it on the page. The private key stays with the maintainer. Whoever has it can install programs on players' consoles; if it is lost, players need the patcher once more.
+`update.bin` goes to the release beside `patch-data.js`. The page's workflow puts those of all releases on the page and makes the list. To withdraw a version, delete `update.bin` from its release and start the workflow. The list as a whole is not signed: whoever controls the page could leave versions out, but not add or change one. Versions before 0.84.0 cannot be offered, because they do not know how to take the old program's place. The private key stays with the maintainer. Whoever has it can install programs on players' consoles; if it is lost, players need the patcher once more.

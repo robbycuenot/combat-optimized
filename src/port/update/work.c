@@ -1,5 +1,5 @@
-/* The updater's work, in a thread of its own: a secure connection to the project's page, the newest version's head, and when the player
-   wants it the rest, made into the new program beside the running one. Nothing is sent but the request for the file. */
+/* The updater's work, in a thread of its own: a secure connection to the project's page, the list of versions, and when the player
+   wants one its patch, made into the new program beside the running one. Nothing is sent but the request for the file. */
 #include "network.h"
 #include "patch.h"
 #include "port/update/update.h"
@@ -20,6 +20,7 @@
 unsigned long EXP GetTickCount(void);
 int EXP XNetRandom(unsigned char *, unsigned);
 void port_log(char const *, ...);
+int snprintf(char *, unsigned, char const *, ...);
 
 /* ---- memory: what the menu's level leaves unused. Pieces one after the other, free neighbours are joined */
 struct piece {
@@ -138,11 +139,11 @@ static int get(unsigned char *to, size_t n)
 	return 1;
 }
 
-/* asks for the file and reads its head. Returns the whole size the server names, 0: failed */
-static size_t ask(unsigned char head[HEAD])
+/* asks for /NAME.bin. Returns the size the server names, 0: failed */
+static size_t ask(char const *file)
 {
-	static char const request[] = "GET /update.bin HTTP/1.0\r\nHost: " UPDATE_HOST "\r\nUser-Agent: combat-optimized\r\nConnection: close\r\n\r\n";
-	static char line[2048];
+	static char const form[] = "GET /%s.bin HTTP/1.0\r\nHost: " UPDATE_HOST "\r\nUser-Agent: combat-optimized\r\nConnection: close\r\n\r\n";
+	static char line[2048], request[256];
 	static char const name[] = "\ncontent-length:";
 	unsigned long t = GetTickCount();
 	size_t size = 0;
@@ -162,7 +163,8 @@ static size_t ask(unsigned char head[HEAD])
 			return failed(WHY_SECURE);
 		}
 	port_log("update: secure, %u ms", GetTickCount() - t);
-	if (!put((unsigned char const *)request, sizeof request - 1)) return failed(WHY_CUT);
+	snprintf(request, sizeof request, form, file);
+	if (!put((unsigned char const *)request, strlen(request))) return failed(WHY_CUT);
 	do
 	{
 		if (n == sizeof line - 1 || !get((unsigned char *)line + n, 1)) return failed(WHY_CUT);
@@ -177,15 +179,56 @@ static size_t ask(unsigned char head[HEAD])
 			while (line[i] >= '0' && line[i] <= '9' && size < 100000000) size = size * 10 + (line[i++] - '0');
 			break;
 		}
-	if (size < HEAD) return failed(WHY_FILE);
-	return get(head, HEAD) ? size : (size_t)failed(WHY_CUT);
+	return size < HEAD ? failed(WHY_FILE) : size;
 }
-static int head_good(unsigned char const *head, size_t size, struct update *u)
+/* the versions to choose from. versions.bin is the heads of their files, one after the other: each has its own signature. The running version
+   is put among them when it is not there, without a file */
+static unsigned char g_heads[UPDATE_VERSIONS][HEAD];
+static struct choice {
+	struct update u;
+	unsigned char const *head;
+} g_choice[UPDATE_VERSIONS + 1];
+static int choice_add(int n, struct update const *u, unsigned char const *head)
 {
-	u_result r = update_head(head, PORT_BUILD, u);
-	if (r == U_NOT_NEWER) return -1;
-	if (r != U_OK) return failed(r == U_SIGNATURE ? WHY_SIGNATURE : WHY_DAMAGED);
-	return size == HEAD + u->data_size ? 1 : failed(WHY_DAMAGED);
+	int i, k;
+	for (i = 0; i < n && g_choice[i].u.build > u->build; i++);
+	if (i < n && g_choice[i].u.build == u->build) return n;
+	for (k = n; k > i; k--) g_choice[k] = g_choice[k - 1];
+	g_choice[i].u = *u;
+	g_choice[i].head = head;
+	return n + 1;
+}
+static int versions(void)
+{
+	size_t size = ask("versions");
+	struct update u;
+	int i, n = 0, there;
+	char const *c;
+	if (!size) return 0;
+	if (size % HEAD) return failed(WHY_DAMAGED);
+	there = size / HEAD < UPDATE_VERSIONS ? size / HEAD : UPDATE_VERSIONS; /* the newest are first */
+	if (!get(g_heads[0], there * HEAD)) return failed(WHY_CUT);
+	network_hang_up();
+	for (i = 0; i < there; i++)
+	{
+		u_result r = update_head(g_heads[i], &u);
+		if (r == U_FORMAT) continue;
+		if (r != U_OK) return failed(r == U_SIGNATURE ? WHY_SIGNATURE : WHY_DAMAGED);
+		for (c = u.version; *c >= '0' && *c <= '9' || *c == '.'; c++); /* it becomes part of a file's name */
+		if (*c || c == u.version) return failed(WHY_DAMAGED);
+		n = choice_add(n, &u, g_heads[i]);
+	}
+	memset(&u, 0, sizeof u);
+	u.build = PORT_BUILD;
+	memcpy(u.version, PORT_VERSION, sizeof PORT_VERSION);
+	n = choice_add(n, &u, 0);
+	for (i = 0; i < n; i++)
+	{
+		port_update_list[i].build = g_choice[i].u.build;
+		memcpy(port_update_list[i].name, g_choice[i].u.version, sizeof g_choice[i].u.version);
+	}
+	port_log("update: %d versions, the newest is %s", n, g_choice[0].u.version);
+	return port_update_count = n;
 }
 
 /* the player's original: as the page tells them to keep it, or under its first name when the game was put beside it */
@@ -217,7 +260,7 @@ static int store(unsigned char const *p, struct update const *u)
 	unsigned char sha[32], *back;
 	void *h;
 	int ok;
-	if (!file_beside(&f, 0, "-half.xbe") || !file_beside(&whole, 0, "-update.xbe") || !(h = file_open(&f, 1))) return failed(WHY_DRIVE);
+	if (!file_beside(&f, 0, "-half.xbe") || !file_next(&whole) || !(h = file_open(&f, 1))) return failed(WHY_DRIVE);
 	for (ok = 1, at = 0; ok && at < u->to_size; at += n)
 	{
 		n = u->to_size - at < PIECE ? u->to_size - at : PIECE;
@@ -243,23 +286,26 @@ static int store(unsigned char const *p, struct update const *u)
 static int whole_update(void)
 {
 	static unsigned char head[HEAD];
-	struct update u, now;
+	struct update u;
 	unsigned char *from, *data = 0, *to = 0;
 	unsigned long t, at, n;
-	size_t size = ask(head);
-	int r;
+	char file[32];
+	int k;
+	size_t size;
 	u_result made;
-	if (!size || !(r = head_good(head, size, &u))) return 0;
-	network_hang_up();
-	if (r < 0) return port_update_state = UPDATE_NEWEST;
-	if (!(from = original(&u))) return 0; /* said now, not after the download */
-	memcpy(port_update_version, u.version, sizeof u.version);
+	if (!versions()) return 0;
 	port_update_state = UPDATE_THERE;
-	while (!port_update_go)
+	while (!(k = port_update_go))
 		if (!network_wait()) return 0;
+	if (--k >= port_update_count || !g_choice[k].head) return 0;
+	u = g_choice[k].u;
+	memcpy(port_update_version, u.version, sizeof u.version);
 	port_update_state = UPDATE_FETCHING;
-	if (!(size = ask(head)) || (r = head_good(head, size, &now)) <= 0) return r < 0 ? failed(WHY_DAMAGED) : 0;
-	if (memcmp(&now, &u, sizeof u)) return failed(WHY_DAMAGED); /* another one was published in between */
+	if (!(from = original(&u))) return 0; /* said now, not after the download */
+	snprintf(file, sizeof file, "update-%s", u.version);
+	if (!(size = ask(file))) return 0;
+	if (!get(head, HEAD)) return failed(WHY_CUT);
+	if (size != HEAD + u.data_size || memcmp(head, g_choice[k].head, HEAD)) return failed(WHY_DAMAGED); /* not the one of the list */
 	if (!(data = update_new(u.data_size))) return failed(WHY_MEMORY);
 	for (t = GetTickCount(), at = 0; at < u.data_size; at += n)
 	{

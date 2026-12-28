@@ -1,13 +1,21 @@
 #!/usr/bin/env python3
 """Update files for the updater in the game, see docs/updates.md.
   make_update.py key KEY.pem                               a new private key, and src/port/update/key.h with its public half
-  make_update.py make KEY.pem patch-data.js BUILD update.bin   BUILD: PORT_BUILD in src/port/system/version.h
+  make_update.py make KEY.pem patch-data.js update.bin   the version comes from patch-data.js
+  make_update.py site SITE update.bin...                    for the page: SITE/update-VERSION.bin of each, and SITE/versions.bin, their heads
 The private key never goes into the repository."""
 import base64, gzip, hashlib, json, os, re, struct, sys
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 here = os.path.dirname(os.path.abspath(__file__))
+if sys.argv[1] == 'site': # needs no key: each head is signed already
+    all = sorted((open(f, 'rb').read() for f in sys.argv[3:]), key=lambda b: -struct.unpack_from('<I', b, 8)[0])
+    for b in all:
+        version = b[12:32].rstrip(b'\0').decode(); assert b[:4] == b'COU1' and re.fullmatch(r'\d+\.\d+\.\d+', version)
+        open(os.path.join(sys.argv[2], 'update-%s.bin' % version), 'wb').write(b); print('update', version, len(b), 'bytes')
+    if all: open(os.path.join(sys.argv[2], 'versions.bin'), 'wb').write(b''.join(b[:640] for b in all))
+    sys.exit()
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
 if sys.argv[1] == 'key':
     assert not os.path.exists(sys.argv[2]), 'there is a key already'
     k = rsa.generate_private_key(65537, 3072)
@@ -18,8 +26,9 @@ if sys.argv[1] == 'key':
 else:
     key = serialization.load_pem_private_key(open(sys.argv[2], 'rb').read(), None)
     s = open(sys.argv[3], encoding='utf-8').read(); p = json.loads(s[s.index('{'):s.rindex('}') + 1])
-    data = base64.b64decode(p['data']); ops = gzip.decompress(data); build = int(sys.argv[4])
+    data = base64.b64decode(p['data']); ops = gzip.decompress(data); major, minor, repair = map(int, p['version'].split('.')); build = minor * 100 + repair # PORT_BUILD in src/port/system/version.h
+    assert major == 0 and repair < 100
     facts = b'COU1' + struct.pack('<II20s4I', 1, build, p['version'].encode()[:19], p['from_size'], p['to_size'], len(data), len(ops)) + bytes.fromhex(p['from_sha256']) + bytes.fromhex(p['to_sha256']) + hashlib.sha256(data).digest()
     facts = facts.ljust(256, b'\0')
-    open(sys.argv[5], 'wb').write(facts + key.sign(facts, padding.PKCS1v15(), hashes.SHA256()) + data)
+    open(sys.argv[4], 'wb').write(facts + key.sign(facts, padding.PKCS1v15(), hashes.SHA256()) + data)
     print(p['version'], 'build', build, 256 + 384 + len(data), 'bytes')

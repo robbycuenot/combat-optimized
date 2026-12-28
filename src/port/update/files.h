@@ -2,8 +2,22 @@
 #pragma once
 #include "port/system/kernel.h"
 int snprintf(char *, unsigned, char const *, ...);
+int memcmp(void const *, void const *, unsigned);
 typedef struct { char s[200]; } file_name;
-/* name: a whole name, or 0 for that of the running program without its .xbe, and with `with` behind it */
+/* A new version runs once as NAME-update.xbe before it is NAME.xbe. The player may install another one in that same session: that is
+   NAME-update2.xbe, because a running program's file cannot be replaced, and the other way round */
+static char const *const file_marks[3] = { "", "-update", "-update2" };
+static int file_mark(void) /* which of them the running program has */
+{
+	int i, k, n = XeImageFileName->length - 4;
+	for (i = 2; i > 0; i--)
+	{
+		for (k = 0; file_marks[i][k]; k++);
+		if (n > k && !memcmp(XeImageFileName->text + n - k, file_marks[i], k)) break;
+	}
+	return i;
+}
+/* name: a whole name, or 0 for NAME, that of the running program without its mark and .xbe; and with `with` behind it */
 static int file_beside(file_name *f, char const *name, char const *with)
 {
 	int i, at = 0, dot = XeImageFileName->length;
@@ -14,9 +28,12 @@ static int file_beside(file_name *f, char const *name, char const *with)
 		if (t[i] == '.') dot = i;
 	}
 	if (dot < at) dot = XeImageFileName->length;
+	for (i = 0; !name && file_marks[file_mark()][i]; i++) dot--;
 	i = snprintf(f->s, sizeof f->s, "%.*s%s%s", name ? at : dot, t, name ? name : "", with);
 	return i > 0 && i < (int)sizeof f->s;
 }
+/* where the next version goes until it has started */
+static int file_next(file_name *f) { return file_beside(f, 0, file_mark() == 1 ? "-update2.xbe" : "-update.xbe"); }
 static void *file_open(file_name const *f, int write)
 {
 	struct kernel_string s;

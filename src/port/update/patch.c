@@ -125,20 +125,21 @@ static int signed_by_us(const uint8_t sha[32], const uint8_t sig[SIGNATURE])
 /* ---- the update */
 static uint32_t u32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 
-u_result update_head(const uint8_t head[HEAD], uint32_t have, struct update *u)
+u_result update_head(const uint8_t head[HEAD], struct update *u)
 {
 	uint8_t sha[32];
 	if (memcmp(head, "COU1", 4)) return U_DAMAGED;
 	sha_of(head, FACTS, sha);
 	if (!signed_by_us(sha, head + FACTS)) return U_SIGNATURE; /* before anything else in it is believed */
-	if (u32(head + 4) != 1 || head[31]) return U_DAMAGED;
+	if (u32(head + 4) != 1) return U_FORMAT;
+	if (head[31]) return U_DAMAGED;
 	u->build = u32(head + 8);
 	memcpy(u->version, head + 12, 20);
 	u->from_size = u32(head + 32), u->to_size = u32(head + 36), u->data_size = u32(head + 40), u->ops_size = u32(head + 44);
 	memcpy(u->from_sha, head + 48, 32), memcpy(u->to_sha, head + 80, 32), memcpy(u->data_sha, head + 112, 32);
 	if (!u->from_size || !u->to_size || !u->data_size || !u->ops_size) return U_DAMAGED;
 	if (u->from_size > LARGEST || u->to_size > LARGEST || u->data_size > LARGEST || u->ops_size > LARGEST) return U_DAMAGED;
-	return u->build > have ? U_OK : U_NOT_NEWER;
+	return U_OK;
 }
 
 static int number(const uint8_t *ops, uint32_t size, uint32_t *p, uint32_t *out)

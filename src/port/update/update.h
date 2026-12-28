@@ -4,8 +4,7 @@
 enum { /* port_update_state */
 	UPDATE_NOTHING, /* the page is not open */
 	UPDATE_LOOKING,
-	UPDATE_NEWEST, /* this is the newest version */
-	UPDATE_THERE, /* there is a newer one: waits for the player */
+	UPDATE_THERE, /* the list is there: waits for the player */
 	UPDATE_FETCHING,
 	UPDATE_MAKING,
 	UPDATE_WRITING,
@@ -26,8 +25,15 @@ enum { /* port_update_why */
 	WHY_MEMORY,
 	WHY_DRIVE
 };
-extern int volatile port_update_state, port_update_why, port_update_done /* of 1000 */, port_update_go, port_update_stop;
-extern char port_update_version[20];
+extern int volatile port_update_state, port_update_why, port_update_done /* of 1000 */, port_update_stop;
+extern int volatile port_update_go; /* the player wants this one of the list, counted from 1 */
+enum { UPDATE_VERSIONS = 16 };
+extern struct update_version {
+	int build;
+	char name[20];
+} port_update_list[UPDATE_VERSIONS + 1]; /* the newest first; the running one is always among them */
+extern int volatile port_update_count;
+extern char port_update_version[20]; /* the wanted one */
 void port_update_open(void); /* the page opens: looks for a new version */
 int port_update_over(void); /* the page closes: 0 while the work has not ended yet */
 void port_update_restart(void); /* starts the new version */

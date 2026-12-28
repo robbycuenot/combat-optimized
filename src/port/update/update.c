@@ -16,7 +16,8 @@ int port_update_work(u32 from, u32 to); /* work.c */
 void port_log(char const *, ...);
 int memcmp(void const *, void const *, unsigned);
 
-int volatile port_update_state, port_update_why, port_update_done, port_update_go, port_update_stop;
+int volatile port_update_state, port_update_why, port_update_done, port_update_go, port_update_stop, port_update_count;
+struct update_version port_update_list[UPDATE_VERSIONS + 1];
 char port_update_version[20];
 void (*volatile port_update_receive)(u8 const *frame, int size); /* network.c, while it is loaded */
 static u32 g_from, g_to;
@@ -33,7 +34,7 @@ void port_update_open(void)
 	if (port_update_state) return;
 	port_log("update: page opened");
 	port_update_state = UPDATE_LOOKING;
-	port_update_done = port_update_go = port_update_stop = g_ended = 0;
+	port_update_done = port_update_count = port_update_go = port_update_stop = g_ended = 0;
 	if (!port_first_start_idle(&g_from, &g_to))
 		port_update_why = WHY_MEMORY;
 	else if (!port_sections("Hupd", 1) || !(h = CreateThread(0, 65536, work, 0, 0, 0)))
@@ -63,7 +64,7 @@ void port_update_restart(void)
 {
 	file_name f;
 	int i, at = 0;
-	file_beside(&f, 0, MARK ".xbe");
+	file_next(&f);
 	for (i = 0; f.s[i]; i++)
 		if (f.s[i] == '\\') at = i + 1;
 	port_restart_as(f.s + at);
@@ -109,16 +110,12 @@ void port_update_first(void)
 {
 	static file_name me, place, before, half;
 	static int done; /* the mode is chosen more than once at a start */
-	int i, n, cut, step = 0;
+	int i, mark = file_mark(), step = 0;
 	if (done++) return;
-	if (!file_beside(&me, 0, ".xbe")) return;
-	for (n = 0; me.s[n]; n++);
-	cut = n - (int)(sizeof MARK ".xbe" - 1);
-	if (cut > 0 && !memcmp(me.s + cut, MARK ".xbe", sizeof MARK ".xbe" - 1))
+	if (!file_beside(&place, 0, ".xbe") || !file_beside(&half, 0, "-half.xbe")) return;
+	if (mark)
 	{
-		snprintf(place.s, sizeof place.s, "%.*s.xbe", cut, me.s);
-		snprintf(before.s, sizeof before.s, "%.*s-previous.xbe", cut, me.s);
-		snprintf(half.s, sizeof half.s, "%.*s-half.xbe", cut, me.s);
+		if (!file_beside(&me, 0, mark == 1 ? "-update.xbe" : "-update2.xbe") || !file_beside(&before, 0, "-previous.xbe")) return;
 		if (!port_sections("Hupdz", 1)) return;
 		if (same(&me, &place)) step = 2; /* started under this name once more: it is in its place, and the old one is kept already */
 		else if (copy(&place, &half) && file_rename(&half, &before)) step = 1;
@@ -128,7 +125,8 @@ void port_update_first(void)
 		port_log("update: %s", step == 2 ? "in its place" : step ? "could not take its place" : "the old version could not be kept");
 		return;
 	}
-	/* started from its place: the file it came as is no longer needed */
-	for (i = 0; i < 2; i++)
-		if (file_beside(&half, 0, i ? "-half.xbe" : MARK ".xbe")) file_delete(&half);
+	/* started from its place: the files it came as are no longer needed */
+	file_delete(&half);
+	for (i = 1; i < 3; i++)
+		if (file_beside(&half, 0, i == 1 ? "-update.xbe" : "-update2.xbe")) file_delete(&half);
 }

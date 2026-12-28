@@ -1,6 +1,6 @@
 # Changelog
 
-Releases are numbered 0.x.0 while this is being tested; x is the number of the build the game shows under SETTINGS, ABOUT (r83 is 0.83.0). A release that only repairs one counts up the last number (r83.1 is 0.83.1). 0.83.0 is described in comparison with the original game. Details and measurements are in [docs/overview.md](docs/overview.md).
+Releases are numbered 0.x.0 while this is being tested; x is the number of the build. The game shows this number under SETTINGS, ABOUT; up to 0.83.1 it showed r83 for 0.83.0. A release that only repairs one counts up the last number (r83.1 is 0.83.1). 0.83.0 is described in comparison with the original game. Details and measurements are in [docs/overview.md](docs/overview.md).
 
 ## 0.84.0 (unreleased)
 
@@ -11,6 +11,11 @@ One heavy battle on "The Silent Cartographer", at 854x480 with full detail and t
 | Pictures a second, average | 56.95 | 58.28 |
 | Processor time per picture | 15.40 ms | 14.13 ms |
 | Chip time per picture | 14.35 ms | 13.94 ms |
+
+### New
+
+- SETTINGS, UPDATE: the game gets a new version by itself, over a secure connection. The newest is chosen already; older ones, from 0.84.0 on, can be chosen too. See [docs/updates.md](docs/updates.md)
+- Clearer words in the settings, and the version is shown as 0.84.0
 
 ### Faster
 

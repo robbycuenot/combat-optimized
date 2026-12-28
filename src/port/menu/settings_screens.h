@@ -42,6 +42,10 @@ enum {
 	W_update,
 	W_update_header,
 	W_update_text,
+	W_update_list,
+	W_update_row,
+	W_update_label,
+	W_update_choice,
 	W_display,
 	W_display_header,
 	W_display_list,
@@ -78,10 +82,13 @@ enum {
 	T_work,
 	T_version,
 	T_update,
+	T_update_label,
+	T_versions,
 	T_choice,
 	PORT_TAGS_USED = T_choice + PORT_ROWS
 };
 #define PORT_ID(n) (PORT_TAG_BASE + (n))
+_Static_assert(PORT_TAGS_USED <= PORT_TAGS, "PORT_TAGS in text.patch");
 void *port_tag_table[PORT_TAGS];
 /* only used while one of our menus can open: in whole pages of their own, which are given back in between (port/memory/idle_pages.h) */
 static struct __declspec(align(4096)) {
@@ -105,12 +112,13 @@ static short port_refs, port_chars, port_children, port_events;
 static boolean port_screens_ok;
 static short port_choice[PORT_ROWS];
 static boolean port_keep_choices;
+static short port_update_at; /* the version chosen on the update page */
 static boolean port_update_wanted; /* the update page is open and its work not begun: that of the last time may still be ending */
 static float port_crop_x, port_crop_y;
 
 static char const *const port_text_items[] = { "PLAYER PROFILES", "DISPLAY SETTINGS", "UPDATE", "ABOUT", NULL };
 static char const *const port_text_about[] = { "Change the name, controls and\rcolor of a player profile.",
-	"Set the resolution, smoothness\rand other picture options.", "Look for a new version\ron the internet.", "The version of this game\rand who made it possible.", NULL };
+	"Set the resolution, frame rate\rand other picture options.", "Check for updates from\rcombat-optimized.cuenot.io.", "Version information and credits.", NULL };
 #ifdef PORT_PLAYER
 #define PORT_VERSION_KIND ""
 #else
@@ -118,9 +126,13 @@ static char const *const port_text_about[] = { "Change the name, controls and\rc
 #endif
 /* room for the longest text of the update page, which is written each time it changes */
 static char const *const port_text_update[] = { "                                                                                                                                                                                                       ", NULL };
+static char const *const port_text_update_label[] = { "VERSION:", NULL };
+#define PORT_FOUR(x) x, x, x, x
+static char const *const port_text_versions[] = { PORT_FOUR(PORT_FOUR("                       ")), "                       ", NULL }; /* written when they are known */
 static char const *const port_text_version[] = { "COMBAT-OPTIMIZED",
 	"Version " PORT_VERSION PORT_VERSION_KIND
-	"\rMade from Halo 01.10.12.2276\rcombat-optimized.cuenot.io\r \rAn unofficial project, not affiliated with\rMicrosoft, Bungie or Halo Studios.\r \rBuilt on the decompilation by punpckhdq and others.\rInspired by Grimdoomer's HD patch for Halo 2.",
+	"\rMade from Halo 01.10.12.2276\rcombat-optimized.cuenot.io\r \rAn unofficial project, not affiliated with\rMicrosoft, Bungie or Halo Studios.\r \rBuilt on the decompilation by punpckhdq and others.\rInspired by Grimdoomer's HD patch for Halo 2."
+	"\rStellar display modes by MakeMHz / LoveMHz.",
 	NULL };
 static char const *const port_text_labels[] = {
 	"RESOLUTION:", "SHAPE:", "FRAME COUNTER:", "TARGET FRAME RATE:", "DETAIL:", "SMOKE:", "GRAPHICS CHIP:", "ENHANCED INTRO:", NULL
@@ -134,20 +146,24 @@ enum { PORT_SIZES = 3 };
 #define PORT_IS_1080(choice) ((choice) == 0)
 enum { PORT_SIZES = 4 };
 #endif
+/* the same words in the settings and in the setup */
+#define PORT_TEXT_720 "Note: lock to 30FPS for\rthe most consistent gameplay experience."
+#define PORT_TEXT_540 "Perfect integer scaling for 1080p / 4K TVs."
+#define PORT_TEXT_480 "The recommended setting for\rconsistent 60FPS gameplay."
 #define PORT_TEXT_FILM \
 	"The film before the menu, as it always was.", \
-		"Sharp and twice as smooth, made from your own copy.\rTakes about 10 minutes, once, and 180 MB.",
+		"Frame-interpolated and upscaled\rintro video.",
 static char const *const port_text_help[] = {
-	PORT_WITH_1080("Very sharp but slow: up to 30 pictures.\rFor Stellar, with its Force 1080p30 setting on.", ) "A sharp picture.",
-	"Between 720p and 480p.\rFits 1080p and 4K TVs evenly.", "A softer picture. Runs fastest.", "Widescreen.",
-	"The original shape. Runs faster.\rBlack bars at the sides of a widescreen TV.",
-	"Sends 960x720 or 720x540 itself, for Stellar.\rNo picture? Start again: it goes back to bars.", "No frame counter.",
-	"Shows pictures per second\rin the corner of the screen.",
-	"As in the original game. Steady, and with\rtwice the time for each picture.", "Smoother. Can dip in big fights.",
+	PORT_WITH_1080("Very sharp but slow: up to 30 frames per second.\rFor Stellar, with its Force 1080p30 setting on.", ) PORT_TEXT_720,
+	PORT_TEXT_540, PORT_TEXT_480, "Widescreen.",
+	"Widescreen output resolution with\r4:3 internal rendering and pillarboxing.",
+	"Direct 4:3 output. May require display\radjustment on modern TVs to prevent stretching.", "No frame counter.",
+	"Shows frames per second\rin the corner of the screen.",
+	"Original game frame rate.\rRecommended for higher resolutions.", "Smoother. Can dip in big fights.",
 	"Always full detail.\rCan slow down in big fights.", "Full detail, but coarser for a moment\rwhen it would miss the target frame rate.",
 	"Coarser shading all the time.\rThe steadiest frame rate.", "All of the smoke.", "Thinner smoke. Faster in big fights.",
-	"The original speed.", "Faster, and runs a little warmer.",
-	PORT_TEXT_FILM "1080p always runs at 30 pictures\rper second, the most it allows.", NULL
+	"The original speed.", "Overclocked GPU. Thermal paste\rreplacement recommended before use.",
+	PORT_TEXT_FILM "1080p always runs at 30 frames\rper second, the most it allows.", NULL
 };
 static char const *const port_text_ask[] = { "The game must restart\rto make this change.\rRestart now?", NULL };
 static char const *const port_text_hint[] = {
@@ -168,13 +184,12 @@ void port_film_again(void);
 void port_first_start_stop(void), port_first_start_end(void);
 int snprintf(char *, unsigned, char const *, ...);
 static char const *const port_text_intro[] = {
-	"Some pictures are drawn again from your own game,\rsharp for your television. This happens once and takes\rabout a minute for each resolution you choose.",
+	"Static assets are redrawn from your own game files.\rThis happens once and takes about\rone minute for each resolution you select.",
 	NULL
 };
 static char const *const port_text_sizes[] = { "480P:", "540P:", "720P:", "ENHANCED INTRO:", NULL };
 static char const *const port_text_yes[] = { "YES", "NO", NULL };
-static char const *const port_text_size_help[] = { "The recommended choice: runs fastest.",
-	"Between 720p and 480p.\rFits 1080p and 4K TVs evenly.", "The sharpest picture. Runs slowest.",
+static char const *const port_text_size_help[] = { PORT_TEXT_480, PORT_TEXT_540, PORT_TEXT_720,
 	"Your resolution now, so it is always made.\rPress A to start.", PORT_TEXT_FILM NULL };
 static char const *const port_text_work[] = { "Drawing the menu's logo for 480p.\rPlease leave the console on.",
 	"Drawing the menu's logo for 540p.\rPlease leave the console on.", "Drawing the menu's logo for 720p.\rPlease leave the console on.",
@@ -336,16 +351,28 @@ static void port_screens_make(void)
 
 	port_strings(T_update, port_text_update);
 	port_copy(W_update, PORT_PE "advanced_controls\\advanced_controls_screen");
+	port_add(W_update, PORT_ID(W_update_list), 0, 0);
 	port_add(W_update, PORT_ID(W_update_header), 0, 0);
 	port_add(W_update, PORT_ID(W_update_text), 0, -160);
 	port_on(W_update, _widget_event_created, run, PORT_EVENT_UPDATE, NONE);
-	port_on(W_update, _widget_event_button_a, run, PORT_EVENT_UPDATE_GO, NONE);
-	port_on(W_update, _widget_event_button_start, run, PORT_EVENT_UPDATE_GO, NONE);
 	port_on(W_update, _widget_event_button_b, run, PORT_EVENT_UPDATE_BACK, NONE);
 	port_on(W_update, _widget_event_button_back, run, PORT_EVENT_UPDATE_BACK, NONE);
 	port_copy(W_update_header, PORT_PE "header_profile_settings")->background_bitmap.index = NONE;
 	port_copy(W_update_text, PORT_PE "advanced_controls\\advanced_controls_help");
 	port_label(W_update_text, T_update, 0);
+	port_strings(T_update_label, port_text_update_label);
+	port_strings(T_versions, port_text_versions);
+	port_copy(W_update_list, PORT_PE "advanced_controls\\advanced_controls_menu");
+	port_on(W_update_list, _widget_event_button_a, run, PORT_EVENT_UPDATE_GO, NONE);
+	port_on(W_update_list, _widget_event_button_start, run, PORT_EVENT_UPDATE_GO, NONE);
+	port_add(W_update_list, PORT_ID(W_update_row), 54, 102);
+	port_copy(W_update_row, PORT_PE "controller_edit\\op_joystick_config");
+	port_add(W_update_row, PORT_ID(W_update_label), 0, 0);
+	port_add(W_update_row, PORT_ID(W_update_choice), 290, 1);
+	port_copy(W_update_label, PORT_PE "controller_edit\\joystick_config_label");
+	port_label(W_update_label, T_update_label, 0);
+	port_copy(W_update_choice, PORT_PE "controller_edit\\joystick_config_spinner");
+	port_label(W_update_choice, T_versions, 0);
 	port_strings(T_version, port_text_version);
 	port_copy(W_version, PORT_PE "advanced_controls\\advanced_controls_screen");
 	port_add(W_version, PORT_ID(W_version_header), 0, 0);
@@ -562,9 +589,9 @@ boolean port_screen_event(struct widget_instance *widget, short function, boolea
 		port_update_wanted = TRUE;
 	else if (function == PORT_EVENT_UPDATE_GO)
 	{
-		if (port_update_state == UPDATE_THERE && !port_update_go)
+		if (port_update_state == UPDATE_THERE && !port_update_go && port_update_list[port_update_at].build != PORT_BUILD)
 		{
-			port_update_go = 1;
+			port_update_go = port_update_at + 1;
 			ui_play_audio_feedback_sound(_audio_feedback_forward);
 		}
 	}
@@ -618,12 +645,48 @@ void port_screen_input(struct widget_instance *list, short function)
 		about->children->next->parameters.text_box_parameters.string_list_index = i;
 	}
 }
+/* the row of versions: there when there is something to choose, first on the newest */
+static void port_update_choose(struct widget_instance *screen)
+{
+	static boolean filled;
+	struct unicode_string_list_string_reference *r = port_list[T_versions - PORT_WIDGETS].string_references.address;
+	struct widget_instance *list = screen->children, *w;
+	int i, k, n = port_update_count;
+	wchar_t *to;
+	char line[24];
+	while (list && list->ui_widget_tag_index != PORT_ID(W_update_list)) list = list->next;
+	if (!list || !list->children || !(w = port_spinner(list->children))) return;
+	list->visible = port_update_state == UPDATE_THERE && !port_update_wanted && n > 1;
+	if (port_update_state != UPDATE_THERE || port_update_wanted)
+	{
+		filled = FALSE;
+		port_update_at = 0;
+		return;
+	}
+	if (!filled)
+	{
+		for (i = 0; i < n; i++)
+		{
+			snprintf(line, sizeof line, "%s%s", port_update_list[i].name,
+				port_update_list[i].build == PORT_BUILD ? " (YOURS)" : i ? "" : " (NEWEST)");
+			to = r[i].string.address;
+			for (k = 0; line[k]; k++) to[k] = line[k];
+			to[k] = 0;
+			r[i].string.size = (k + 1) * sizeof(wchar_t);
+		}
+		w->parameters.list_parameters.number_of_items = n;
+		w->parameters.list_parameters.current_list_item_index = 0;
+		filled = TRUE;
+	}
+	port_update_at = w->parameters.list_parameters.current_list_item_index;
+	if (port_update_at < 0 || port_update_at >= n) port_update_at = 0;
+}
 static void port_update_say(void)
 {
 	static char const *const why[] = {
 		"The network did not start.\rConnect the cable, then start the game again.", "The network gave this console no address.\rIs the cable connected?",
-		"The page was not found.\rIs the internet reachable?", "The page does not answer.\rTry again later.",
-		"The connection was not secure, so it was ended.", "There is no update on the page right now.\rTry again later.",
+		"The update server was not found.\rIs the internet reachable?", "The update server does not answer.\rTry again later.",
+		"The connection was not secure, so it was ended.", "The update server has no update right now.\rTry again later.",
 		"The connection was cut off. Nothing was changed.\rTry again.", "The update is not signed by this project.\rNothing was changed.",
 		"Your original default.xbe is needed. Put it in\rthe game's folder as default-original.xbe.", "The update is damaged. Nothing was changed.\rTry again later.",
 		"There is not enough memory.\rStart the game again, then try once more.", "The hard drive could not be written.\rIs it full? Nothing was changed.",
@@ -635,12 +698,16 @@ static void port_update_say(void)
 	switch (port_update_wanted ? UPDATE_LOOKING : port_update_state)
 	{
 	case UPDATE_LOOKING: snprintf(line, sizeof line, "Looking for a new version..."); break;
-	case UPDATE_NEWEST: snprintf(line, sizeof line, "You have the newest version, %s.\rPress B to go back.", PORT_VERSION); break;
 	case UPDATE_THERE:
-		snprintf(line, sizeof line, "Version %s is available. You have %s.\rPress A to install it, B to go back.", port_update_version, PORT_VERSION);
+		k = port_update_list[port_update_at].build;
+		if (k == PORT_BUILD)
+			snprintf(line, sizeof line, "You have %s version, %s.\rPress B to go back.", port_update_at ? "this" : "the newest", PORT_VERSION);
+		else
+			snprintf(line, sizeof line, "Version %s is %s. You have %s.\rPress A to install it, B to go back.",
+				port_update_list[port_update_at].name, k > PORT_BUILD ? "available" : "older", PORT_VERSION);
 		break;
 	case UPDATE_FETCHING: snprintf(line, sizeof line, "Downloading version %s.\rPress B to stop.", port_update_version); break;
-	case UPDATE_MAKING: snprintf(line, sizeof line, "Making version %s from your own game.", port_update_version); break;
+	case UPDATE_MAKING: snprintf(line, sizeof line, "Building version %s from your own game.", port_update_version); break;
 	case UPDATE_WRITING: snprintf(line, sizeof line, "Writing version %s to the hard drive.", port_update_version); break;
 	case UPDATE_READY: snprintf(line, sizeof line, "Version %s is ready.\rThe game starts again now.", port_update_version); break;
 	case UPDATE_FAILED: snprintf(line, sizeof line, "%s", why[port_update_why]); break;
@@ -754,6 +821,7 @@ static void port_screen_draw(struct widget_instance *widget, point2d offset)
 		port_piece(title, 0, 415, 0, 40, 59, x + 161, y, 40, 59, a);
 		break;
 	case W_update:
+		port_update_choose(widget);
 		if (port_update_state >= UPDATE_FETCHING && port_update_state <= UPDATE_READY)
 		{
 			static real shown;
@@ -772,13 +840,13 @@ static void port_screen_draw(struct widget_instance *widget, point2d offset)
 			port_first_start_film_done(&left, &picture);
 			k = left < 0 ? 0 : (left + 59) / 60;
 			if (left < 0)
-				snprintf(line, sizeof line, "Making the enhanced intro, picture %d of 962.\rPress B to stop.", picture + 1);
+				snprintf(line, sizeof line, "Building the enhanced intro, frame %d of 962.\rPress B to stop.", picture + 1);
 			else if (picture < 481)
-				snprintf(line, sizeof line, "Making the enhanced intro, picture %d of 962.\rAbout %d minute%s left. Press B to stop.",
+				snprintf(line, sizeof line, "Building the enhanced intro, frame %d of 962.\rAbout %d minute%s left. Press B to stop.",
 					picture + 1, k, k == 1 ? "" : "s");
 			else
 				snprintf(line, sizeof line,
-					"Making the enhanced intro, picture %d of 962.\rAbout %d minute%s left. Press B for only 30 FPS.", picture + 1, k,
+					"Building the enhanced intro, frame %d of 962.\rAbout %d minute%s left. Press B for only 30 FPS.", picture + 1, k,
 					k == 1 ? "" : "s");
 			for (k = 0; line[k] && k < 127; k++) to[k] = line[k];
 			to[k] = 0;
@@ -821,7 +889,7 @@ static void port_update_frame(void)
 	if (port_update_state != UPDATE_READY) since = widget_globals.current_system_milliseconds;
 	else if (widget_globals.current_system_milliseconds - since > 2500) port_update_restart(); /* long enough to be read */
 	if (port_update_stop && port_update_state != UPDATE_READY) port_update_over();
-	if (port_update_state != UPDATE_THERE && port_update_state != UPDATE_NEWEST && port_update_state < UPDATE_READY) Sleep(27); /* as port_setup_frame */
+	if (port_update_stop ? port_update_state != UPDATE_READY : port_update_state < (port_update_go ? UPDATE_READY : UPDATE_THERE)) Sleep(27); /* as port_setup_frame; also for the end of the work, or it would take seconds */
 }
 /* every picture: the setup is over, the menu may open */
 static void port_setup_frame(void)

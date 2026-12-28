@@ -11,7 +11,7 @@
 
 enum { FACTS = 256, SIGNATURE = 384, HEAD = FACTS + SIGNATURE, LARGEST = 16 << 20 };
 
-typedef enum { U_OK, U_DAMAGED, U_SIGNATURE, U_NOT_NEWER, U_ORIGINAL, U_DATA, U_MEMORY, U_RESULT } u_result;
+typedef enum { U_OK, U_DAMAGED, U_SIGNATURE, U_FORMAT, U_ORIGINAL, U_DATA, U_MEMORY, U_RESULT } u_result;
 
 struct update { uint32_t build, from_size, to_size, data_size, ops_size; char version[20]; uint8_t from_sha[32], to_sha[32], data_sha[32]; };
 
@@ -21,8 +21,8 @@ void sha_add(struct sha *, const void *, size_t);
 void sha_end(struct sha *, uint8_t out[32]);
 void sha_of(const void *, size_t, uint8_t out[32]);
 
-/* is the head signed by us, sane, and newer than build `have`? */
-u_result update_head(const uint8_t head[HEAD], uint32_t have, struct update *);
+/* is the head signed by us, and sane? U_FORMAT: ours, but for updaters newer than this one */
+u_result update_head(const uint8_t head[HEAD], struct update *);
 /* the original and the gzipped patch -> the new file, checked; update_free() it */
 u_result update_make(const struct update *, const uint8_t *from, size_t from_size, const uint8_t *data, uint8_t **to);
 const char *u_text(u_result);

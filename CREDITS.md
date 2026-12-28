@@ -6,5 +6,5 @@
 - **[nxdk](https://github.com/XboxDev/nxdk)**: the open source Xbox SDK. Its C library and runtime are part of the build.
 - **[Mbed TLS](https://github.com/Mbed-TLS/mbedtls)** (Apache-2.0), **[lwIP](https://savannah.nongnu.org/projects/lwip/)** (BSD) and **[zlib](https://zlib.net)**: the secure connection, the network and the unpacking of the updater in the game.
 - **[XbSymbolDatabase](https://github.com/Cxbx-Reloaded/XbSymbolDatabase)**: used to find the library functions inside the game. MIT.
-- **Project Stellar**: its display modes, among them true 854x480.
+- **MakeMHz / LoveMHz**, for Project Stellar: its display modes, among them true 854x480.
 - **Bungie**, for the game.
