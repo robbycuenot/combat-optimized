@@ -61,7 +61,7 @@ Much was checked on a PC. The memory of a running console was saved in the middl
 | `PARTICLE_STEP_CHECK` | particles that skip the collision test are tested after all | `port/effects/particle_update_step.h` |
 | `PORT_SAME` | the short way of the aiming help with the original search | `source/game/aim_assist.c` |
 
-**For older images.** These switch something on without its option, because the frozen game's list of options is shorter: `NEARBY_FORCE`, `MOVING_FORCE`, `PARTICLE_STEP_FORCE`, `SIGHT_CHECK`, `SEARCH_CHECK`, `SMOKE_FORCE`, `TEXMEM_TEST`, `SLIM_TEST`.
+**For older images.** These switch something on without its option, because the frozen game's list of options is shorter: `NEARBY_FORCE`, `MOVING_FORCE`, `PARTICLE_STEP_FORCE`, `SIGHT_CHECK`, `SEARCH_CHECK`, `SMOKE_FORCE`, `TEXMEM_TEST`, `SLIM_TEST`. `TEXMEM_TEST` also needs numbers for `TEXMEM_MAIN`, `TEXMEM_SLIM` and `TEXMEM_GAP`, see `port/test/texture_pieces_test.h`.
 
 **Others:**
 
