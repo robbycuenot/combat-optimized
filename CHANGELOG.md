@@ -4,12 +4,20 @@ Releases are numbered 0.x.0 while this is being tested; x is the number of the b
 
 ## 0.84.0 (unreleased)
 
+One heavy battle on "The Silent Cartographer", at 854x480 with full detail and the graphics chip at 266 MHz, measured on one console:
+
+| | 0.83.0 | 0.84.0 |
+|---|---|---|
+| Pictures a second, average | 56.95 | 58.28 |
+| Processor time per picture | 15.40 ms | 14.13 ms |
+| Chip time per picture | 14.35 ms | 13.94 ms |
+
 ### Faster
 
 - Explosions and fire: dots that add nothing are no longer drawn. 2.6 ms less in the dust of a grenade, with the same picture
 - Drawing of models, trails, decals and particles
 - Characters' minds, collision with the ground, scenery at rest and new sounds, by the same rules
-- The code of the game step is built smaller
+- The code of the game step is built smaller, and the compiler has a new profile of what runs often
 
 ### Fixed
 

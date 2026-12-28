@@ -3,7 +3,7 @@
 One line for each change. The last column leads to the full description.
 
 - **Same result?** *Exact*: the picture or the state of the game is meant to be the same, and was compared with our own first build where a comparison is described. *Agreed*: different on purpose. *Nearly*: a small known difference, described in the details.
-- **Gain** is given only if it was measured for this change. "–" means not measured separately. "fps" are pictures a second in one fixed battle on the level b30 ("The Silent Cartographer") with the graphics chip at 266 MHz, on earlier builds. Gains do not add up. Everything was measured on one console.
+- **Gain** is given only if it was measured for this change. "–" means not measured separately. "fps" are pictures a second in one fixed battle on the level b30 ("The Silent Cartographer") with the graphics chip at 266 MHz, on earlier builds. Gains do not add up. Everything was measured on one console. All changes from 0.83.0 to 0.84.0 together: 56.95 to 58.28 fps in that battle, at 854x480 with full detail; processor time 15.40 to 14.13 ms and chip time 14.35 to 13.94 ms per picture.
 - **Option** is the entry that switches the change, see [options.md](options.md). "–" means always on.
 - Paths beginning with `port/` are in `src/port/`; paths beginning with `source/` are the decompiled game.
 
