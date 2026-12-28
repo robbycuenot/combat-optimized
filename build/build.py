@@ -105,7 +105,7 @@ def write_attributes(path, attributes):
             f.writelines('%s,%s\n' % (name, word) for word in words)
 
 
-SMALL = None
+SMALL = HOT = None
 if '-SMALL' in sys.argv:
     most = busiest_blocks(next(f[len('-fprofile-use='):] for f in FLAGS if f.startswith('-fprofile-use=')))
     # compiled without the optimiser on purpose (#pragma optimize): the two do not go together
@@ -119,6 +119,11 @@ if '-SMALL' in sys.argv:
         (f, ('cold',) if not most[f] else ('optsize', 'minsize') if most[f] <= pictures // 40 else ('optsize',))
         for f in sorted(most) if most[f] <= once])
     FLAGS += ['-mllvm', '-forceattrs-csv-path=' + os.path.abspath('obj/never.csv')]
+    # The compiler takes as hot what makes up 99 % of all counts. That can reach down to code that runs once per picture, and then
+    # nearly all of a picture is built into one function. So hot is only what runs more often
+    HOT = '-profile-summary-hot-count=%d' % (pictures * 1.1)
+    FLAGS += ['-mllvm', HOT]
+    LINK.append('/mllvm:' + HOT)
     SMALL = os.path.abspath('obj/small.csv')
     print('small:', sum(not c for c in most.values()), 'never run,',
           sum(0 < c <= once for c in most.values()), 'at most once per picture')
@@ -161,7 +166,7 @@ def compile_file(source):
         more.append('-Dmain=halo_main')
     done = run(*flags, *INCLUDE, *more, '-c', source, '-o', object_file)
     if SMALL and not done.returncode and '-flto=thin' in flags:
-        done = run(LLVM + '/opt', '-passes=forceattrs', '-forceattrs-csv-path=' + SMALL, '-module-summary', '-module-hash',
+        done = run(LLVM + '/opt', '-passes=forceattrs', '-forceattrs-csv-path=' + SMALL, HOT, '-module-summary', '-module-hash',
                    object_file, '-o', object_file)
     return source, done.returncode, done.stderr, object_file
 
