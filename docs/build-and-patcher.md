@@ -31,7 +31,7 @@ The result is `work/out/combat-optimized.xbe`.
    - `halo.profdata` tells the compiler which code is busy. Busy code is made fast, the rest small. This saved about 180 KB of memory.
    - To record a new profile, build the test build with counters: the same flags with `-DCOUNTING -fprofile-generate -mllvm -disable-vp=true`, and without `-fprofile-use` and `-SMALL`. Let the benchmark run once, read the counters over the debug link into a `.profraw` file, and turn that into `halo.profdata` with `llvm-profdata merge`. Keep `-SMALLSTEP`: functions that are compiled differently lose their counts.
    - Only code that runs more often than once per picture counts as hot. The compiler's own limit can fall just below that, and then nearly the whole picture is built into one function.
-   - `-SMALLSTEP`: the folders of the game step are compiled for size. One step runs through about 400 KB of different code, far more than the processor's cache for code, so less code can mean less waiting. The program gets about 210 KB smaller.
+   - `-SMALLSTEP`: the folders of the game step are compiled for size. One step runs through about 400 KB of different code, far more than the processor's cache for code, so less code can mean less waiting. With the present profile the program gets 36 KB smaller (r84).
    - The `.c` files of `src/port` are compiled apart from the game, without its link-time optimisation. The `.h` files are parts of the game's own source files.
    - The unpacking code (zlib) is compiled for speed, without the profile: no level was copied while the profile was recorded.
    - The old program is deleted before linking. If linking fails, the build stops with an error.

@@ -126,7 +126,7 @@ One line for each change. The last column leads to the full description.
 | Full texture cache | Striped stand-in | The texture itself, softer for a while | Agreed | – | `O_softer_textures` | `port/memory/softer_textures.h` | [details](memory-and-disk.md#when-the-cache-is-full-o_softer_textures-default-1) |
 | Page tables | 4 KB pages | 4 MB pages where possible | Exact | – | `O_large_pages` | `port/system/frame.c` | [details](memory-and-disk.md#large-pages-o_large_pages-default-1) |
 | Rarely used code | Built for speed | Built small, by a profile | Exact | about 180 KB | – | `build/build.py` | [details](build-and-patcher.md#the-steps) |
-| Code of the game step | Built for speed | Built small | Exact | about 210 KB | – | `build/build.py` | [details](build-and-patcher.md#the-steps) |
+| Code of the game step | Built for speed | Built small | Exact | 36 KB with the present profile | – | `build/build.py` | [details](build-and-patcher.md#the-steps) |
 | Network updates | Room for 128 always | 32, and 128 in a network game | Exact | – | – | `source/game/player_queues_new.c` | [details](simulation-and-timing.md#39-less-memory) |
 
 ## Disk and checkpoints
