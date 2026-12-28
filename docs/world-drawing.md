@@ -240,6 +240,7 @@ Surfaces near a moving shadow are kept while its object stays in the same place.
 - **Change:** answers are read one picture later, when they are ready.
 - **What differs:** the visibility of a flare is one picture older.
 - **Memory:** a table of 262 KB became 16 KB. A level that needs more gets the large table. If there is no memory for it, two flares can share an entry.
+- **Room for the answers:** Direct3D fetches a page below 16 MB for every 256 of them when the first is asked for. `port_answers_room` in `source/rasterizer/xbox/rasterizer_xbox_widgets.c` turns [large pages](memory-and-disk.md#large-pages-o_large_pages-default-1) off before that, until the next picture. Without memory the flare counts as hidden.
 - **New map:** open answers are dropped, so none of the old level reaches the new one.
 
 ## 7. Talking to Direct3D and the chip

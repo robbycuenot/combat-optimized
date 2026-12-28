@@ -174,6 +174,7 @@ Small differences that come from optimizations: [Known limits of world drawing](
 - **Short jumps.** An object moved by less than 5 units in one step is drawn once halfway. [Details](simulation-and-timing.md#known-limits)
 - **Hidden models.** A wall that is solid but not drawn would hide the models behind it. None is known. [Details](world-drawing.md#leaving-out-hidden-models)
 - **The film file stays** when ENHANCED INTRO goes back to OFF. [Details](display.md#11-known-limits)
+- **0.83.0 restarts the console** when more than 768 lens flares are in view: in the hangar of the first level's opening film and at the end of the final drive. Fixed in 0.83.1. [Details](memory-and-disk.md#large-pages-o_large_pages-default-1)
 - **1280x720 does not hold 60** in heavy scenes. 854x480 is the recommended resolution, and even there heavy battles fall below 60.
 - **1080 lines** exist only in the test build. There is too little memory for textures, and a change of level can hang.
 

@@ -48,10 +48,10 @@ index 7e4bdd1314fd0db99ed1485afb241d70e76b0394..2366c9732212ce4f310d90729e97bfad
 +		rasterizer_frame_statistics_temp_buffer = NULL;
  	}
 diff --git a/source/rasterizer/rasterizer_lights.c b/source/rasterizer/rasterizer_lights.c
-index b4ca9b8166f1d1b1c95bb2ca2aac8fff617569f1..a796e4331da3f9e387c39728e6e3de3961f9c6ee 100644
+index b4ca9b8166f1d1b1c95bb2ca2aac8fff617569f1..0ee42aa4692b59a96f2cac98e060d2b58bc1b96c 100644
 --- a/source/rasterizer/rasterizer_lights.c
 +++ b/source/rasterizer/rasterizer_lights.c
-@@ -44,3 +44,16 @@ static real lens_flare_evaluate_corona_rotation_function(short function, struct
+@@ -44,3 +44,17 @@ static real lens_flare_evaluate_corona_rotation_function(short function, struct
  
 -byte local_lens_flare_occlusion_test_results2[MAXIMUM_LENS_FLARE_MARKERS_PER_STRUCTURE+MAXIMUM_QUEUED_LENS_FLARES][MAXIMUM_WINDOWS] = {0};
 +/* the original keeps 262 KB here for 65544 flares whatever the level has. The first ones have a small table; the big one is only fetched for a level that needs it */
@@ -63,22 +63,23 @@ index b4ca9b8166f1d1b1c95bb2ca2aac8fff617569f1..a796e4331da3f9e387c39728e6e3de39
 +	if (index < PORT_FEW_FLARES) return &port_few_flares[index][window];
 +	if (!port_all_flares && !port_no_flares)
 +	{
++		extern void port_large_pause(void); port_large_pause();		/* the kernel may move page tables to make room: rasterizer_xbox_widgets.c, port_answers_room */
 +		port_all_flares = MmAllocateContiguousMemoryEx(PORT_ALL_FLARES * MAXIMUM_WINDOWS, 0, 0x3ffb000, 0x1000, 4);
 +		if (port_all_flares) memset(port_all_flares, 0, PORT_ALL_FLARES * MAXIMUM_WINDOWS); else port_no_flares = TRUE;
 +	}
 +	return port_all_flares ? &port_all_flares[index][window] : &port_few_flares[index % PORT_FEW_FLARES][window];      /* no memory: two flares share how visible they are */
 +}
  struct lens_flare_occlusion_test_results local_lens_flare_occlusion_test_results[MAXIMUM_LIGHTS_PER_MAP] = {0};
-@@ -78,3 +91,3 @@ static byte *lens_flare_occlusion_test_results_get(
+@@ -78,3 +92,3 @@ static byte *lens_flare_occlusion_test_results_get(
  
 -		return &local_lens_flare_occlusion_test_results2[structure_lens_flare_index][window_index];
 +		return port_flare_seen(structure_lens_flare_index, window_index);
  	}
-@@ -145,2 +158,3 @@ static real lens_flare_evaluate_corona_rotation_function(
+@@ -145,2 +159,3 @@ static real lens_flare_evaluate_corona_rotation_function(
  
 +static struct { byte *occlusion; long pixels; } port_flares[2][MAXIMUM_LENS_FLARES_PER_FRAME]; static long port_flare_count[2]; static int port_flare_set;
  void rasterizer_lights_reset_for_new_map(
-@@ -148,5 +162,7 @@ void rasterizer_lights_reset_for_new_map(
+@@ -148,5 +163,7 @@ void rasterizer_lights_reset_for_new_map(
  {
 -	memset(local_lens_flare_occlusion_test_results, 0, (MAXIMUM_LIGHTS_PER_MAP+1)*sizeof(*local_lens_flare_occlusion_test_results));
 -	memset(local_lens_flare_occlusion_test_results2, 0, sizeof(local_lens_flare_occlusion_test_results2));
@@ -88,13 +89,13 @@ index b4ca9b8166f1d1b1c95bb2ca2aac8fff617569f1..a796e4331da3f9e387c39728e6e3de39
  	local_lens_flare_count = 0;
 +	port_flare_count[0] = port_flare_count[1] = 0;
  
-@@ -164,2 +180,5 @@ void rasterizer_lights_begin_for_new_frame(
+@@ -164,2 +181,5 @@ void rasterizer_lights_begin_for_new_frame(
  
 +		/* the answers for the last picture are not there yet: asking for them kept the processor waiting for the graphics chip.
 +		   Take those of the picture before it, and remember what this one asked */
 +		int asked = port_flare_set; port_flare_set ^= 1;
  		for (lens_flare_index = 0; lens_flare_index<local_lens_flare_count; lens_flare_index++)
-@@ -167,9 +186,16 @@ void rasterizer_lights_begin_for_new_frame(
+@@ -167,9 +187,16 @@ void rasterizer_lights_begin_for_new_frame(
  			struct rasterizer_lens_flare_submit_parameters *lens_flare_parameters = lens_flare_parameters_get(lens_flare_index);
 -			byte *occlusion = lens_flare_occlusion_test_results_get(lens_flare_parameters);
 +			port_flares[asked][lens_flare_index].occlusion = lens_flare_occlusion_test_results_get(lens_flare_parameters);
@@ -115,11 +116,11 @@ index b4ca9b8166f1d1b1c95bb2ca2aac8fff617569f1..a796e4331da3f9e387c39728e6e3de39
 +				long result = rasterizer_widget_get_occlusion_test_result(lens_flare_index + port_flare_set * MAXIMUM_LENS_FLARES_PER_FRAME);
 +				long occlusion_pixels = pixels;
  
-@@ -196,2 +222,3 @@ void rasterizer_lights_begin_for_new_frame(
+@@ -196,2 +223,3 @@ void rasterizer_lights_begin_for_new_frame(
  
 +		port_flare_count[port_flare_set] = 0;
  		local_lens_flare_count = 0;
-@@ -356,2 +383,33 @@ void rasterizer_lights_end(
+@@ -356,2 +384,33 @@ void rasterizer_lights_end(
  
 +/* move these lines (480 per picture) apart until all that the flares of this picture need is between them: their occlusion tests, and the surroundings of
 +   the sun, which are copied from the picture for its glow */
@@ -153,12 +154,12 @@ index b4ca9b8166f1d1b1c95bb2ca2aac8fff617569f1..a796e4331da3f9e387c39728e6e3de39
 +}
 +
  void rasterizer_lens_flares_submit_occlusion_tests(
-@@ -392,3 +450,3 @@ void rasterizer_lens_flares_submit_occlusion_tests(
+@@ -392,3 +451,3 @@ void rasterizer_lens_flares_submit_occlusion_tests(
  
 -				lens_flare_parameters->internal__occlusion_pixels = rasterizer_widget_submit_occlusion_test(&point, radius, lens_flare_index);
 +				lens_flare_parameters->internal__occlusion_pixels = rasterizer_widget_submit_occlusion_test(&point, radius, lens_flare_index + port_flare_set * MAXIMUM_LENS_FLARES_PER_FRAME);
  			}
-@@ -569,3 +627,3 @@ void rasterizer_lens_flares_draw(
+@@ -569,3 +628,3 @@ void rasterizer_lens_flares_draw(
  								}
 -								rasterizer_widget_draw_sprite3d(&point, radius, &reflection_scale, reflection_rotation*(_pi/180.f), color);
 +								if (color>>24 || !(port_opt[O_unseen_dots] & 64)) rasterizer_widget_draw_sprite3d(&point, radius, &reflection_scale, reflection_rotation*(_pi/180.f), color);
@@ -3283,7 +3284,7 @@ index 6edc83c5f8214803e0353a7f431ec341bbbc793b..a16e1b6239a3e6f1bc731421d3e0697b
 +	port_block_end();		/* first: while shading in blocks every ZBIAS of 0 becomes a small nudge to the front, and these squares at depth 0 would be cut off whole */
  	if (rasterizer_debug_options.draw_water)
 diff --git a/source/rasterizer/xbox/rasterizer_xbox_widgets.c b/source/rasterizer/xbox/rasterizer_xbox_widgets.c
-index f0fe1d227af46c0d94542e647ed3a6860cf11672..d608e662874f75adc68136f367c17909caa6abda 100644
+index f0fe1d227af46c0d94542e647ed3a6860cf11672..c8029d12903d19b678d4f82f22ba215c78dd819f 100644
 --- a/source/rasterizer/xbox/rasterizer_xbox_widgets.c
 +++ b/source/rasterizer/xbox/rasterizer_xbox_widgets.c
 @@ -19,2 +19,3 @@ RASTERIZER_XBOX_WIDGETS.C
@@ -3316,7 +3317,7 @@ index f0fe1d227af46c0d94542e647ed3a6860cf11672..d608e662874f75adc68136f367c17909
  		}
 +		scale_x *= axes.i / axes.j;
  
-@@ -416,2 +418,13 @@ void _rasterizer_widget_end(
+@@ -416,2 +418,29 @@ void _rasterizer_widget_end(
  
 +/* move these lines (480 per picture) apart until the square of an occlusion test, and some lines around it, is between them, if any of it is in the picture */
 +void port_occlusion_test_lines(real_point3d const *point, real radius, real more, real *top, real *bottom)
@@ -3329,8 +3330,31 @@ index f0fe1d227af46c0d94542e647ed3a6860cf11672..d608e662874f75adc68136f367c17909
 +	*top = MIN(*top, center.y - axes.j); *bottom = MAX(*bottom, center.y + axes.j);
 +}
 +
++/* Direct3D fetches a page of memory below 16 MB for every 256 answers when the first of them is asked for. The kernel makes room there by moving other pages, and the
++   fifth it moves is the page table of the program itself. Large pages (port/system/frame.c) use a page directory of their own, which still leads to the old place, and the
++   answers of the chip would be written over it. So back to the kernel's directory before that, until the next picture. FALSE: no memory, and nobody may ask for these answers. */
++void port_large_pause(void);
++static boolean port_answers_room(long index)
++{
++	enum { ANSWER_PAGES = 0x48c, ANSWERS_PER_PAGE = 256 };		/* in the device of this Direct3D: D3D::GetVisibilityAddress */
++	unsigned long const volatile *page = (unsigned long const *)((byte const *)global_d3d_device + ANSWER_PAGES) + index / ANSWERS_PER_PAGE;
++
++	if (*page) return TRUE;
++	port_large_pause();
++	{ extern unsigned long __stdcall port_answer_place(unsigned long) __asm__("?GetVisibilityAddress@D3D@@YGPAEK@Z"); port_answer_place(index); }
++
++	return *page != 0;
++}
++
  long _rasterizer_widget_submit_occlusion_test(
-@@ -499,2 +512,3 @@ long _rasterizer_widget_get_occlusion_test_result(
+@@ -441,2 +470,6 @@ long _rasterizer_widget_submit_occlusion_test(
+ 
++			if (occlusion_pixels>0 && !port_answers_room(index))
++			{
++				occlusion_pixels = 0;
++			}
+ 			if (occlusion_pixels>0)
+@@ -499,2 +532,3 @@ long _rasterizer_widget_get_occlusion_test_result(
  
 +		if (port_native) occlusion_test_result = occlusion_test_result * 300 / (PORT_OUT_W * PORT_OUT_H / 1024);                          /* the caller counts 640x480 pixels */
  		success = TRUE;

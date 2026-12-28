@@ -1,6 +1,12 @@
 # Changelog
 
-Releases are numbered 0.x.0 while this is being tested; x is the number of the build the game shows under SETTINGS, ABOUT (r83 is 0.83.0). This is what the first one contains, compared with the original game. Details and measurements are in [docs/overview.md](docs/overview.md).
+Releases are numbered 0.x.0 while this is being tested; x is the number of the build the game shows under SETTINGS, ABOUT (r83 is 0.83.0). A release that only repairs one counts up the last number (r83.1 is 0.83.1). 0.83.0 is described in comparison with the original game. Details and measurements are in [docs/overview.md](docs/overview.md).
+
+## 0.83.1 (test release)
+
+### Fixed
+
+- The console restarted when more than 768 lens flares were in view: in the hangar of the first level's opening film, and in the last stretch of the final drive
 
 ## 0.83.0 (test release)
 

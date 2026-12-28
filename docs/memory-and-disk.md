@@ -170,6 +170,7 @@ The last one can make a change of muffling come up to 2 pictures late. The game'
 - **Now:** a second page directory describes the 64 MB in pages of 4 MB where possible. A 4 MB block is used only if all its 1,024 pages are plain memory in the usual order. The kernel still changes only its own directory; a fault handler and a check in each picture copy such changes.
 - **Same result because:** both directories lead to the same memory.
 - **Limits:** without memory for the second directory the option turns itself off. It must be off before another program starts and before the kind of a page changes. `port_large_pause` turns it off until the next picture, `port_large_off` for good. Only the first 64 MB are covered.
+- **Memory below 16 MB:** to make room there the kernel moves other pages away, and one of them can be the page table of the program itself. It corrects only its own directory, so ours would lead to the old place until the end of the picture. Whoever fetches such memory during a picture calls `port_large_pause` first. In 0.83.0 the answers for [lens flares](world-drawing.md#lens-flares) did not: with more than 768 flares they were written over that page table, and the console restarted.
 - **Gain:** not measured separately. **File:** `port/system/frame.c`.
 
 ### Clock of the graphics chip (`O_gpu_clock`, `O_fan_speed`)
