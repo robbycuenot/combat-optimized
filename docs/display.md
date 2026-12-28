@@ -11,7 +11,7 @@ Words used here:
 - **Player build**: compiled with `PORT_PLAYER`. It has no debug link and no test player. Things marked *test build* are not in it.
 
 ## 1. Settings
-The settings are in the main menu under SETTINGS, DISPLAY SETTINGS. In the campaign, SETTINGS in the pause menu opens the same page without the film.
+The settings are in the main menu under SETTINGS, DISPLAY SETTINGS. ABOUT, next to it, shows the version of the build (`port/system/version.h`). In the campaign, SETTINGS in the pause menu opens the same page without the film.
 
 | Setting | Choices | Default for players | Takes effect |
 |---|---|---|---|

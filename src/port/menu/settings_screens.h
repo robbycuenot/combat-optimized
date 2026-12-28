@@ -1,26 +1,33 @@
-/* SETTINGS on the main menu: a choice of player profiles or display settings, and the display settings screen itself.
+/* SETTINGS on the main menu: a choice of player profiles, display settings or ABOUT, and the last two screens themselves.
    Made in memory from copies of the game's own screens each time the main menu loads; the map is not changed on the disk.
    Copies are known by tag numbers of our own (port_tag in ui_widget_group.h). Included by ui_widget.c. */
+#include "port/system/version.h"
 #define PORT_MM "ui\\shell\\main_menu\\"
 #define PORT_MP PORT_MM "multiplayer_type_select\\"
 #define PORT_PE PORT_MM "settings_select\\player_setup\\player_profile_edit\\"
 enum { PORT_ROWS = 8, PORT_EVENT_CREATED = 200, PORT_EVENT_ACCEPT, PORT_EVENT_RESTART, PORT_EVENT_SETUP_CREATED, PORT_EVENT_SETUP_START, PORT_EVENT_NOTHING, PORT_EVENT_STOP, PORT_INPUT_SETTINGS = 200, PORT_INPUT_DISPLAY, PORT_INPUT_SETUP };
 enum { PORT_SETUP_ROWS = 4 };		/* three resolutions and the intro film */
-enum { W_settings, W_settings_header, W_settings_list, W_profiles_item, W_display_item, W_about, W_about_picture, W_about_text,
+enum { W_settings, W_settings_header, W_settings_list, W_profiles_item, W_display_item, W_about, W_about_picture, W_about_text, W_version_item, W_version, W_version_header, W_version_name, W_version_text,
 	W_display, W_display_header, W_display_list, W_help, W_ask, W_ask_box, W_ask_text, W_ask_hint, W_row, W_label = W_row + PORT_ROWS, W_choice = W_label + PORT_ROWS, W_setup = W_choice + PORT_ROWS, W_setup_header, W_setup_list, W_intro, W_setup_help, W_work, W_work_header, W_work_text, W_size, W_size_label = W_size + PORT_SETUP_ROWS, W_size_choice = W_size_label + PORT_SETUP_ROWS, PORT_WIDGETS = W_size_choice + PORT_SETUP_ROWS,
-	T_items = PORT_WIDGETS, T_about, T_labels, T_help, T_ask, T_hint, T_intro, T_sizes, T_size_help, T_yes, T_work, T_choice, PORT_TAGS_USED = T_choice + PORT_ROWS };
+	T_items = PORT_WIDGETS, T_about, T_labels, T_help, T_ask, T_hint, T_intro, T_sizes, T_size_help, T_yes, T_work, T_version, T_choice, PORT_TAGS_USED = T_choice + PORT_ROWS };
 #define PORT_ID(n) (PORT_TAG_BASE + (n))
 void *port_tag_table[PORT_TAGS];
 static struct ui_widget_definition port_widget[PORT_WIDGETS];
 static struct unicode_string_list_group_header port_list[PORT_TAGS_USED - PORT_WIDGETS];
-static struct unicode_string_list_string_reference port_ref[114]; static wchar_t port_text[4400];
-static struct child_widget_reference port_child[94]; static struct event_handler_reference port_event[28]; static struct game_data_input_reference port_input[3];
+static struct unicode_string_list_string_reference port_ref[120]; static wchar_t port_text[5000];
+static struct child_widget_reference port_child[102]; static struct event_handler_reference port_event[30]; static struct game_data_input_reference port_input[3];
 static short port_refs, port_chars, port_children, port_events; static boolean port_screens_ok;
 static short port_choice[PORT_ROWS]; static boolean port_keep_choices;
 static float port_crop_x, port_crop_y;
 
-static char const *const port_text_items[] = { "PLAYER PROFILES", "DISPLAY SETTINGS", NULL };
-static char const *const port_text_about[] = { "Change the name, controls and\rcolor of a player profile.", "Set the resolution, smoothness\rand other picture options.", NULL };
+static char const *const port_text_items[] = { "PLAYER PROFILES", "DISPLAY SETTINGS", "ABOUT", NULL };
+static char const *const port_text_about[] = { "Change the name, controls and\rcolor of a player profile.", "Set the resolution, smoothness\rand other picture options.", "The version of this game\rand who made it possible.", NULL };
+#ifdef PORT_PLAYER
+#define PORT_VERSION_KIND ""
+#else
+#define PORT_VERSION_KIND " TEST"
+#endif
+static char const *const port_text_version[] = { "COMBAT-OPTIMIZED", "Version " PORT_VERSION PORT_VERSION_KIND "\rMade from Halo 01.10.12.2276\r \rAn unofficial project, not affiliated with\rMicrosoft, Bungie or Halo Studios.\r \rBuilt on the decompilation by punpckhdq and others.\rInspired by Grimdoomer's HD patch for Halo 2.", NULL };
 static char const *const port_text_labels[] = { "RESOLUTION:", "SHAPE:", "FRAME COUNTER:", "TARGET FRAME RATE:", "DETAIL:", "SMOKE:", "GRAPHICS CHIP:", "ENHANCED INTRO:", NULL };
 #ifdef PORT_PLAYER		/* 1080 lines are not offered yet: too little memory is left for textures, and a change of level can hang */
 #define PORT_WITH_1080(...)
@@ -125,15 +132,23 @@ static void port_screens_make(void)
 	port_add(W_settings, PORT_ID(W_settings_header), 0, 0); port_add(W_settings, PORT_ID(W_settings_list), 0, 0); port_add(W_settings, PORT_LOADED(PORT_MM "button_key"), 0, 0);
 	port_copy(W_settings_header, PORT_PE "header_profile_settings")->background_bitmap.index = NONE;
 	port_copy(W_settings_list, PORT_MP "multiplayer_type_select_list")->extended_description_widget_tag.index = PORT_ID(W_about);
-	port_add(W_settings_list, PORT_ID(W_profiles_item), 0, -33); port_add(W_settings_list, PORT_ID(W_display_item), 0, -33); port_updates(W_settings_list, 0, PORT_INPUT_SETTINGS);
+	port_add(W_settings_list, PORT_ID(W_profiles_item), 0, -33); port_add(W_settings_list, PORT_ID(W_display_item), 0, -33); port_add(W_settings_list, PORT_ID(W_version_item), 0, -33); port_updates(W_settings_list, 0, PORT_INPUT_SETTINGS);
 	port_copy(W_profiles_item, PORT_MP "multiplayer_type_coop_item"); port_label(W_profiles_item, T_items, 0);
 	port_on(W_profiles_item, _widget_event_button_a, open, 0, profiles); port_on(W_profiles_item, _widget_event_button_start, open, 0, profiles);
 	port_copy(W_display_item, PORT_MP "multiplayer_type_split_item"); port_label(W_display_item, T_items, 1);
 	port_on(W_display_item, _widget_event_button_a, open, 0, PORT_ID(W_display)); port_on(W_display_item, _widget_event_button_start, open, 0, PORT_ID(W_display));
+	port_copy(W_version_item, PORT_MP "multiplayer_type_conn_item"); port_label(W_version_item, T_items, 2);
+	port_on(W_version_item, _widget_event_button_a, open, 0, PORT_ID(W_version)); port_on(W_version_item, _widget_event_button_start, open, 0, PORT_ID(W_version));
 	port_copy(W_about, PORT_MP "multiplayer_type_list_ext_desc");
 	port_add(W_about, PORT_ID(W_about_picture), 0, 0); port_add(W_about, PORT_ID(W_about_text), 0, 37);
 	port_copy(W_about_picture, PORT_MP "multiplayer_options_pic");
 	port_copy(W_about_text, PORT_MP "multiplayer_options_txt"); port_label(W_about_text, T_about, 0);
+
+	port_strings(T_version, port_text_version); port_copy(W_version, PORT_PE "advanced_controls\\advanced_controls_screen");
+	port_add(W_version, PORT_ID(W_version_header), 0, 0); port_add(W_version, PORT_ID(W_version_name), 56, 98); port_add(W_version, PORT_ID(W_version_text), 0, -185); port_add(W_version, PORT_LOADED(PORT_MM "b_butn"), 480, 414); port_add(W_version, PORT_LOADED(PORT_MM "=back"), 501, 414);
+	port_copy(W_version_header, PORT_PE "header_profile_settings")->background_bitmap.index = NONE;
+	port_copy(W_version_name, PORT_PE "controller_edit\\joystick_config_label"); port_label(W_version_name, T_version, 0);
+	port_copy(W_version_text, PORT_PE "advanced_controls\\advanced_controls_help")->bounds.y1 += 170; port_label(W_version_text, T_version, 1);
 
 	port_copy(W_display, PORT_PE "advanced_controls\\advanced_controls_screen");
 	port_add(W_display, PORT_ID(W_display_list), 0, 0); port_add(W_display, PORT_ID(W_display_header), 0, 0); port_add(W_display, PORT_LOADED(PORT_MM "button_key_options"), 0, 0);
@@ -275,7 +290,7 @@ void port_screen_input(struct widget_instance *list, short function)
 	else if (function == PORT_INPUT_DISPLAY) about->parameters.text_box_parameters.string_list_index = only && i == PORT_ROW_RATE ? PORT_HELP_1080 : n + (port_spinner(w) ? port_spinner(w)->parameters.list_parameters.current_list_item_index : 0);
 	else if (about->children && about->children->next)
 	{
-		about->children->animation_data.current_frame_index = 3; about->children->visible = i == 0;            /* the soldier; the television is drawn below */
+		about->children->animation_data.current_frame_index = 3; about->children->visible = i == 0;            /* the soldier; the television and the logo are drawn below */
 		about->children->next->parameters.text_box_parameters.string_list_index = i;
 	}
 }
@@ -290,7 +305,7 @@ static void port_piece(char const *name, short frame, short sx, short sy, short 
 	port_crop_x = port_crop_y = 0.f;
 }
 static void port_pause_draw(struct widget_instance *widget, point2d offset);		/* settings_panel.h */
-/* what has no picture of its own in the game: two titles, set in letters of its other titles, and the television of its split screen picture without the split */
+/* what has no picture of its own in the game: the titles, set in letters of its other titles, and the television of its split screen picture without the split */
 static void port_screen_draw(struct widget_instance *widget, point2d offset)
 {
 	static char const title[] = PORT_PE "header_edit_profile_settings", play[] = PORT_MP "header_multiplayer", tv[] = PORT_MP "mp_options"; short x = offset.x + 35, y = offset.y + 11; real a;
@@ -304,6 +319,12 @@ static void port_screen_draw(struct widget_instance *widget, point2d offset)
 	case W_display_header:
 		port_piece(title, 0, 0, 0, 28, 59, x, y, 28, 59, a); port_piece(title, 0, 50, 0, 30, 59, x + 28, y, 30, 59, a); port_piece(title, 0, 393, 0, 22, 59, x + 58, y, 22, 59, a);
 		port_piece(play, 0, 125, 0, 79, 59, x + 80, y, 79, 59, a); port_piece(title, 0, 245, 0, 210, 59, x + 159, y, 210, 59, a); break;
+	case W_version_header:		/* no title has a B: this one is a P on the lower part of a D */
+	{
+		static char const load[] = PORT_MM "solo_level_select\\header_load_level", setup[] = PORT_PE "controller_edit\\header_profile_controller_setting";
+		port_piece(load, 0, 69, 0, 23, 59, x + 29, y, 23, 59, a); port_piece(title, 0, 114, 0, 20, 46, x + 54, y, 20, 46, a); port_piece(title, 0, 52, 46, 21, 13, x + 54, y + 46, 21, 13, a);
+		port_piece(setup, 0, 48, 0, 24, 59, x + 76, y, 24, 59, a); port_piece(setup, 0, 309, 0, 21, 59, x + 100, y, 21, 59, a); port_piece(setup, 0, 290, 0, 20, 59, x + 122, y, 20, 59, a); break;
+	}
 	case W_setup_header: case W_work_header:
 		port_piece(title, 0, 0, 0, 26, 59, x, y, 26, 59, a); port_piece(title, 0, 255, 0, 44, 59, x + 26, y, 44, 59, a); port_piece(title, 0, 80, 0, 21, 59, x + 70, y, 21, 59, a); port_piece(play, 0, 57, 0, 23, 59, x + 91, y, 23, 59, a); port_piece(title, 0, 112, 0, 22, 59, x + 114, y, 22, 59, a); port_piece(title, 0, 415, 0, 40, 59, x + 136, y, 40, 59, a); break;
 	case W_work:
@@ -330,6 +351,7 @@ static void port_screen_draw(struct widget_instance *widget, point2d offset)
 		if (widget->children && !widget->children->visible)
 		{
 			x = offset.x + 334; y = offset.y + 92;
+			if (widget->children->next && widget->children->next->parameters.text_box_parameters.string_list_index == 2) { port_piece(PORT_MM "halo_logo", 0, 0, 0, 640, 256, offset.x + 281, y + 33, 300, 120, a); break; }
 			port_piece(tv, 0, 82, 19, 134, 50, x, y, 201, 75, a); port_piece(tv, 0, 82, 65, 134, 4, x, y + 75, 201, 6, a); port_piece(tv, 0, 82, 73, 134, 64, x, y + 81, 201, 96, a);
 		}
 		break;

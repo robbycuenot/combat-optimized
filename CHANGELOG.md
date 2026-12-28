@@ -9,6 +9,7 @@ Nothing has been released yet. This is what the first release would contain, com
 - 854x480, 960x540 and 1280x720, in 16:9 or 4:3
 - Up to 60 pictures a second; the game still runs 30 steps a second
 - Display settings in the main menu and in the pause menu
+- ABOUT under SETTINGS: the version, and who made this possible
 - A way back when the television shows nothing: BACK and both sticks pressed in, for 5 seconds, resets the display settings
 - HUD, letters, menu pictures and logo redrawn at the size of the screen, from the player's own files
 - Optional enhanced intro film, 1280x960 at 60 pictures a second, made on the console from the player's own copy

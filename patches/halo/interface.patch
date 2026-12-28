@@ -832,7 +832,7 @@ index e1d3aec3e15d48f91e6de37c53df916a10e3f9a4..e62ae74d9bacfb30e097f4c360a97cff
 +					main_copy_early(1);
  				}
 diff --git a/source/interface/ui_widget_game_data_input_functions.c b/source/interface/ui_widget_game_data_input_functions.c
-index ec6a598d9198e8e1159b08de60f334de9f64c5c7..9f7d3753ef80b410ab1fd13aba431284e31a8797 100644
+index ec6a598d9198e8e1159b08de60f334de9f64c5c7..304cbaea8f27f89b15d61f4c03cb9af34aa6dff5 100644
 --- a/source/interface/ui_widget_game_data_input_functions.c
 +++ b/source/interface/ui_widget_game_data_input_functions.c
 @@ -286,3 +286,7 @@ void ui_widget_game_data_function_invoke(
@@ -844,6 +844,14 @@ index ec6a598d9198e8e1159b08de60f334de9f64c5c7..9f7d3753ef80b410ab1fd13aba431284
 +	}
 +	else if (function >= 0 && function < NUMBEROF(game_data_input_function_list))
  	{
+@@ -543,6 +547,3 @@ static void set_textbox_to_build_number(
+ 
+-	if (!build_number_string[0])
+-	{
+-		ascii_to_wide(BUILD_NUMBER, build_number_string, sizeof(build_number_string));
+-	}
++	/* the retail program never fills it in: nothing is shown. The decompiled source did */
+ 
 diff --git a/source/interface/ui_widget_group.h b/source/interface/ui_widget_group.h
 index 789c7aff7f553044b20b9f5565800dde77a8db15..5e4b6fb706fc7594b9dc0582321e84259a5f6d5a 100644
 --- a/source/interface/ui_widget_group.h

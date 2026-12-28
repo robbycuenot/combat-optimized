@@ -211,6 +211,7 @@ What all parts share: options, end of a picture, log, C library.
 | `port/system/kernel_glue.c` | What neither the game's libraries nor the C library supplies |
 | `port/system/log_and_crash.c` | Start of the program, log file, crash report |
 | `port/system/port.h` | Phases of a picture, options, settings: what all our files share |
+| `port/system/version.h` | The version players see under SETTINGS, ABOUT |
 | `port/system/stall_log.h` | Records the last stalls over 3 ms |
 | `port/system/wait_log.h` | Records waits over 5 ms and what was waited for |
 
