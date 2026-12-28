@@ -152,8 +152,8 @@ static u32 g_film_start;
 static int g_film_first;
 #define FILM_NAME "\\intro.film"
 enum { FILM_RESERVED = 200000000 }; /* bytes, more than it needs */
-static int film_head(
-	struct film_file_head *d) /* 0 nothing of use, 1 a part of the film's own pictures, 2 all of those: 30 a second, 3 everything */
+/* 0 nothing of use, 1 a part of the film's own pictures, 2 all of those: 30 a second, 3 everything */
+static int film_head(struct film_file_head *d)
 {
 	void *h = file(FILM_NAME, FILE_READ);
 	int ok;
@@ -170,12 +170,12 @@ int port_film_there(void)
 	struct film_file_head d;
 	return film_head(&d) >= 2;
 }
-int port_film_needs(int again)
+int port_film_needs(int again) /* again: the player has just asked for it */
 {
 	struct film_file_head d;
 	int k = film_head(&d);
 	return k < 2 || (k == 2 && (again || !d.enough));
-} /* again: the player has just asked for it */
+}
 void port_film_again(void)
 {
 	struct film_file_head d;
@@ -188,13 +188,13 @@ void port_film_again(void)
 	}
 }
 void *port_film_open(struct film_file_head *d) { return port_set[S_film] && film_head(d) >= 2 ? file(FILM_NAME, FILE_READ_PAST_CACHE) : 0; }
-int port_film_read(void *h, u32 at, void *to, u32 n)
+int port_film_read(void *h, u32 at, void *to, u32 n) /* the last piece is short */
 {
 	u32 io[2] = { 0, 0 }, from[2];
 	from[0] = at;
 	from[1] = 0;
 	return NtReadFile(h, 0, 0, 0, io, to, n, from) >= 0;
-} /* the last piece is short */
+}
 void port_film_close(void *h) { NtClose(h); }
 static int film_put(unsigned at, void const *from, unsigned n) { return put(g_film_file, at, from, n); }
 static int film_save(void)
@@ -208,10 +208,10 @@ static struct section *section(char const *name)
 	struct section *s = *(struct section **)XBE_SECTIONS;
 	int i, k, n = XBE_SECTION_COUNT;
 	for (i = 0; i < n; i++)
-	{
+	{ /* the first whose name starts so; those of the film's code follow each other */
 		for (k = 0; name[k] && s[i].name[k] == name[k]; k++);
 		if (!name[k]) return s + i;
-	} /* the first whose name starts so; those of the film's code follow each other */
+	}
 	return 0;
 }
 static int film_code(int on)
@@ -263,8 +263,7 @@ static int film_known(void) /* is it the intro.bik the table was made for? Every
 	port_log("setup: intro.bik %08X%s", sum, ok ? "" : ", another size");
 	return ok && sum == FILM_SUM;
 }
-/* by what the pictures cost; the first quarter of the film hardly moves, and a picture between costs twice as much as one of the film's own
- */
+/* by what the pictures cost: the first quarter of the film hardly moves, and one between costs twice as much as one of the film's own */
 static int film_cost(int track, int i)
 {
 	static short const at[] = { 0, 96, 144, 192, 240, 288, 336, 384, 432, 481 }, cost[] = { 0, 33, 71, 183, 361, 558, 704, 819, 911, 1000 };
@@ -292,7 +291,7 @@ static int film(void) /* the state to end with */
 		d->film = FILM_FILM;
 		d->from[0] = d->end[0] = FILM_DATA;
 		if (!(g_film_file = file(FILM_NAME, FILE_NEW))) return 3;
-		{
+		{ /* a full drive shows now */
 			u32 io[2], to[2];
 			to[0] = FILM_RESERVED;
 			to[1] = 0;
@@ -302,7 +301,7 @@ static int film(void) /* the state to end with */
 				NtClose(g_film_file);
 				return 3;
 			}
-		} /* a full drive shows now */
+		}
 		if (!film_save())
 		{
 			NtClose(g_film_file);
@@ -332,12 +331,12 @@ static int film(void) /* the state to end with */
 	port_first_start_film = 0;
 	if (d->done[0] == FILM_PICTURES)
 	{
-		if (r != FILM_OK) d->enough = 1;
+		if (r != FILM_OK) d->enough = 1; /* stopped or failed after the first track: it stays a film of 30 */
 		film_save();
 		size_to(g_film_file, d->done[1] ? d->end[1] : d->end[0]);
 	}
 	else
-		size_to(g_film_file, 0); /* stopped or failed after the first track: it stays a film of 30 */
+		size_to(g_film_file, 0);
 	NtClose(g_film_file);
 	return r == FILM_DRIVE ? 3 : r == FILM_MEMORY ? 4 : r == FILM_OTHER ? 5 : 2;
 }
@@ -646,10 +645,10 @@ void port_first_start_end(void)
 {
 	port_first_start_holds = 0;
 	if (port_set[S_film] && !port_film_there())
-	{
+	{ /* stopped or failed: the original film, and no second try at every start */
 		port_set[S_film] = 0;
 		port_settings_save();
-	} /* stopped or failed: the original film, and no second try at every start */
+	}
 	if (g_lent)
 	{
 		texture_cache_return_memory();

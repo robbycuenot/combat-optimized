@@ -1,12 +1,18 @@
 /* placement: where the depth buffer and the second shadow picture lie in the memory chips. Included by output.h; the switches work while
    the game runs (after a picture) and at the start. The memory is 4 chips, each with 4 banks; a bank keeps one row (4 KB over the 4 chips)
-   open and opening another takes time. In a tiled area a block of 64 x 16 pixels is one row, and bank = ((tile row * tiles per row +
-   column) ^ alternate ^ (tile row is odd)) & 3		(tile areas begin on a multiple of 16 KB, so the address of the area does not matter)
-   O_depth_placement   0 as Direct3D: depth in the neighbouring bank, the one colour needs next in every second step to the right
-                    1 depth 16 lines further down in its area: always two banks away from colour, free again long before it is needed
-                    2 the same without the alternate bit: three banks away      3 without the bit and not moved: SAME bank as colour, the
-   worst there is (only to measure what banks are worth) O_shadow_placement  0 as Direct3D: the shadow picture and its blurred copy lie in
-   the same bank at every pixel 1..3 the copy that many banks further on, 4 in the same bank but in the new memory (to compare with) */
+   open and opening another takes time. In a tiled area a block of 64 x 16 pixels is one row, and
+      bank = ((tile row * tiles per row + column) ^ alternate ^ (tile row is odd)) & 3
+   (tile areas begin on a multiple of 16 KB, so the address of the area does not matter)
+
+   O_depth_placement
+      0 as Direct3D: depth in the neighbouring bank, the one colour needs next in every second step to the right
+      1 depth 16 lines further down in its area: always two banks away from colour, free again long before it is needed
+      2 the same without the alternate bit: three banks away
+      3 without the bit and not moved: SAME bank as colour, the worst there is (only to measure what banks are worth)
+   O_shadow_placement
+      0 as Direct3D: the shadow picture and its blurred copy lie in the same bank at every pixel
+      1..3 the copy that many banks further on
+      4 in the same bank but in the new memory (to compare with) */
 #ifndef PLACEMENT_ROOM
 #define PLACEMENT_ROOM 0x10000ul /* behind the depth buffer, for 16 lines more (0: switch 1 and 2 do nothing) */
 #endif

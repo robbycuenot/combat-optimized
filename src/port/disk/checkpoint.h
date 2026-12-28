@@ -215,8 +215,7 @@ void port_texture_loan_end(void);
 static int checkpoint_loaned;
 volatile int port_stall_busy;
 int port_stall_lost /* the checkpoint on the disk is no good */, port_stall_keep, port_stall_direct;
-u32 port_stall_saves[8]; /* saves in the background, refused, made again, written wrong, fewest places left, cr0, ms of the last one, waits
-                          */
+u32 port_stall_saves[8]; /* saves behind the game, refused, made again, written wrong, fewest places left, cr0, ms of the last, waits */
 static void *checkpoint_event;
 static u32 checkpoint_old_gate;
 static u32 checkpoint_started;

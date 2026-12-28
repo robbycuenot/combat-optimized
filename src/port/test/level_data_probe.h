@@ -191,10 +191,10 @@ static void cold_test(int every)
 	piece = hole > 0x100000 ? 0x100000 : hole & ~4095u;
 	if (piece > size) piece = size;
 	if (!piece || (size + piece - 1) / piece > COLD_PIECES)
-	{
+	{ /* no room for this size here */
 		turn = (turn | 3) + 1;
 		return;
-	} /* no room for this size here */
+	}
 	seed = seed * 1664525 + 1013904223;
 	cold_pattern = turn & 1 ? 1 : turn & 2 ? 2 : 0; /* somewhere in the file, right behind that, somewhere in the tags, right behind that */
 	from = cold_pattern == 2 ? tags : 4096;
@@ -310,8 +310,8 @@ __attribute__((noinline, cold)) static void cold_picture(void)
 		memcpy(h->map, map, 16);
 	}
 	cold_out += n;
-	port_net_send(
-		10, &p8->out, sizeof p8->out.h + n * sizeof(struct cold_event)); /* lost on the way: test_probe.py reads it out of the ring */
+	/* what is lost on the way can be read out of the ring */
+	port_net_send(10, &p8->out, sizeof p8->out.h + n * sizeof(struct cold_event));
 }
 /* what the game calls. The test of the switch is here and not there: a branch more changes the shape of a function, and the compiler then
    throws its profile away (render_model became three times smaller and slower). The linker puts these in line afterwards */

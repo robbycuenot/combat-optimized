@@ -174,11 +174,11 @@ static int unpack_next(struct track *t) /* the track's next picture into t->dxt.
 		q = (at + 4 - t->from) % g_room;
 		p = (u32 *)(t->ring + q);
 		if (q + n > g_room)
-		{
+		{ /* over the end: the first part in front of the rest */
 			u32 k = g_room - q;
 			memcpy(t->ring - k, p, k);
 			p = (u32 *)(t->ring - k);
-		} /* over the end: the first part in front of the rest */
+		}
 		if (!film_play_unpack((unsigned *)t->dxt, (unsigned *)p, n))
 		{
 			g_bad = 1;

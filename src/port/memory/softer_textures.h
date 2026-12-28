@@ -73,10 +73,10 @@ static void softer_idle(void)
 
 		if (!e->bitmap) continue;
 		if (e->bitmap->cache_block_index != e->block)
-		{
+		{ /* the small one was pushed out: the next time all of it is read as ever */
 			e->bitmap = NULL;
 			continue;
-		} /* the small one was pushed out: the next time all of it is read as ever */
+		}
 		if (e->copy.cache_block_index == NONE) continue;
 		busy = TRUE;
 		whole = texture_get(e->copy.cache_block_index);

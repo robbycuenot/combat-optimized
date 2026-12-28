@@ -139,8 +139,8 @@ float *EXP D3DXVec4Transform(float *o, float const *v, float const *m)
 /* ---- Bink's allocator hooks: what RADSetMemory stores (addresses from radmalloc in the retail code) */
 void EXP RADSetMemory(void *a, void *f)
 {
-	*(void **)0x3acd80 = a;
-	*(void **)0x3acd84 = f;
+	*(void **)0x3acd80 = a; /* takes memory */
+	*(void **)0x3acd84 = f; /* gives it back */
 }
 
 /* ---- debug keyboard: none in a retail console */
@@ -153,14 +153,16 @@ unsigned long EXP XInputDebugGetKeystroke(void *k) { return 38; }
 NOP(ai_debug_change_selected_actor)
 NOP(ai_debug_change_selected_encounter)
 NOP(ai_debug_render)
-NOP(players_debug_render) NOP(render_debug_collision_features) NOP(render_debug_collision_surface) NOP(render_debug_object_damage)
-	NOP(render_debug_obstacle_path) NOP(render_debug_recording) NOP(texture_cache_debug_render)
+NOP(players_debug_render)
+NOP(render_debug_collision_features)
+NOP(render_debug_collision_surface)
+NOP(render_debug_object_damage)
+NOP(render_debug_obstacle_path)
+NOP(render_debug_recording)
+NOP(texture_cache_debug_render)
 
-	/* ---- odds and ends the linker asks for */
-	int iswalnum(int c)
-{
-	return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= 0xC0 && c < 0x250);
-}
+/* ---- odds and ends the linker asks for */
+int iswalnum(int c) { return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= 0xC0 && c < 0x250); }
 int iswgraph(int c) { return c > 0x20 && c != 0x7f && c != 0xa0; }
 unsigned long EXP LocalSize(void *p) { return 0; } /* debug allocator statistics only */
 unsigned char tiff_export(void) { return 0; } /* screenshots */
@@ -170,11 +172,11 @@ int undecorated_WriteFile(void) __asm__("_WriteFile");
 int undecorated_WriteFile(void) { return 0; } /* pdclib file code, unused */
 int undecorated_GetLastError(void) __asm__("_GetLastError");
 int undecorated_GetLastError(void) { return 0; }
-/* block copies: the C library's are byte loops, the original compiler inlined string instructions */
-/* memcpy and memset are used by the interrupt side of the network code too, so no SSE registers. Short blocks (nearly all are 8 to 250
-   bytes): plain moves, one word a cycle; the string instructions need about 3 cycles a word there and 20 to start. Long ones: string
-   instructions (they fetch no lines they fill), the source asked for ahead of them. Words are moved in rising order, one after the other,
-   as the string instructions do. */
+
+/* ---- block copies: the C library's are byte loops, the original compiler inlined string instructions. Used by the interrupt side of the
+   network code too, so no SSE registers. Short blocks (nearly all are 8 to 250 bytes): plain moves, one word a cycle; the string
+   instructions need about 3 cycles a word there and 20 to start. Long ones: string instructions (they fetch no lines they fill), the source
+   asked for ahead of them. Words are moved in rising order, one after the other, as the string instructions do. */
 __attribute__((naked)) void *memcpy(void *d, void const *s, unsigned n)
 {
 	__asm__(
@@ -208,4 +210,4 @@ unsigned long port_present_flag = PORT_PRESENT_WIDE;
 int port_hd, port_native, port_texture_pages = 1408;
 float port_sx = 1.f, port_sy = 1.f;
 
-int __llvm_profile_runtime; /* asked for by a counting build (profile/gen); profget.py does the rest */
+int __llvm_profile_runtime; /* asked for by a build that counts for the profile (docs/build-and-patcher.md) */

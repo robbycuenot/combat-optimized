@@ -10,12 +10,12 @@ extern "C" {
 #endif
 int port_texture_run_add(
 	void *at, unsigned long size); /* between texture_cache_open and _close, not while a film has the cache's memory. 1: taken */
-void port_texture_run_back(
-	void *at); /* waits for the chip and the disk; afterwards nothing of it is used any more. The end of a level gives back all by itself */
-void port_texmem_section(
-	void *start); /* the part of the tag block below the level's section: NULL before another section is read, its address afterwards */
-void port_texmem_level(void); /* all tags are in memory: takes model8's free run (slim_corners.h) */
-extern unsigned long port_slim_at, port_slim_size; /* model8's; the same tentative definition stands in texture_pieces_code.h, so either
+/* waits for the chip and the disk; afterwards nothing of it is used any more. The end of a level gives back all by itself */
+void port_texture_run_back(void *at);
+/* the part of the tag block below the level's section: NULL before another section is read, its address afterwards */
+void port_texmem_section(void *start);
+void port_texmem_level(void); /* all tags are in memory: takes the free run of slim_corners.h */
+extern unsigned long port_slim_at, port_slim_size; /* that run; the same tentative definition stands in texture_pieces_code.h, so either
                                                       workspace links alone and both together (-fcommon) */
 extern long port_texmem_pages; /* 4 KB pages the pieces add at the moment */
 #ifdef __cplusplus

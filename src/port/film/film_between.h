@@ -498,8 +498,8 @@ static inline void get4(const u8 *p, int X, int Y, __m64 *o)
 				for (i = 0; i < 4; i++) o[j * 4 + i] = _mm_srai_pi16(t[j][i], 2);
 	}
 }
-static int side(
-	const u8 *p, const u8 *pp, int X, int Y, int x, __m64 *o) /* also near the borders; returns which columns must not count, a bit each */
+/* also near the borders; returns which columns must not count, a bit each */
+static int side(const u8 *p, const u8 *pp, int X, int Y, int x, __m64 *o)
 {
 	int i, j, bad = 0, ix = X >> 3, iy = Y >> 3;
 	if (ix >= 1 && iy >= 1 && ix < W - 7 && iy < H - 6)

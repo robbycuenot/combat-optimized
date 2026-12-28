@@ -15,16 +15,16 @@ extern "C" {
 #endif
 int port_cold_add(void const *start,
 	unsigned long size); /* this range may be taken away; a number, or -1: nothing here can go (switched off, no whole page) */
-void port_cold_give(void const *start,
-	unsigned long size); /* before commit: these whole pages of the tags hold nothing any more (model8), the pool gets them */
-void *port_cold_window(void const *own, unsigned long own_size,
-	unsigned long size); /* one address for own memory plus level pages, see cold_pages_code.h (sound_pages) */
-void port_cold_never(void const *start, unsigned long size); /* after all adds: this part of what was added is never used (prog8): out
+void port_cold_give(void const *start, unsigned long size); /* before commit: these whole pages of the tags hold nothing any more
+   (slim_corners), the pool gets them */
+/* one address for own memory plus level pages, see cold_pages_code.h (scattered_sound_cache.h) */
+void *port_cold_window(void const *own, unsigned long own_size, unsigned long size);
+void port_cold_never(void const *start, unsigned long size); /* after all adds: this part of what was added is never used: out
                                                                 first, never fetched ahead, need and the net still bring it */
-void *port_cold_run(
-	unsigned long *size, unsigned long *physical); /* the gap-free run for the chip, for the whole life of the program: physical is what the
-                                                     chip gets; returned: a write combining address for the processor and the disk. NEVER
-                                                     physical | 0x80000000: level data has those addresses. size 0: there is none */
+/* the gap-free run for the chip, for the whole life of the program: physical is what the
+   chip gets; returned: a write combining address for the processor and the disk. NEVER
+   physical | 0x80000000: level data has those addresses. size 0: there is none */
+void *port_cold_run(unsigned long *size, unsigned long *physical);
 void port_cold_commit(void); /* all ranges are known: frees the memory. Afterwards most of it is NOT in memory (the pool starts filled in
                                 the order of adding) */
 int port_cold_here(void const *p, unsigned long size); /* 1: all of it is in memory now (also for addresses that were never added) */

@@ -256,10 +256,10 @@ static short places_prepare(char const *name, struct cache_file_header const *he
 		goto no;
 	}
 	if (!places_free(&free_bytes) || free_bytes < PLACES_KEEP_FREE)
-	{
+	{ /* counted in whole clusters now */
 		sprintf(why, "less than 2 GB would stay free");
 		goto no;
-	} /* counted in whole clusters now */
+	}
 	places_map[k].handle = handle;
 	places_absent[level] = TRUE; /* until it is finished */
 	port_log(
@@ -268,10 +268,10 @@ static short places_prepare(char const *name, struct cache_file_header const *he
 no:
 	port_log("map place: '%s' not on D:, %s", name, why);
 	if (handle != INVALID_HANDLE_VALUE)
-	{
+	{ /* one of the ten names in D:\cache, and of no use */
 		CloseHandle(handle);
 		DeleteFile(path);
-	} /* one of the ten names in D:\cache, and of no use */
+	}
 	places_absent[level] = TRUE;
 	return NONE;
 }

@@ -148,8 +148,8 @@ enum port_option {
 	O_kept_sound_lines,
 	O_kept_ear_filters,
 	O_scene_savings, /* see port/world/scene_savings.h */
-	O_program_reuse, /* program_reuse_options.h: 1 corner programs jumped to, 2 places of corners from a table, 4 no light is not sent twice
-	                  */
+	O_program_reuse, /* program_reuse_options.h: 1 corner programs jumped to, 2 places from a table, 4 that there is no light is not sent
+	                    twice */
 	O_kept_ground_tree,
 	O_packed_spheres,
 	O_batched_particles,

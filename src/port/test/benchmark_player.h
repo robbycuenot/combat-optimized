@@ -100,10 +100,10 @@ static void bot_think(long me, real_euler_angles2d const *facing)
 		if (g_bot.target != old && g_bot.target != NONE) port_bot_did.targets++;
 	}
 	if (g_bot.roam > 0)
-	{
+	{ /* could not get to the last one: elsewhere for a while */
 		g_bot.roam--;
 		if (g_bot.target != NONE && !bot_sees(&eye, unit_get(g_bot.target), me, g_bot.target)) g_bot.target = NONE;
-	} /* could not get to the last one: elsewhere for a while */
+	}
 	t = g_bot.target != NONE ? (struct unit_datum *)object_try_and_get_and_verify_type(g_bot.target, _object_mask_unit) : NULL;
 	if (t && TEST_FLAG(t->object.damage_flags, _object_dead_bit)) t = NULL;
 	if (t)

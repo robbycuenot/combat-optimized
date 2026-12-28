@@ -164,8 +164,7 @@ static unsigned long EXP watch_thread(void *x)
 					m[7], m[6], m[3], m[8]);
 		}
 		if (still == 300)
-		{ /* all threads of the process: linked at KTHREAD + 0x110? found through the main one's own list entry, so only the main one is
-			 certain */
+		{
 			port_log("WATCH STUCK after %d pictures, %u KB free", port_pictures, m[2] * 4);
 			watch_stack(watch_main);
 			watch_chip();
@@ -179,12 +178,12 @@ static unsigned long EXP watch_thread(void *x)
 }
 void port_watch(void)
 {
-	{
-		unsigned long *t;
-		__asm { mov eax, fs:[0x28] 
- mov t, eax }
-		watch_main = t;
-	}
+	unsigned long *t;
+	/* clang-format off */
+	__asm { mov eax, fs:[0x28]
+		mov t, eax } /* the thread that is running */
+	/* clang-format on */
+	watch_main = t;
 	SetThreadPriority(CreateThread(0, 16384, watch_thread, 0, 0, 0), 15);
 }
 #endif

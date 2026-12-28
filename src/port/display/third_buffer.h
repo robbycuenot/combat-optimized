@@ -1,11 +1,15 @@
 /* A third screen buffer beside Direct3D's own two, for the modes that start with two (720 and 1080 lines). Included by output.h.
+
    Direct3D takes all its screen buffers in ONE gap-free run and fails if there is none; but nothing ties them together: each has its own
    address in the device, and a tiled area of its own will do. So the third one can lie anywhere (a multiple of 16 KB), come after the start
-   and go away again. O_third_buffer   0 as before. Otherwise the most pages of 16 KB the texture cache may give up for it, read once at the
-   start: 48 is enough for 4:3 DIRECT at 720 lines, 225 for everything at 720 lines. It takes exactly what is missing after the memory a
-   smaller mode leaves over, so all others find as much free memory as with two buffers. If that is more than allowed, or there is no run:
-   two buffers. port_third_buffer_give / port_third_buffer_back: the same with memory of somebody else's (a run freed behind the tags),
-   while the game runs. Only from the thread that draws, never inside a picture. */
+   and go away again.
+
+   O_third_buffer: 0 none. Otherwise the most pages of 16 KB the texture cache may give up for it, read once at the start: 48 is enough for
+   4:3 DIRECT at 720 lines, 225 for everything at 720 lines. It takes exactly what is missing after the memory a smaller mode leaves over,
+   so all others find as much free memory as with two buffers. If that is more than allowed, or there is no run: two buffers.
+
+   port_third_buffer_give / port_third_buffer_back: the same with memory of somebody else's (a run freed behind the tags), while the game
+   runs. Only from the thread that draws, never inside a picture. */
 static struct {
 	char *memory;
 	unsigned long size;
@@ -26,9 +30,8 @@ int port_third_buffer_reserve(void)
 		port_third_buffer.memory)
 		return 0;
 	need = port_third_buffer.size = third_buffer_size(PORT_SCREEN_W);
-	need -= 2 *
-		(third_buffer_size(wide) -
-			third_buffer_size(PORT_SCREEN_W)); /* what this mode takes less than the 16:9 one, for which the texture cache was measured */
+	/* what this mode takes less than the 16:9 one, for which the texture cache was measured */
+	need -= 2 * (third_buffer_size(wide) - third_buffer_size(PORT_SCREEN_W));
 	need -= (PORT_TILE_PITCH(wide) - PORT_DEPTH_PITCH) * PORT_BUFFER_H;
 	if (port_opt[O_two_corner_buffers]) need -= port_third_buffer_corners = 24 * 8192;
 	if (port_opt[O_lent_sound_cache] >= 512 && port_opt[O_lent_sound_cache] <= 2048 && !PORT_1080)
@@ -65,11 +68,11 @@ static void third_buffer_count(unsigned long *d, int n)
 	unsigned long *p;
 	d[D3D_BUFFER_COUNT / 4] = n;
 	p = D3D_START_PUSH(d);
-	*p++ = CHIP_COMMAND(CHIP_FLIP_READ, 3);
+	*p++ = CHIP_COMMAND(CHIP_FLIP_READ, 3); /* shown, drawn, how many: as when Direct3D starts */
 	*p++ = 0;
 	*p++ = 1;
 	*p++ = n;
-	*d = (unsigned long)p; /* shown, drawn, how many: as when Direct3D starts */
+	*d = (unsigned long)p;
 	port_BlockUntilIdle();
 	port_queue = n - 2;
 }
@@ -87,11 +90,11 @@ static int third_buffer_on(void)
 	}
 	memset(port_third_buffer.memory, 0, port_third_buffer.size);
 	if (PORT_SCREEN_W != 1920)
-	{
+	{ /* Direct3D leaves 1920 without tiles */
 		port_SetTile(2, &t);
 		port_tiles[2] = t;
-	} /* Direct3D leaves 1920 without tiles */
-	s[12] = 0x1050001;
+	}
+	s[12] = 0x1050001; /* a surface that is never released */
 	s[13] = PHYSICAL(port_third_buffer.memory);
 	s[14] = 0;
 	s[15] = s[3];
@@ -128,10 +131,10 @@ static int third_buffer_off(void)
 	}
 	return 1;
 }
-unsigned long port_third_buffer_size(void)
+unsigned long port_third_buffer_size(void) /* what give needs, at a multiple of 16 KB */
 {
 	return port_native && PORT_OUT_H >= 720 ? third_buffer_size(PORT_SCREEN_W) : 0;
-} /* what give needs, at a multiple of 16 KB */
+}
 /* 1: taken, in use from the next picture on. The caller must not touch it until port_third_buffer_back has said 1 */
 int port_third_buffer_give(void *run, unsigned long size)
 {

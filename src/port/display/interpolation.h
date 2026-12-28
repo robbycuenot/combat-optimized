@@ -126,11 +126,11 @@ void port_before_tick(void)
 	port_pose_count = 0;
 	port_alpha = 1.f;
 	if (port_opt[O_test_benchmark])
-	{
+	{ /* the benchmark: this step's random numbers are always these */
 		unsigned long s = (game_time_get() + 1) * 2654435761ul;
 		set_random_seed(s ^ s >> 13);
 		*get_global_local_random_seed_address() = s ^ 0x5bd1e995;
-	} /* the benchmark: this step's random numbers are always these */
+	}
 	objects_step(0);
 	if (!port_opt[O_draw_60]) return;
 	for (i = objects_first(objects_bits.posed, 0); i >= 0 && i < object_header_data->count; i = objects_first(objects_bits.posed, i + 1))
@@ -146,10 +146,10 @@ void port_before_tick(void)
 	}
 	header = PORT_HEADERS;
 	if (game_time_get() != port_pose_time + 1)
-	{
+	{ /* another level, a loaded game */
 		port_pose_clear();
 		port_pose_top = port_pose_places = 0;
-	} /* another level, a loaded game */
+	}
 	port_pose_time = game_time_get();
 again:
 	for (k = 0; k < n; k++)
@@ -241,12 +241,12 @@ static void port_mix_direction(float *out, float const *a, float const *b, float
 {
 	float d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 	if (d < .3f)
-	{
+	{ /* turned too far to say which way */
 		out[0] = b[0];
 		out[1] = b[1];
 		out[2] = b[2];
 		return;
-	} /* turned too far to say which way */
+	}
 	port_mix(out, a, b, 3, t);
 	if (d < .995f)
 	{
@@ -262,8 +262,8 @@ enum {
 	PORT_HELD_PLACED = 1,
 	PORT_HELD_BONES = 2
 }; /* port_held_applied: position and directions, bones are in between and have to be put back */
-static int port_place_bones(
-	int i, struct object_datum *o, int rests, float alpha, real_matrix4x3 *to) /* to: where they go, 0: into the object */
+/* to: where they go, 0: into the object */
+static int port_place_bones(int i, struct object_datum *o, int rests, float alpha, real_matrix4x3 *to)
 {
 	struct port_held *p = &port_held[i];
 	struct port_pose_place *place = PORT_POSE_PLACE(p->index);
@@ -275,10 +275,10 @@ static int port_place_bones(
 	s = (real_matrix4x3 *)(port_pose_store[p->half ^ 1] + p->offset);
 	b = (real_matrix4x3 *)((byte *)o + o->object.node_matrices.offset);
 	if (rests && (place->state == PORT_POSE_STILL || port_same_bytes(a, b, p->size)))
-	{
+	{ /* did not move */
 		place->state = PORT_POSE_STILL;
 		return 0;
-	} /* did not move */
+	}
 	dx = b->position.x - a->position.x;
 	dy = b->position.y - a->position.y;
 	dz = b->position.z - a->position.z;
@@ -368,10 +368,10 @@ void port_between_ticks(float alpha)
 	int i, lazy = STILL_ON(STILL_BONES);
 	extern long port_state_loaded;
 	if (loaded != port_state_loaded)
-	{
+	{ /* back to a checkpoint: what was kept before it is of another time */
 		loaded = port_state_loaded;
 		port_pose_count = 0;
-	} /* back to a checkpoint: what was kept before it is of another time */
+	}
 	if (step != game_time_get())
 		step = game_time_get();
 	else if (alpha < last)

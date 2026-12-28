@@ -123,13 +123,13 @@ static void hud_sharp_work(struct hud_sharp_picture *p)
 		return;
 	}
 	if (!hud_sharp_job.from)
-	{
+	{ /* nobody draws it any more and its place was needed */
 		port_texture_own_end(&p->own);
 		p->state = 0;
 		p->wait = port_pictures + 90;
 		hud_sharp_busy = 0;
 		return;
-	} /* nobody draws it any more and its place was needed */
+	}
 	pitch = hud_sharp_job.out_w * hud_sharp_job.channels + 63 & ~63;
 	do {
 		hud_sharp_row(&hud_sharp_job, p->row, line);
@@ -186,8 +186,8 @@ static IDirect3DBaseTexture8 *hud_sharp_find(
 	if (p->state == 3) return NULL;
 	if (p->state < 2)
 	{
-		hud_sharp_work(
-			hud_sharp_busy ? hud_sharp_busy : p); /* one that is not on the screen any more is finished too, the others wait for it */
+		/* one that is not on the screen any more is finished too, the others wait for it */
+		hud_sharp_work(hud_sharp_busy ? hud_sharp_busy : p);
 		if (p->state != 2) return NULL;
 	}
 	if (!(t = (IDirect3DBaseTexture8 *)_texture_cache_bitmap_get_hardware_format(&p->own, FALSE, FALSE)))

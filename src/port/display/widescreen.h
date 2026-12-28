@@ -18,7 +18,7 @@
 /* 1920x1080: the console's interlaced mode, which Stellar ("Force 1080p30") sends as 30 whole pictures a second. 16-bit colour, less sound
    and fewer textures kept, or it does not fit */
 #define PORT_1080 (PORT_OUT_H == 1080)
-extern int port_narrow;
+extern int port_narrow; /* 1920x1080 in 16:9: drawn into a picture of our own, so many dots wide, and stretched to the screen at the end */
 extern int port_color16;
 #define PORT_TRUE1080 (PORT_1080 && !port_narrow && !port_color16) /* 1920 dots, 32 bits, textures in full: what 1080P in the menu is */
 extern int port_depth_lent;
@@ -42,8 +42,6 @@ extern long port_sound_cache_bytes; /* fixed once, in physical_memory_allocate *
 #define PORT_TILE_PITCH(w) \
 	((w) <= 640 ? 2560 : (w) <= 768 ? 3072 : (w) <= 896 ? 3584 : (w) <= 1024 ? 4096 : (w) <= 1280 ? 5120 : (w) <= 1536 ? 6144 : 8192)
 #define PORT_DEPTH_PITCH PORT_TILE_PITCH(PORT_OUT_W) /* fitted to what is drawn: less memory for a 4:3 picture in a wide mode */
-extern int
-	port_narrow; /* 1920x1080 in 16:9: drawn into a picture of our own, 1440 dots wide, and stretched to the screen when it is finished */
 #define PORT_NARROW_PITCH(w) PORT_TILE_PITCH(w)
 #define PORT_COLOR_PITCH (port_narrow ? PORT_NARROW_PITCH(port_narrow) : PORT_COLOR16 ? 4096 : PORT_TILE_PITCH(PORT_SCREEN_W))
 #define PORT_BUFFER_H (PORT_OUT_H + 15 & ~15) /* lines in memory: the chip keeps pictures in blocks of 16 */

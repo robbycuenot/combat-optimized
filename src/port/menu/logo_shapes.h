@@ -1028,10 +1028,10 @@ static logo_im logo_tile(logo_im src, int W, int H, f32 s)
 	un(&t);
 	return p;
 bad:
-{
+{ /* the caller owns the memory pool and empties it */
 	logo_im none = { 0, 0, 4, 0 };
 	return none;
-} /* the caller owns the memory pool and empties it */
+}
 }
 
 /* the whole picture in tiles, worked at twice the size: src 8 bits per channel, w x h; dst gets w*s x h*s, straight colour and alpha.  w

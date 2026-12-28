@@ -533,9 +533,8 @@ static void port_scale_to_screen(void)
 		}
 		int n = port_opt[O_stretch_1080] % 100, k, m = port_opt[O_test_stretch] % 1000;
 		if (n < 1) n = 1;
-		if (port_narrow)
-			SetRenderStateSmart(
-				D3DRS_DITHERENABLE, port_opt[O_stretch_1080] / 100 % 2 == 0); /* 32 bits to 16: without it the sky shows steps */
+		/* 32 bits to 16: without it the sky shows steps */
+		if (port_narrow) SetRenderStateSmart(D3DRS_DITHERENABLE, port_opt[O_stretch_1080] / 100 % 2 == 0);
 		if (port_narrow && port_opt[O_stretch_1080] >= 200)
 		{
 			SetTextureStageStateSmart(0, D3DTSS_MAGFILTER, D3DTEXF_POINT);
@@ -624,10 +623,10 @@ static void port_draw_overlay(IDirect3DSurface8 *screen)
 				return;
 			}
 			for (i = 0; i < 192 * 120; i++)
-			{
+			{ /* yellow with a dark outline */
 				int ink = port_font[i] >> 4, a = port_font[i] & 15;
 				m[i] = a << 12 | ink << 8 | (ink * 14 / 15) << 4;
-			} /* yellow with a dark outline */
+			}
 			port_count_texture(&font, m, 192, 120, 192 * 2, D3DFMT_LIN_A4R4G4B4);
 		}
 		IDirect3DDevice8_SetTexture(global_d3d_device, 0, &font);

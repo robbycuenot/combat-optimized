@@ -2,8 +2,7 @@
    digits. Made here from straight strokes at the size of the screen's dots, so nothing is stretched; after that a picture costs one draw of
    three rectangles. Included by output.h. The loading screen makes each picture from the one on the screen, counter and all. So while a
    level loads, what lies under the counter is kept first (port_count_keep) and the loading screen takes that corner from there
-   (port_count_under)
- */
+   (port_count_under) */
 void __stdcall port_CopyRects(IDirect3DSurface8 const *, struct tagRECT const *, unsigned, IDirect3DSurface8 *, long const *) __asm__(
 	"_D3DDevice_CopyRects@20");
 static struct {
@@ -18,15 +17,15 @@ int port_loading_now;
 unsigned port_load_time[16][8]; /* the loading screen, for tests: clock at the start, before and after its wait, before and after the
                                    game's, after Present, at the end; refreshes */
 void port_load_note(int i) { port_load_time[port_pictures & 15][i] = processor_clock(); }
-__attribute__((
-	used)) volatile unsigned port_count_cost[4]; /* clocks: all that follows a finished picture, the counter alone; pictures; counters */
+/* clocks: all that follows a finished picture, the counter alone; pictures; counters */
+__attribute__((used)) volatile unsigned port_count_cost[4];
 #endif
 
-static float port_count_edge(float d)
+static float port_count_edge(float d) /* d dots inside */
 {
 	d += .5f;
 	return d < 0.f ? 0.f : d > 1.f ? 1.f : d;
-} /* d dots inside */
+}
 /* how much of a dot the strokes of a character cover: bits a b c d e f g, clockwise from the top and the middle one last */
 static float port_count_ink(int strokes, float x, float y, float w, float h, float half, float sx, float sy)
 {
@@ -172,11 +171,11 @@ int port_count_under(IDirect3DBaseTexture8 **from, D3DRECT *place, int *x, int *
 		*y = place->y1;
 	}
 	else
-	{
+	{ /* the first one still has the menu's or the level's below it, counter and all: what stands right of it will do for one picture */
 		*from = NULL;
 		*x = -port_count.uw;
 		*y = 0;
-	} /* the first one still has the menu's or the level's below it, counter and all: what stands right of it will do for one picture */
+	}
 	return 1;
 }
 static void port_count_draw(int n)

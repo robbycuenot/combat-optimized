@@ -461,10 +461,10 @@ boolean port_screen_event(struct widget_instance *widget, short function, boolea
 			(we_are_at_the_main_menu && port_choice[PORT_ROW_FILM] &&
 				port_film_needs(!port_set[S_film])); /* the film is made before the menu */
 		if (restart)
-		{
+		{ /* B in the box comes back here, choices kept */
 			port_keep_choices = TRUE;
 			ui_widget_launch_widget(widget, PORT_ID(W_ask));
-		} /* B in the box comes back here, choices kept */
+		}
 		else
 		{
 			for (i = 0; i < PORT_ROWS; i++) port_choice_set(i, port_choice[i]);

@@ -93,10 +93,10 @@ static void menu_sharp_work(struct menu_sharp_picture *p)
 		return;
 	}
 	if (PORT_OUT_H == 480)
-	{
+	{ /* only the logo is better than the original there */
 		p->state = 3;
 		return;
-	} /* only the logo is better than the original there */
+	}
 	h = (unsigned long const *)_texture_cache_bitmap_get_hardware_format((struct bitmap_data *)p->source, FALSE, FALSE);
 	if (!p->state)
 	{

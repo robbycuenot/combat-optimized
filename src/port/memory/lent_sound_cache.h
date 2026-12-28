@@ -81,11 +81,11 @@ static void port_lent_sound_unload(void)
 	if (!port_sound_cache_move((void *)LENT_AT, lent_own * 4096)) port_log("lend8: STILL A SOUND in lent memory");
 	lent_give_back();
 }
-void port_lent_sound_end(void)
+void port_lent_sound_end(void) /* before another program starts */
 {
 	if (lent_table)
 	{
 		LENT_WINDOW = 0;
 		LENT_FLUSH();
 	}
-} /* before another program starts */
+}

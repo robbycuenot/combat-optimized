@@ -123,12 +123,12 @@ static void cold_unlock(void)
 {
 	if (!--cold_depth) cold_owner = 0;
 }
-static unsigned cold_us(void)
+static unsigned cold_us(void) /* 733 MHz: 512 ticks = 0.7 us */
 {
 	unsigned a, d;
 	__asm__ volatile("rdtsc" : "=a"(a), "=d"(d));
 	return (a >> 9 | d << 23) / 10 * 7;
-} /* 733 MHz: 512 ticks = 0.7 us */
+}
 static void cold_disk(unsigned offset, unsigned size, char *to, volatile unsigned char *done, int waited)
 {
 	cache_file_read(NONE, offset, size, to, (boolean *)done, waited != 0);
@@ -314,12 +314,12 @@ void port_cold_want(void const *p, unsigned long size, int urgency)
 	if (!cold_range(p, size, &from, &to)) return;
 	for (i = from; i < to; i++)
 		if ((c = p8->number[i]) != 0)
-		{
+		{ /* what is never used is not fetched ahead */
 			if (p8->cold[c].state == COLD_HERE)
 				cold_touch(c);
 			else if (p8->cold[c].state == COLD_OUT && c <= cold_colds - cold_nevers)
 				out = 1;
-		} /* what is never used is not fetched ahead */
+		}
 	if (!out) return;
 	urgency = urgency < 0 ? 0 : urgency > 255 ? 255 : urgency;
 	for (k = 0; k < COLD_PAGES_WANTS; k++)
@@ -331,18 +331,18 @@ void port_cold_want(void const *p, unsigned long size, int urgency)
 			continue;
 		}
 		if (from >= w->from && from <= w->to && w->urgency == urgency)
-		{
+		{ /* the same again, or its continuation */
 			if (to > w->to) w->to = to;
 			return;
-		} /* the same again, or its continuation */
+		}
 		if (place < 0 || (p8->want[place].used && w->urgency < p8->want[place].urgency)) place = k;
 	}
 	w = &p8->want[place];
 	if (w->used)
-	{
+	{ /* full: the least urgent goes */
 		port_cold_stats[6]++;
 		if (w->urgency >= urgency) return;
-	} /* full: the least urgent goes */
+	}
 	w->from = from;
 	w->to = to;
 	w->urgency = urgency;
@@ -477,7 +477,7 @@ static int cold_add(size_t start, unsigned long size)
 	}
 	return cold_ranges++;
 }
-/* of what was added before: this is never used (prog8). It gets the last numbers, so commit throws it out first, and it is never fetched
+/* of what was added before: this is never used. It gets the last numbers, so commit throws it out first, and it is never fetched
    ahead */
 static void cold_never(size_t start, unsigned long size)
 {
@@ -494,7 +494,7 @@ static void cold_never(size_t start, unsigned long size)
 			p8->number[i] = d;
 		}
 }
-/* pages of the tags that hold nothing any more (model8: behind the slimmed corners): before commit. They join the pool */
+/* pages of the tags that hold nothing any more (slim_corners: behind the smaller corners): before commit. They join the pool */
 static void cold_give(int from, int to)
 {
 	if (!p8 || port_cold_on || from < 0 || to > cold_tags_pages || to > COLD_PAGES_RUN || from >= to) return;
@@ -516,10 +516,10 @@ static int cold_commit(int low)
 #define COLD_LENT(i) ((i) >= COLD_LENT_AT(COLD_PAGES_RUN) && (i) < lent && cold_tags_pages > COLD_PAGES_RUN)
 	for (i = low; --i >= cold_tags_pages;)
 		if (!COLD_IN_RUN(i) && !COLD_LENT(i))
-		{
+		{ /* the gap */
 			p8->free[cold_frees++] = i;
 			cold_unset(i);
-		} /* the gap */
+		}
 	for (i = cold_given_to; --i >= cold_given_from;)
 		if (!p8->number[i])
 		{
@@ -568,10 +568,10 @@ static int cold_commit(int low)
 		}
 	for (c = cold_colds; c > 0; c--)
 		if (p8->cold[c].state == COLD_HERE)
-		{
+		{ /* the first added is the last to go */
 			cold_set(p8->cold[c].page, p8->cold[c].frame, 0);
 			cold_front(c);
-		} /* the first added is the last to go */
+		}
 	for (n = cold_frees, c = 1; c <= cold_colds; c++) n += p8->cold[c].state == COLD_HERE;
 	port_cold_stats[16] = n;
 	port_cold_stats[17] = cold_colds;
@@ -642,10 +642,10 @@ COLD_PLAIN static int cold_fault(size_t address, unsigned error, unsigned eip, i
 	if (address - COLD_PAGES_BASE >= (size_t)COLD_PAGES_PAGES << 12 || !port_cold_on) return 0;
 	i = address - COLD_PAGES_BASE >> 12;
 	if (!(c = p8->number[i]))
-	{
+	{ /* read past the end of the tags: harmless in the original, there was always memory */
 		if (error & 3) return 0;
 		goto zeros;
-	} /* read past the end of the tags: harmless in the original, there was always memory */
+	}
 	if (p8->cold[c].state == COLD_HERE)
 	{
 		if (error & 2)
@@ -713,10 +713,10 @@ COLD_PLAIN __attribute__((used)) static int cold_trap(unsigned address, unsigned
 	int r, i = address - COLD_PAGES_BASE >> 12, calm = 0;
 	if (!p8 || address - COLD_PAGES_BASE >= COLD_PAGES_PAGES << 12) return 0;
 	if (COLD_PAGES_PTE(i) & 1 && (!(error & 2) || COLD_PAGES_PTE(i) & 2))
-	{
+	{ /* there by now */
 		cold_flush(i);
 		return 1;
-	} /* there by now */
+	}
 	if (flags & 0x200)
 	{
 		unsigned char was = KeRaiseIrqlToDpcLevel();
@@ -763,8 +763,8 @@ static unsigned cold_set_gate(unsigned to)
 	interrupts_back(f);
 	return old;
 }
-static void cold_stop(
-	char const *why) /* a level this cannot work with, while the chip already draws into the run: nothing to fall back to */
+/* a level this cannot work with, while the chip already draws into the run: nothing to fall back to */
+static void cold_stop(char const *why)
 {
 	port_log("page8: STOP, %s (tags %d pages, lowest section page %d, cold %d)", why, cold_tags_pages, cold_low_wanted, cold_colds);
 	port_stall_direct = 1;
@@ -796,10 +796,10 @@ void *port_cold_start(void)
 			(cold_piece[k].to - cold_piece[k].from) << 12, (COLD_PAGES_BASE & 0x7fffffff) + (cold_piece[k].from << 12), 0, PAGE_READWRITE);
 		if (!k) first = got;
 		if (got != COLD_AT(cold_piece[k].from))
-		{
+		{ /* the caller reports it */
 			first = 0;
 			goto no;
-		} /* the caller reports it */
+		}
 	}
 	for (k = 0; k < 3; k++)
 	{
@@ -1013,8 +1013,6 @@ static void cold_tags_loaded(struct cache_file_tags_header *tags, struct scenari
 					port_cold_add(a->frame_info.address, a->frame_info.size);
 				}
 			}
-	/* model8: port_cold_give(port_slim_at, port_slim_size) goes here; animation_frames: your port_cold_add calls; prog8: after them
-	   port_cold_never for its frames */
 	port_cold_commit();
 }
 #endif
