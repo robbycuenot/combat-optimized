@@ -22,3 +22,32 @@ index f2c17bb1322f6e908cc63600d8dc6278f8756f16..dc3a88976589555820819e901e5ca673
  	short unused; /* fake name */
 +	short unused2;
  };
+diff --git a/source/networking/network_server_manager.c b/source/networking/network_server_manager.c
+index 320f77df7b5cb42650771ab2c369a4fccce4a240..2f0a993c24f564f3f23bdcb3584e6044ffaa63a4 100644
+--- a/source/networking/network_server_manager.c
++++ b/source/networking/network_server_manager.c
+@@ -1611,2 +1611,10 @@ boolean server_has_enough_machines(
+ 
++/* Split screen can also be played alone, without a second team. System link is as it was. The game goes on with one player: see
++   multiple_teams_alive in game_engine.c */
++static boolean server_has_lone_split_screen_player(
++	struct network_game_server *server)
++{
++	return network_game_is_splitscreen_local() && server->game.player_count == 1;
++}
++
+ boolean server_ok_to_countdown(
+@@ -1616,4 +1624,5 @@ boolean server_ok_to_countdown(
+ 		server_has_a_player_on_each_machine(server) &&
+-		!server_needs_more_teams(server) &&
+-		server->game.player_count >= server->game.minimum_players)
++		(server_has_lone_split_screen_player(server) ||
++			!server_needs_more_teams(server) &&
++			server->game.player_count >= server->game.minimum_players))
+ 	{
+@@ -1894,3 +1903,4 @@ boolean network_game_server_game_can_start(
+ 
+-	return server->state == _network_game_server_state_pregame && server->game.player_count >= server->game.minimum_players;
++	return server->state == _network_game_server_state_pregame &&
++		(server_has_lone_split_screen_player(server) || server->game.player_count >= server->game.minimum_players);
+ }

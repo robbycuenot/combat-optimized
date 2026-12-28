@@ -236,6 +236,37 @@ index 5640df257ee2b4963b0dd9d3224a1e36cf1eb27e..9378d42205e810ba88f7c010cb145fbd
 +	objects_update(); PORT_TRACE(8);
 +	players_update_after_game(); PORT_TRACE(9);
  	hud_update();
+diff --git a/source/game/game_engine.c b/source/game/game_engine.c
+index 2415823815da8a107e8e055db32be8d29126baf5..3f50e2924e2f6d3aedd5091518d12157ee78c801 100644
+--- a/source/game/game_engine.c
++++ b/source/game/game_engine.c
+@@ -498,2 +498,21 @@ exit:
+ 
++/* one player alone in split screen, with no lives left: multiple_teams_alive never ends a game with one player */
++static boolean lone_player_is_out_of_lives(
++	void)
++{
++	boolean result = FALSE;
++
++	if (network_game_is_splitscreen_local() && players_in_game() == 1)
++	{
++		struct data_iterator player_iterator;
++		struct player_datum *player;
++
++		data_iterator_new(&player_iterator, player_data);
++		player = data_iterator_next(&player_iterator);
++		result = player->unit_index == NONE && game_engine_player_is_out_of_lives(player_iterator.index);
++	}
++
++	return result;
++}
++
+ boolean game_engine_should_end_game(
+@@ -505,3 +524,3 @@ boolean game_engine_should_end_game(
+ 	{
+-		if (!multiple_teams_alive())
++		if (!multiple_teams_alive() || lone_player_is_out_of_lives())
+ 		{
 diff --git a/source/game/game_time.c b/source/game/game_time.c
 index 62508e7a9da1380d78f034a426ae021d0116e169..6557aad7c42d0899bf39892d350be61d455cde44 100644
 --- a/source/game/game_time.c

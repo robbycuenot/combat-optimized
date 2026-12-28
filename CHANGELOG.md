@@ -2,6 +2,16 @@
 
 Releases are numbered 0.x.0 while this is being tested; x is the number of the build. The game shows this number under SETTINGS, ABOUT; up to 0.83.1 it showed r83 for 0.83.0. A release that only repairs one counts up the last number (r83.1 is 0.83.1). 0.83.0 is described in comparison with the original game. Details and measurements are in [docs/overview.md](docs/overview.md).
 
+## 0.85.0 (test release)
+
+### New
+
+- Split screen can be started by one player alone, in every kind of game, also those with teams. Where lives are limited, the match ends when they are used up. System link still needs two consoles, as before
+
+### Changed
+
+- To reset the display settings when there is no picture, hold BACK and press only the right stick in, for 5 seconds. It was both sticks
+
 ## 0.84.1 (test release)
 
 ### Fixed

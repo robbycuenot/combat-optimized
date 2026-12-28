@@ -167,7 +167,7 @@ static char const *const port_text_help[] = {
 };
 static char const *const port_text_ask[] = { "The game must restart\rto make this change.\rRestart now?", NULL };
 static char const *const port_text_hint[] = {
-	"No picture after that? Hold BACK and press both sticks in\rfor 5 seconds to reset these settings.", NULL
+	"No picture after that? Hold BACK and press the right stick in\rfor 5 seconds to reset these settings.", NULL
 };
 static char const *const port_text_choice[PORT_ROWS][6] = { { PORT_WITH_1080("1080P", ) "720P", "540P", "480P", NULL },
 	{ "16:9", "4:3 BARS", "4:3 DIRECT", NULL }, { "OFF", "ON", NULL }, { "30 FPS", "60 FPS", NULL }, { "FULL", "DYNAMIC", "REDUCED", NULL },

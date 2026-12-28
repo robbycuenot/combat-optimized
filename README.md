@@ -55,7 +55,7 @@ From 0.84.0 on, the game can do it: SETTINGS, UPDATE. It needs a network cable, 
 
 In the main menu under SETTINGS, DISPLAY SETTINGS. In the campaign, SETTINGS in the pause menu has them too, except the intro film.
 
-**No picture after a change?** Hold BACK and press both sticks in for 5 seconds. All settings are reset and the game starts again in 480p 4:3, the picture of the original game. This works anywhere in the game, also when you cannot see anything.
+**No picture after a change?** Hold BACK and press the right stick in for 5 seconds (up to 0.84.1: both sticks). All settings are reset and the game starts again in 480p 4:3, the picture of the original game. This works anywhere in the game, also when you cannot see anything.
 
 **Recommended: 480P, 16:9, 60 FPS.** This is also what the game starts with.
 

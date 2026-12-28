@@ -832,7 +832,7 @@ index e1d3aec3e15d48f91e6de37c53df916a10e3f9a4..e62ae74d9bacfb30e097f4c360a97cff
 +					main_copy_early(1);
  				}
 diff --git a/source/interface/ui_widget_game_data_input_functions.c b/source/interface/ui_widget_game_data_input_functions.c
-index ec6a598d9198e8e1159b08de60f334de9f64c5c7..304cbaea8f27f89b15d61f4c03cb9af34aa6dff5 100644
+index ec6a598d9198e8e1159b08de60f334de9f64c5c7..2a932b44132cd4a85320e19e0de6ab73f0549223 100644
 --- a/source/interface/ui_widget_game_data_input_functions.c
 +++ b/source/interface/ui_widget_game_data_input_functions.c
 @@ -286,3 +286,7 @@ void ui_widget_game_data_function_invoke(
@@ -852,6 +852,21 @@ index ec6a598d9198e8e1159b08de60f334de9f64c5c7..304cbaea8f27f89b15d61f4c03cb9af3
 -	}
 +	/* the retail program never fills it in: nothing is shown. The decompiled source did */
  
+@@ -1365,3 +1366,3 @@ static void splitscreen_pregame_status_screen_update(
+ 			}
+-			else if (game->player_count < 2 || game->variant.universal_variant.teams == TRUE)
++			else if (game->player_count < 1 || game->variant.universal_variant.teams == TRUE) /* one can start alone */
+ 			{
+@@ -3014,3 +3015,3 @@ static void multiplayer_game_directions(
+ 	}
+-	else if (server && network_game_is_splitscreen_local() && game && game->player_count < 2)
++	else if (server && network_game_is_splitscreen_local() && game && game->player_count < 1) /* one can start alone */
+ 	{
+@@ -3051,3 +3052,3 @@ static void multiplayer_game_directions(
+ 
+-		if (red_team_count && blue_team_count)
++		if (red_team_count && blue_team_count || server && network_game_is_splitscreen_local() && game->player_count == 1)
+ 		{
 diff --git a/source/interface/ui_widget_group.h b/source/interface/ui_widget_group.h
 index 789c7aff7f553044b20b9f5565800dde77a8db15..5e4b6fb706fc7594b9dc0582321e84259a5f6d5a 100644
 --- a/source/interface/ui_widget_group.h

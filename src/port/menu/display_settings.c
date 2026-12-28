@@ -178,8 +178,8 @@ void port_flush_file(void *h)
 	u32 io[2];
 	NtFlushBuffersFile(h, io);
 }
-/* No picture after a change? BACK and both sticks pressed in, held for 5 seconds anywhere in the game: all settings go back and the game
-   starts again. The game uses the three together for nothing. 480 lines in 4:3 is what the original sends to every television; 16:9 may be
+/* No picture after a change? BACK and the right stick pressed in, held for 5 seconds anywhere in the game: all settings go back and the game
+   starts again. The game uses each of them (scores, scope), but nobody holds both for that long. 480 lines in 4:3 is what the original sends to every television; 16:9 may be
    a mode only some know (854x480). Called whenever the controllers are read */
 void port_settings_rescue(int held)
 {
