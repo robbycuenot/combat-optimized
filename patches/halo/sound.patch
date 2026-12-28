@@ -133,7 +133,7 @@ index d01f836db450f5027bd60c22216839f4fcc7fba7..08683864204945c254d1531d81261862
 +				(byte *)channel->playing_permutation->cache_base_address + channel->playing_permutation->samples.size<=(byte *)physical_memory_get_sound_cache_base_address() + PORT_SOUND_CACHE_NOW)
  			{
 diff --git a/source/sound/sound_manager.c b/source/sound/sound_manager.c
-index 1d7c6db35ce0b09286127b5afa0d5c666c38bb8e..0c39410499450d54f600f4b1cb5c1fb422ade991 100644
+index 1d7c6db35ce0b09286127b5afa0d5c666c38bb8e..46b78db80d57ef42428068f83de4cc3c99520a86 100644
 --- a/source/sound/sound_manager.c
 +++ b/source/sound/sound_manager.c
 @@ -28,2 +28,5 @@ SOUND_MANAGER.C
@@ -309,7 +309,7 @@ index 1d7c6db35ce0b09286127b5afa0d5c666c38bb8e..0c39410499450d54f600f4b1cb5c1fb4
 +	int way = port_opt[O_sound_turns];
 +	boolean step = game_time_get_elapsed() != 0;
 +
-+	port_turn_out = way && had_turn && (way == 2 ? !had_step : !step);
++	port_turn_out = way && port_opt[O_draw_60] && had_turn && (way == 2 ? !had_step : !step);		/* at 30 pictures a second each one has a turn: a round without a step draws nothing there */
 +	had_turn = !port_turn_out;
 +	had_step = step;
 +

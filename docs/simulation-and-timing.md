@@ -80,7 +80,7 @@ A turn of the loop counts as the part of 1/30 s that has gone by, and never as m
 
 ### Sounds
 
-The sound manager can be made to skip a picture without a step (option `O_sound_manager_30`, off by default). `O_sound_turns` does it in another way: the manager works in every second picture, as often as the original at 30. At 60, changes of pitch and the fading at a pause run twice as fast as in the original; `O_sound_turns` 2 corrects that. It is off until it has been judged by ear.
+The sound manager can be made to skip a picture without a step (option `O_sound_manager_30`, off by default). `O_sound_turns` does it in another way: the manager works in every second picture, as often as the original at 30. At 60, changes of pitch and the fading at a pause run twice as fast as in the original; `O_sound_turns` 2 corrects that. It acts only with 60 pictures as the target, and is off until it has been judged by ear.
 
 Which recording is played, and at which pitch, is chance. These random numbers come from the row that also moves particles, never from the row of the game step. `O_sound_own_random` (off) gives the sounds a row of their own.
 
