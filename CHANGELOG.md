@@ -7,6 +7,7 @@ Releases are numbered 0.x.0 while this is being tested; x is the number of the b
 ### Fixed
 
 - The console restarted when more than 768 lens flares were in view: in the hangar of the first level's opening film, and in the last stretch of the final drive
+- The console could restart in the multiplayer lobby while waiting for players
 
 ## 0.83.0 (test release)
 

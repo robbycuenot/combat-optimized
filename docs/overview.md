@@ -175,6 +175,7 @@ Small differences that come from optimizations: [Known limits of world drawing](
 - **Hidden models.** A wall that is solid but not drawn would hide the models behind it. None is known. [Details](world-drawing.md#leaving-out-hidden-models)
 - **The film file stays** when ENHANCED INTRO goes back to OFF. [Details](display.md#11-known-limits)
 - **0.83.0 restarts the console** when more than 768 lens flares are in view: in the hangar of the first level's opening film and at the end of the final drive. Fixed in 0.83.1. [Details](memory-and-disk.md#large-pages-o_large_pages-default-1)
+- **0.83.0 can also restart the console in the multiplayer lobby** while it waits for players: a message sent every 5 seconds was read into a place that is 2 bytes too short. The original game has the same mistake, but there it does no harm. Fixed in 0.83.1, without changing what is sent. **File:** `source/networking/network_messages.h`.
 - **1280x720 does not hold 60** in heavy scenes. 854x480 is the recommended resolution, and even there heavy battles fall below 60.
 - **1080 lines** exist only in the test build. There is too little memory for textures, and a change of level can hang.
 

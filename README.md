@@ -33,7 +33,7 @@ Halo: Combat Evolved for Xbox, build 01.10.12.2276, with the certificate of Nove
 | `default.xbe` | Size | SHA-256 |
 |---|---|---|
 | Before: your original | 2,535,424 bytes | `4094e994243ddeae3f1b478bde6a7ee81498218ccd7c9d7bc2327db547d95aae` |
-| After: 0.83.1 (r83.1) | 5,193,728 bytes | `70f305ca97941dc30a7d5d09a28217f8250f7f8641d58b85f077fa013dcb9dd1` |
+| After: 0.83.1 (r83.1) | 5,193,728 bytes | `ea81b0b79da08411181e2b9d233a3e0bb95b93ef1fda6dec9c96a364853c9cbd` |
 
 The page checks both by itself. To check a file in Windows PowerShell: `Get-FileHash default.xbe`. Other printings of the disc can have another checksum, and are refused for now. If yours is, please open an issue with its SHA-256 (never the file).
 

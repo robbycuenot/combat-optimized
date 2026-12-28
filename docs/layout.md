@@ -250,7 +250,7 @@ Drawing the level, lights, shadows and fog.
 
 ## Changed files of the game
 
-149 files below `source/` differ from the decompilation. They are not in the repository; `patches/` holds only the changes.
+151 files below `source/` differ from the decompilation. They are not in the repository; `patches/` holds only the changes.
 
 | Folder | Files |
 |---|---|
@@ -271,6 +271,7 @@ Drawing the level, lights, shadows and fog.
 | `source/math` | `periodic_functions.c`, `real_math.h` |
 | `source/memory` | `crc.c`, `data.c`, `lruv_cache.c`, `lruv_cache.h`, `zlib/infblock.c`, `zlib/infcodes.c`, `zlib/inffast.c`, `zlib/inffast.h`, `zlib/inffixed.h`, `zlib/inftrees.h`, `zlib/infutil.c` |
 | `source/models` | `model_animation_definitions.c`, `model_animations.c`, `models.c` |
+| `source/networking` | `network_messages.c`, `network_messages.h` |
 | `source/objects` | `damage.c`, `object_lights.c`, `object_lights.h`, `objects.c`, `reference_lists.h`, `widgets/glow.c`, `widgets/light_volumes.c` |
 | `source/physics` | `breakable_surfaces.c`, `bsp2d.c`, `bsp2d.h`, `bsp3d.c`, `bsp3d.h`, `collision_bsp.c`, `collision_bsp_definitions.c`, `collision_bsp_definitions.h`, `collision_debug.c`, `collision_features.c`, `collisions.c` |
 | `source/rasterizer` | `rasterizer_cinematics.c`, `rasterizer_frame_statistics.c`, `rasterizer_lights.c`, `rasterizer_memory_pool.c`, `rasterizer_text.c`, `rasterizer_transparent_geometry.c`, `xbox/rasterizer_xbox.c`, `xbox/rasterizer_xbox.h`, `xbox/rasterizer_xbox_active_camouflage.c`, `xbox/rasterizer_xbox_decals.c`, `xbox/rasterizer_xbox_draw_primitives.c`, `xbox/rasterizer_xbox_dynavobgeom.c`, `xbox/rasterizer_xbox_environment.c`, `xbox/rasterizer_xbox_environment_fog.c`, `xbox/rasterizer_xbox_hardware_bitmaps.c`, `xbox/rasterizer_xbox_lights.c`, `xbox/rasterizer_xbox_models.c`, `xbox/rasterizer_xbox_motion_sensor.c`, `xbox/rasterizer_xbox_plasma_energy.c`, `xbox/rasterizer_xbox_screen_effect.c`, `xbox/rasterizer_xbox_shadows.c`, `xbox/rasterizer_xbox_text.c`, `xbox/rasterizer_xbox_transparent_geometry.c`, `xbox/rasterizer_xbox_vertex_shaders.c`, `xbox/rasterizer_xbox_vertex_shaders.h`, `xbox/rasterizer_xbox_vertex_shaders_initialize.c`, `xbox/rasterizer_xbox_vertex_shaders_runtime.c`, `xbox/rasterizer_xbox_water.c`, `xbox/rasterizer_xbox_widgets.c` |

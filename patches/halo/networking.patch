@@ -1,0 +1,24 @@
+diff --git a/source/networking/network_messages.c b/source/networking/network_messages.c
+index 99781ed279b2ad7c72f12a2f39d9415c25326c3b..ee3208d1337900a2c5a67f8ac541cd2207a22918 100644
+--- a/source/networking/network_messages.c
++++ b/source/networking/network_messages.c
+@@ -176,3 +176,3 @@ static struct data_packet_definition message_server_pregame_keep_alive_packet =
+ 	0,
+-	sizeof(message_server_pregame_keep_alive),
++	sizeof(short), /* type 8, message_server_begin_game: see message_server_pregame_keep_alive */
+ 	NETWORK_GAME_MESSAGE_VERSION,
+diff --git a/source/networking/network_messages.h b/source/networking/network_messages.h
+index f2c17bb1322f6e908cc63600d8dc6278f8756f16..dc3a88976589555820819e901e5ca673b14d3326 100644
+--- a/source/networking/network_messages.h
++++ b/source/networking/network_messages.h
+@@ -204,2 +204,6 @@ struct message_server_graceful_game_exit_pregame
+ 
++/* The type number of this message (10) is that of message_server_graceful_game_exit_pregame_packet in
++   network_game_messages: a long, so four bytes are read from here and written back here. The original game has
++   the same mix-up and was saved by its compiler, which gave the two bytes a whole stack slot. The type number and
++   the four bytes on the wire stay as they are, for system link with the original. */
+ struct message_server_pregame_keep_alive
+@@ -207,2 +211,3 @@ struct message_server_pregame_keep_alive
+ 	short unused; /* fake name */
++	short unused2;
+ };
