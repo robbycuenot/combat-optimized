@@ -27,7 +27,7 @@ static char const *const port_text_about[] = { "Change the name, controls and\rc
 #else
 #define PORT_VERSION_KIND " TEST"
 #endif
-static char const *const port_text_version[] = { "COMBAT-OPTIMIZED", "Version " PORT_VERSION PORT_VERSION_KIND "\rMade from Halo 01.10.12.2276\r \rAn unofficial project, not affiliated with\rMicrosoft, Bungie or Halo Studios.\r \rBuilt on the decompilation by punpckhdq and others.\rInspired by Grimdoomer's HD patch for Halo 2.", NULL };
+static char const *const port_text_version[] = { "COMBAT-OPTIMIZED", "Version " PORT_VERSION PORT_VERSION_KIND "\rMade from Halo 01.10.12.2276\rcombat-optimized.cuenot.io\r \rAn unofficial project, not affiliated with\rMicrosoft, Bungie or Halo Studios.\r \rBuilt on the decompilation by punpckhdq and others.\rInspired by Grimdoomer's HD patch for Halo 2.", NULL };
 static char const *const port_text_labels[] = { "RESOLUTION:", "SHAPE:", "FRAME COUNTER:", "TARGET FRAME RATE:", "DETAIL:", "SMOKE:", "GRAPHICS CHIP:", "ENHANCED INTRO:", NULL };
 #ifdef PORT_PLAYER		/* 1080 lines are not offered yet: too little memory is left for textures, and a change of level can hang */
 #define PORT_WITH_1080(...)
