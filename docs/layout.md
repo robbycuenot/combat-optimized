@@ -211,7 +211,7 @@ What all parts share: options, end of a picture, log, C library.
 | `port/system/frame.c` | End of a picture: time stamps, dynamic detail, large pages, clock of the graphics chip; debug link and benchmark in test builds |
 | `port/system/kernel.h` | Files by their full name, for our `.c` files: the console's own functions |
 | `port/system/kernel_glue.c` | What neither the game's libraries nor the C library supplies |
-| `port/system/library.h` | Names for addresses in Direct3D, commands and registers of the chip, page tables |
+| `port/system/library.h` | Names for addresses in Direct3D and the film and sound libraries, commands and registers of the chip, page tables |
 | `port/system/log_and_crash.c` | Start of the program, log file, crash report |
 | `port/system/port.h` | Phases of a picture, options, settings: what all our files share |
 | `port/system/processor.h` | The processor's clock, interrupts and write protection |

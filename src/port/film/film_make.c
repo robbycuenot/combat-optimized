@@ -22,6 +22,7 @@ HBINK __stdcall BinkOpen(char const *, U32);
 void __stdcall BinkClose(HBINK);
 long __stdcall BinkDoFrame(HBINK);
 void __stdcall BinkNextFrame(HBINK);
+#include "port/system/library.h"
 long __stdcall BinkCopyToBuffer(HBINK, void *, long, U32, U32, U32, U32);
 void __stdcall RADSetMemory(void *(__stdcall *)(U32), void(__stdcall *)(void *));
 int port_film_table(void *to, U32 room);
@@ -31,7 +32,7 @@ int __stdcall SetThreadPriority(void *, int);
    the library's thread goes below this one, and opening and closing happen at normal priority */
 static void ahead(int below)
 {
-	void **reader = *(void ***)0x3acd9c, *me = (void *)-2;
+	void **reader = BINK_READER, *me = (void *)-2;
 	if (!below) SetThreadPriority(me, 0);
 	if (reader && reader[3]) SetThreadPriority(reader[3], below ? -2 : 0);
 	if (below) SetThreadPriority(me, -1);

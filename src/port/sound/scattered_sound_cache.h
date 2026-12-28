@@ -6,6 +6,7 @@
    that copy as a piece of its own. A sound starts at the start of a page; what the copy at a page's end begins with is therefore a block of
    two channels, and contains the block of one channel whole. Costs 74 KB of seams for 4 MB (in scattered pages too) and about 60 copies of
    72 bytes for a sound of 256 KB. */
+#include "port/system/library.h"
 #pragma once
 extern unsigned char port_sound_scattered;
 void *port_sound_pages_allocate(void);
@@ -72,11 +73,10 @@ __attribute__((naked)) static u32 __fastcall sound_pages_old_map(char *stream, u
 {
 	__asm__("pushl %ebp; movl %esp, %ebp; subl $0x28, %esp; movl $0x199a88, %eax; jmp *%eax");
 }
-#define SOUND_PAGES_REG(a) (*(volatile u32 *)(a))
 #define SOUND_PAGES_ROOM() \
 	do \
 		; \
-	while (SOUND_PAGES_REG(0xfe820010) < 4)
+	while (SOUND_REGISTER(SOUND_FREE) < 4)
 #ifndef SOUND_PAGES_ALWAYS
 #define SOUND_PAGES_ALWAYS 0
 #endif
@@ -85,40 +85,39 @@ __attribute__((naked)) static u32 __fastcall sound_pages_old_map(char *stream, u
 __attribute__((used)) u32 __fastcall sound_pages_MapPacket(char *stream, u32 unused, u32 which, u32 *packet)
 {
 	u32 *list = (u32 *)(stream + 0x158 + 16 * which), at, size, done = 0, most;
-	u32(__fastcall * bytes_of)(char *, u32, u32) = (void *)0x19643e, (__fastcall * samples_of)(char *, u32, u32) = (void *)0x198cea;
-	u32(__stdcall * physical)(u32, u32, u32 *, u32 *) = (void *)0x19acdd;
 
 	if (!port_sound_scattered && !SOUND_PAGES_ALWAYS) return sound_pages_old_map(stream, 0, which, packet);
 	at = packet[2] + packet[8];
 	size = packet[3] - packet[8];
-	most = bytes_of(stream, 0, 0xffff);
+	most = SOUND_SAMPLES_TO_BYTES(stream, 0, 0xffff);
 	while (done < size && list[2] < 16)
 	{
-		u32 run, where = physical(at + done, MIN(size - done, most), 0, &run), samples = samples_of(stream, 0, run), i,
+		u32 run, where = SOUND_PHYSICAL(at + done, MIN(size - done, most), 0, &run), samples = SOUND_BYTES_TO_SAMPLES(stream, 0, run), i,
 				 voices = ((*(unsigned short *)(*(u32 *)(*(u32 *)(stream + 0xe0) + 0x10) + 2) - 1) >> 1) + 1;
 		u32 step = *(unsigned short *)(*(u32 *)(*(u32 *)(stream + 0x148) + 0x10) + 0xe) * 2 / 8;
 
 		if (!samples)
 		{
-			u32 here = at + done - (u32)sound_pages_base, before = 4096 - (here & 4095), page = here >> 12, block = bytes_of(stream, 0, 64);
+			u32 here = at + done - (u32)sound_pages_base, before = 4096 - (here & 4095), page = here >> 12,
+				block = SOUND_SAMPLES_TO_BYTES(stream, 0, 64);
 
 			if (here >= (u32)port_sound_cache_bytes || block > SEAM || before >= block || size - done < block ||
 				before > sound_pages_before[page])
 				break;
-			where = physical((u32)sound_pages_seam(page) + sound_pages_before[page] - before, block, 0, &run);
+			where = SOUND_PHYSICAL((u32)sound_pages_seam(page) + sound_pages_before[page] - before, block, 0, &run);
 			samples = 64;
 		}
-		run = bytes_of(stream, 0, samples);
+		run = SOUND_SAMPLES_TO_BYTES(stream, 0, samples);
 		for (i = 0; i < voices; i++)
 		{
 			u32 place = ((*(u32 *)(stream + 0x10 + 4 * i) * 2 + which) << 4) + list[2];
 
 			SOUND_PAGES_ROOM();
-			SOUND_PAGES_REG(0xfe820190) = (place >> 6 & 0xffff) << 6;
+			SOUND_REGISTER(SOUND_LIST_PAGE) = (place >> 6 & 0xffff) << 6;
 			SOUND_PAGES_ROOM();
-			SOUND_PAGES_REG(0xfe820600 + (place & 63) * 8) = where;
+			SOUND_REGISTER(SOUND_LIST_ADDRESS + (place & 63) * 8) = where;
 			SOUND_PAGES_ROOM();
-			SOUND_PAGES_REG(0xfe820604 + (place & 63) * 8) = (*(u32 *)(stream + 0x154) & 0xffff0000) | samples;
+			SOUND_REGISTER(SOUND_LIST_SAMPLES + (place & 63) * 8) = (*(u32 *)(stream + 0x154) & 0xffff0000) | samples;
 			where += step;
 		}
 		done += run;
@@ -131,7 +130,7 @@ __attribute__((used)) u32 __fastcall sound_pages_MapPacket(char *stream, u32 unu
 	{
 		u32 *last;
 
-		((void(__stdcall *)(u32 *))0x194b7b)(packet);
+		SOUND_REMOVE_ENTRY(packet);
 		last = (u32 *)list[1];
 		packet[1] = (u32)last;
 		packet[0] = (u32)list;

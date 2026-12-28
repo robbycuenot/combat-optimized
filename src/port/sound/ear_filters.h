@@ -4,6 +4,7 @@
    then nothing is sent. A voice that is set up anew (AllocateVoiceResources takes the filter away and calls from 0x1978fd) always gets it.
    All in whole numbers: no floating point registers, wherever the library calls from. */
 #include "port/system/port.h"
+#include "port/system/library.h"
 #ifndef SIGHT_CHECK
 #define SIGHT_CHECK 0
 #endif
@@ -11,6 +12,7 @@ enum { SIGHT_VOICES = 256 };
 static struct {
 	u32 left, right, minus;
 } sight_filter[SIGHT_VOICES];
+/* the first instructions, which the jump to ours has replaced, then on behind them; the same way for the other two */
 __attribute__((naked)) static void __fastcall sight_old_filter(void *voice)
 {
 	__asm__("pushl %ebp; movl %esp, %ebp; subl $0x1c, %esp; movl $0x196fdb, %eax; jmp *%eax");
@@ -26,11 +28,10 @@ __attribute__((used)) void __fastcall sight_LoadHRTFFilter(char *voice)
 			sight_filter[handle].left = 0;
 		else
 		{
-			((void(__stdcall *)(u32, u32, u32, u32 *, u32 *))0x1963fb)(
-				azimuth, *(u32 *)(voice + 0x10c), (kind & 0xffff) == 2 || (kind & 0x80010000) == 0x10000, &left, &right);
+			SOUND_FILTER_PAIR(azimuth, *(u32 *)(voice + 0x10c), (kind & 0xffff) == 2 || (kind & 0x80010000) == 0x10000, &left, &right);
 			minus = azimuth > 0x80000000; /* below 0: the sign of the delay between the ears */
 			if (left == sight_filter[handle].left && right == sight_filter[handle].right && minus == sight_filter[handle].minus &&
-				(u32)__builtin_return_address(0) != 0x197902)
+				(u32)__builtin_return_address(0) != SOUND_NEW_VOICE_RETURN)
 				return;
 			sight_filter[handle].left = left;
 			sight_filter[handle].right = right;

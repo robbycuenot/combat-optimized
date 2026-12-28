@@ -136,11 +136,11 @@ float *EXP D3DXVec4Transform(float *o, float const *v, float const *m)
 	return o;
 }
 
-/* ---- Bink's allocator hooks: what RADSetMemory stores (addresses from radmalloc in the retail code) */
+/* ---- Bink's allocator hooks: what RADSetMemory stores */
 void EXP RADSetMemory(void *a, void *f)
 {
-	*(void **)0x3acd80 = a; /* takes memory */
-	*(void **)0x3acd84 = f; /* gives it back */
+	BINK_TAKE_MEMORY = a;
+	BINK_GIVE_MEMORY = f;
 }
 
 /* ---- debug keyboard: none in a retail console */

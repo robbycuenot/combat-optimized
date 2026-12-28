@@ -1,6 +1,6 @@
-/* Names for what our code reaches by its address: functions and data of the Direct3D library in the player's default.xbe, the page tables,
-   registers of the graphics chip. Functions that have a symbol in build/libsyms.json are called by name instead where the game's headers
-   declare them. */
+/* Names for what our code reaches by its address: functions and data of the libraries in the player's default.xbe (Direct3D, films, sound),
+   the page tables, registers and commands of the graphics chip. Functions with a symbol in build/libsyms.json are called by name instead
+   where a header declares them. */
 #pragma once
 
 /* ---- Direct3D */
@@ -37,6 +37,32 @@ enum {
 	D3D_BUFFERS = 0x2150, /* their surfaces, 6 words each: Common, Data, Lock, Format, Size, Parent */
 	D3D_MINIPORT = 0x2308,
 	D3D_PRESENT_INTERVAL = 0x2b64 /* read by every Present */
+};
+
+/* what D3D_DISPLAY_CAPABILITIES says: the cable, and what the dashboard allows */
+enum { CAPABILITY_CABLE = 0xff, CAPABILITY_HD_CABLE = 4, CAPABILITY_720 = 0x20000, CAPABILITY_1080 = 0x40000, CAPABILITY_480 = 0x80000 };
+
+/* ---- the film library (Bink) */
+#define BINK_TAKE_MEMORY (*(void **)0x3acd80) /* what radmalloc and radfree call */
+#define BINK_GIVE_MEMORY (*(void **)0x3acd84)
+#define BINK_READER (*(void ***)0x3acd9c) /* its thread that reads ahead; [3]: the handle */
+enum { BINK_SECTIONS = 0x1b6c80, BINK_SECTIONS_END = 0x1cf4cc }; /* BINK to BINK32M, the code */
+
+/* ---- the sound library */
+/* GetHRTFFilterPair */
+#define SOUND_FILTER_PAIR ((void(__stdcall *)(unsigned long, unsigned long, unsigned long, unsigned long *, unsigned long *))0x1963fb)
+#define SOUND_SAMPLES_TO_BYTES ((unsigned long(__fastcall *)(char *, unsigned long, unsigned long))0x19643e)
+#define SOUND_BYTES_TO_SAMPLES ((unsigned long(__fastcall *)(char *, unsigned long, unsigned long))0x198cea)
+/* GetPhysicalMemoryProperties */
+#define SOUND_PHYSICAL ((unsigned long(__stdcall *)(unsigned long, unsigned long, unsigned long *, unsigned long *))0x19acdd)
+#define SOUND_REMOVE_ENTRY ((void(__stdcall *)(unsigned long *))0x194b7b) /* RemoveEntryList */
+#define SOUND_REGISTER(at) (*(volatile unsigned long *)(0xfe800000 + (at)))
+enum {
+	SOUND_NEW_VOICE_RETURN = 0x197902, /* behind AllocateVoiceResources' call of LoadHRTFFilter */
+	SOUND_FREE = 0x20010, /* words the sound chip can take now */
+	SOUND_LIST_PAGE = 0x20190, /* which 64 entries of the lists the next two show */
+	SOUND_LIST_ADDRESS = 0x20600, /* + 8 * entry */
+	SOUND_LIST_SAMPLES = 0x20604
 };
 
 /* ---- commands for the chip: how many words follow, and where the first of them goes (names as in the NV097 lists of the open drivers) */

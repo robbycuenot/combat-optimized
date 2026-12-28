@@ -37,7 +37,7 @@ int port_idle_memory_films(int on)
 	if (!(port_opt[O_idle_memory] & IDLE_MEMORY_FILMS) || on == here) return 1;
 	for (i = 0; i < n; i++)
 	{
-		if (s[i].address < 0x1b6c80 || s[i].address >= 0x1cf4cc) continue; /* BINK to BINK32M; BINKDATA stays, it remembers the allocator */
+		if (s[i].address < BINK_SECTIONS || s[i].address >= BINK_SECTIONS_END) continue; /* BINKDATA stays, it remembers the allocator */
 		if (on ? s[i].wanted == 0 && XeLoadSection(&s[i]) < 0 : s[i].wanted > 0 && XeUnloadSection(&s[i]) < 0)
 		{
 			port_log("state8: section %s: failed", s[i].name);

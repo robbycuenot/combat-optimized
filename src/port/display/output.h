@@ -42,7 +42,7 @@ static void port_choose_mode(D3DPRESENT_PARAMETERS *p)
 		port_screen_w = 960;
 		port_out_h = 540;
 	}
-	else if (port_set[S_size] == 3 && (caps & 0xff) == 4 && caps & 0x40000)
+	else if (port_set[S_size] == 3 && (caps & CAPABILITY_CABLE) == CAPABILITY_HD_CABLE && caps & CAPABILITY_1080)
 	{
 		port_screen_w = 1920;
 		port_out_h = 1080;
@@ -68,13 +68,17 @@ static void port_choose_mode(D3DPRESENT_PARAMETERS *p)
 		port_side = PORT_1080 ? (port_screen_w - port_out_w) / 2 + 32 & ~63 : (port_screen_w - port_out_w) / 2 + 16 & ~31;
 	}
 #ifdef WIDE
-	port_hd = (caps & 0xff) == 4 && (caps & (PORT_OUT_H == 1080 ? 0x40000 : PORT_OUT_H <= 540 ? 0x80000 : 0x20000));
+	port_hd = (caps & CAPABILITY_CABLE) == CAPABILITY_HD_CABLE &&
+		(caps &
+			(PORT_OUT_H == 1080         ? CAPABILITY_1080
+					: PORT_OUT_H <= 540 ? CAPABILITY_480
+										: CAPABILITY_720));
 	if (!port_hd) /* the size chosen cannot be sent: 480 progressive lines if those can, else the original output */
 	{
 		port_screen_w = port_out_w = 640;
 		port_out_h = 480;
 		port_side = port_narrow = port_color16 = 0;
-		port_hd = (caps & 0xff) == 4 && caps & 0x80000;
+		port_hd = (caps & CAPABILITY_CABLE) == CAPABILITY_HD_CABLE && caps & CAPABILITY_480;
 	}
 #endif
 	if (port_hd)
