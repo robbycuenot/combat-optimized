@@ -19,7 +19,8 @@ p { margin:.75rem 0 0; } a { color:var(--blue); } a:focus-visible { outline:2px 
 #drop:hover, #drop.over, #save { background:rgb(61 157 255 / .24); } #save:hover { background:rgb(61 157 255 / .42); } #drop:focus-within, #save:focus-visible { outline:3px solid #fff; outline-offset:-5px; border-radius:12px; } #drop[hidden], #save[hidden], #say:empty { display:none; }
 input[type=file] { position:absolute; width:1px; height:1px; opacity:0; } #say { margin:0; padding:.9rem 1.4rem; border-top:1px solid rgb(47 127 214 / .5); overflow-wrap:anywhere; } #say.bad { color:var(--bad); }
 ol { margin:1.75rem 0 0; padding:0; list-style:none; counter-reset:n; } li { counter-increment:n; padding-left:2rem; position:relative; margin:.45rem 0; } li::before { content:counter(n); position:absolute; left:0; color:var(--blue); font-weight:600; }
-code { font:.92em ui-monospace, Consolas, monospace; color:#fff; } footer { margin-top:1.75rem; font-size:.875rem; color:var(--soft); }
+code { font:.92em ui-monospace, Consolas, monospace; color:#fff; } details { margin-top:1.5rem; font-size:.875rem; color:var(--soft); } summary { cursor:pointer; color:var(--blue); } summary:focus-visible { outline:2px solid #fff; outline-offset:3px; } details p { margin-top:.5rem; } details code { overflow-wrap:anywhere; }
+footer { margin-top:1.25rem; font-size:.875rem; color:var(--soft); }
 @media (max-width:760px) { body { background:rgb(3 6 13 / .45); } main { justify-content:flex-start; padding-top:3.5rem; margin:0; } }
 </style>
 </head>
@@ -38,6 +39,7 @@ code { font:.92em ui-monospace, Consolas, monospace; color:#fff; } footer { marg
 <li>Copy the new <code>default.xbe</code> into the same folder</li>
 <li>Start the game</li>
 </ol>
+<details id="sums" hidden><summary>Supported version and checksums</summary><p>Halo: Combat Evolved for Xbox, build 01.10.12.2276, certificate of November 14, 2003 (North America). SHA-256 of default.xbe:</p><p>Before<br><code id="before"></code></p><p>After<br><code id="after"></code></p></details>
 <footer><span id="version"></span><a href="https://github.com/robbycuenot/combat-optimized#readme">Help and source code</a><br>Unofficial. Not affiliated with Microsoft, Bungie or Halo Studios. Contains no game files.</footer>
 </main>
 <script src="ring.js"></script>
@@ -46,7 +48,7 @@ code { font:.92em ui-monospace, Consolas, monospace; color:#fff; } footer { marg
 <script>
 const $ = id => document.getElementById(id), say = (t, bad) => { $('say').textContent = t; $('say').className = bad ? 'bad' : ''; };
 let url;
-if (!window.PATCH) { $('drop').hidden = true; say('The patch could not be loaded. Please reload the page.', true); } else $('version').textContent = 'Test release ' + PATCH.version + '. Tried on one console so far. ';
+if (!window.PATCH) { $('drop').hidden = true; say('The patch could not be loaded. Please reload the page.', true); } else { $('version').textContent = 'Test release ' + PATCH.version + '. Tried on one console so far. '; $('before').textContent = PATCH.from_sha256; $('after').textContent = PATCH.to_sha256; $('sums').hidden = false; }
 async function take(f) {
 	if (!f || !window.PATCH) return;
 	$('save').hidden = true; if (url) URL.revokeObjectURL(url); url = null;

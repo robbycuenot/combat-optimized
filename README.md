@@ -26,6 +26,17 @@ How fast is it? In one heavy battle on "The Silent Cartographer", at 854x480 wit
 
 It is made to work with an original 8 GB hard disk, at the chip's original speed and without Project Stellar. An original hard disk and a console without Project Stellar have not been tried yet.
 
+### Supported version
+
+Halo: Combat Evolved for Xbox, build 01.10.12.2276, with the certificate of November 14, 2003 (North America, title 4D530004).
+
+| `default.xbe` | Size | SHA-256 |
+|---|---|---|
+| Before: your original | 2,535,424 bytes | `4094e994243ddeae3f1b478bde6a7ee81498218ccd7c9d7bc2327db547d95aae` |
+| After: 0.83.0 (r83) | 5,193,728 bytes | `9df45fe8befa3050b8bb8552e1da8a53cd9ae72fe276b0b596d8e575c6b52f21` |
+
+The page checks both by itself. To check a file in Windows PowerShell: `Get-FileHash default.xbe`. Other printings of the disc can have another checksum, and are refused for now. If yours is, please open an issue with its SHA-256 (never the file).
+
 ## Installing
 
 A web page turns your `default.xbe` into the new one, in your browser. Nothing is uploaded. The page is [combat-optimized.cuenot.io](https://combat-optimized.cuenot.io), made from [`patcher/`](patcher/). Then:

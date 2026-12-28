@@ -2,7 +2,7 @@
 
 The finished program is a `default.xbe` made from two things: our compiled code, and the player's own copy of the game. The project never contains or hands out the player's part.
 
-Only one version of the original is supported. Its SHA-256 is in `build/retail.sha256`.
+Only one version of the original is supported. Its SHA-256 is in `build/retail.sha256`; the checksums before and after are in the [README](../README.md#supported-version) and in the notes of each release.
 
 Paths beginning with `port/` are our own code, in `src/port/` of this repository. Paths beginning with `source/` are the decompiled game with our changes, see [Our code and the game's](architecture.md#6-how-our-code-is-included). Options are explained in [options.md](options.md).
 
