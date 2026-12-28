@@ -16,7 +16,7 @@ This is an unofficial project. It is not affiliated with or endorsed by Microsof
 
 [docs/overview.md](docs/overview.md) lists every change, what it gains and what it alters. It also has the [known limits](docs/overview.md#known-limits).
 
-How fast is it? In one heavy battle on "The Silent Cartographer", at 854x480 with full detail, an earlier build reached 56.4 pictures a second on average. That was measured on one console with the graphics chip at 266 MHz. At the chip's original speed, which is the default, it is somewhat slower: in two still scenes a picture took 5.9 and 7.5 % longer.
+How fast is it? In one heavy battle on "The Silent Cartographer", at 854x480 with full detail, 0.83.0 reached 56.95 pictures a second on average. That was measured on one console with the graphics chip at 266 MHz. At the chip's original speed, which is the default, it is somewhat slower: in two still scenes a picture took 5.9 and 7.5 % longer.
 
 ## What you need
 
