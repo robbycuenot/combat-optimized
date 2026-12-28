@@ -1098,7 +1098,7 @@ index 5fc1457600ba0ee84de557c7a3e2e0dc30dcc3bd..adda15f7869f9bdbc368822575d2a68f
 +		if (port_opt[O_sky_last] && port_full_window()) { port_sky_model = sky->model.index; port_sky_matrices = node_matrices; port_sky_values = shader_values; return; }
  		rasterizer_models_begin(TRUE);
 diff --git a/source/render/render_sprite.c b/source/render/render_sprite.c
-index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..bd634fa2640337eebfbc86f16b9e6f0e23903904 100644
+index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..c935d62d8f76c0b450153e7d0d3bcd68c3e87afe 100644
 --- a/source/render/render_sprite.c
 +++ b/source/render/render_sprite.c
 @@ -14,2 +14,7 @@ RENDER_SPRITE.C
@@ -1174,14 +1174,18 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..bd634fa2640337eebfbc86f16b9e6f0e
 +
 +static void port_trims_forget(void);
  void build_sprite_prepare_for_window(
-@@ -243,2 +301,15 @@ void build_sprite_prepare_for_window(
+@@ -243,2 +301,19 @@ void build_sprite_prepare_for_window(
  
 +	if (port_opt[O_test_effect_groups]) { memcpy(port_sprites_last, port_sprites, sizeof port_sprites); memset(port_sprites, 0, sizeof port_sprites); }
 +	{	/* late: on for the next two seconds, then slowly back to all of the smoke for as long as pictures stay on time */
-+		static int hold; extern int port_late;
++		static int hold; static long counted = NONE; extern int port_late;
 +
-+		if (port_late && !port_opt[O_test_benchmark]) hold = 120; else if (hold) hold--;
-+		port_thin = port_opt[O_thin_smoke] >= 2 ? 1.f : (port_opt[O_thin_smoke] || port_level) && hold ? MIN(port_thin + .05f, 1.f) : MAX(port_thin - .02f, 0.f);
++		if (counted != render.frame_index)		/* once per picture, not for every window in it */
++		{
++			counted = render.frame_index;
++			if (port_late && !port_opt[O_test_benchmark]) hold = 120; else if (hold) hold--;
++			port_thin = port_opt[O_thin_smoke] >= 2 ? 1.f : (port_opt[O_thin_smoke] || port_level) && hold ? MIN(port_thin + .05f, 1.f) : MAX(port_thin - .02f, 0.f);
++		}
 +	}
 +	smoke_count = smoke_ready = 0; smoke_grid.nx = (PORT_OUT_W + SMOKE_TILE - 1) / SMOKE_TILE; smoke_grid.ny = (PORT_OUT_H + SMOKE_TILE - 1) / SMOKE_TILE;
 +	{	/* from -1 to 1 to squares; .5: it is rounded to the nearest, the smaller one is wanted */
@@ -1190,17 +1194,17 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..bd634fa2640337eebfbc86f16b9e6f0e
 +	}
 +	smoke_on = SMOKE_ON && smoke_grid.nx <= SMOKE_W && smoke_grid.ny <= SMOKE_H;
  	build_sprite_globals.screen_coverage = 0.f;
-@@ -248,2 +319,4 @@ void build_sprite_prepare_for_window(
+@@ -248,2 +323,4 @@ void build_sprite_prepare_for_window(
  
 +	port_trims_forget();
 +
  	return;
-@@ -273,2 +346,4 @@ static short build_sprite_get_group(
+@@ -273,2 +350,4 @@ static short build_sprite_get_group(
  			struct build_sprite_group *group = &data->groups[group_index];
 +			extern long port_dynamic_vertices_spare(short type);
 +			short port_more = 0;
  
-@@ -279,2 +354,8 @@ static short build_sprite_get_group(
+@@ -279,2 +358,8 @@ static short build_sprite_get_group(
  			{
 +				if (port_opt[O_sprite_outlines] && port_opt[O_trimmed_sprites] && data->shader && data->shader->effect.framebuffer_blend_function == _shader_framebuffer_blend_function_alpha_blend && !TEST_FLAG(data->flags, _build_sprites_screen_space_bit))
 +				{
@@ -1209,25 +1213,25 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..bd634fa2640337eebfbc86f16b9e6f0e
 +				}
 +
  				rasterizer_globals.current_lock_operation = _rasterizer_lock_sprite;
-@@ -284,3 +365,3 @@ static short build_sprite_get_group(
+@@ -284,3 +369,3 @@ static short build_sprite_get_group(
  						_rasterizer_vertex_type_dynamic_unlit,
 -					NUMBER_OF_VERTICES_PER_SPRITE * data->maximum_sprite_count);
 +					NUMBER_OF_VERTICES_PER_SPRITE * (data->maximum_sprite_count + port_more));
  
-@@ -288,2 +369,3 @@ static short build_sprite_get_group(
+@@ -288,2 +373,3 @@ static short build_sprite_get_group(
  				{
 +					if ((unsigned long)group->vertex_buffer_index < SMOKE_BUFFERS) smoke_runs[group->vertex_buffer_index].count = 0;		/* the number may have been used before */
  					group->vertices = rasterizer_dynamic_vertices_lock(group->vertex_buffer_index);
-@@ -310,2 +392,4 @@ static short build_sprite_get_group(
+@@ -310,2 +396,4 @@ static short build_sprite_get_group(
  			group->sprite_count = 0;
 +			if (port_room_data != data || !group_index) { port_room_data = data; memset(port_room, 0, sizeof port_room); }
 +			if (group->vertices) port_room[group_index] = port_more;
  		}
-@@ -342,2 +426,3 @@ void build_sprites_begin(
+@@ -342,2 +430,3 @@ void build_sprites_begin(
  	data->centroid = *global_origin3d;
 +	port_usual = NONE;
  	SET_FLAG(data->flags, _build_sprites_valid_bit, TRUE);
-@@ -395,2 +480,7 @@ void build_sprites_end(
+@@ -395,2 +484,7 @@ void build_sprites_end(
  		}
 +		else if (port_opt[O_sprites_out_of_view] && group->vertices)
 +		{
@@ -1235,7 +1239,7 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..bd634fa2640337eebfbc86f16b9e6f0e
 +			rasterizer_dynamic_vertices_delete(group->vertex_buffer_index);
 +		}
  	}
-@@ -402,2 +492,231 @@ void build_sprites_end(
+@@ -402,2 +496,231 @@ void build_sprites_end(
  
 +/* Most smoke and dirt pictures are half empty, and an empty pixel costs the graphics chip as much as a full one. This finds, once per sprite, the
 +   smallest box that holds everything with any opacity; build_sprite then draws only that part. Only for alpha blending (additive effects ignore opacity). */
@@ -1467,17 +1471,17 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..bd634fa2640337eebfbc86f16b9e6f0e
 +}
 +
  void build_sprite(
-@@ -452,3 +771,3 @@ void build_sprite(
+@@ -452,3 +775,3 @@ void build_sprite(
  
 -					if (group->sprite_count < data->maximum_sprite_count)
 +					if (group->sprite_count < data->maximum_sprite_count + PORT_ROOM(data, group_index))
  					{
-@@ -460,2 +779,4 @@ void build_sprite(
+@@ -460,2 +783,4 @@ void build_sprite(
  						byte alpha;
 +						boolean port_trimmed;
 +						real_rectangle2d port_box;
  						short vertex;
-@@ -464,4 +785,6 @@ void build_sprite(
+@@ -464,4 +789,6 @@ void build_sprite(
  						real rotation_cosine = 1.f;
 -
 -						bounding_rectangle = *global_null_rectangle3d;
@@ -1486,21 +1490,13 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..bd634fa2640337eebfbc86f16b9e6f0e
 +						real unscaled;
 +						__m128 origin4;
  
-@@ -469,16 +792,39 @@ void build_sprite(
+@@ -469,16 +796,39 @@ void build_sprite(
  						{
 -							rotation_sine = sine(rotation);
 -							rotation_cosine = cosine(rotation);
 +							port_sine_cosine(rotation, &rotation_sine, &rotation_cosine);
- 						}
- 
--						build_sprite_transform_origin_and_direction(
--							data,
--							flags,
--							untransformed_origin,
--							untransformed_direction,
--							&origin,
--							&direction);
--						build_sprite_compute_basis(data, mode, flags, &origin, &direction, &basis);
++						}
++
 +						if (fast && mode == _build_sprite_normal)
 +						{
 +							if (TEST_FLAG(flags, _build_sprite_viewer_space_bit))
@@ -1525,8 +1521,16 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..bd634fa2640337eebfbc86f16b9e6f0e
 +								&direction);
 +							build_sprite_compute_basis(data, mode, flags, &origin, &direction, &basis);
 +							origin4 = _mm_movelh_ps(_mm_unpacklo_ps(_mm_load_ss(&origin.x), _mm_load_ss(&origin.y)), _mm_load_ss(&origin.z));
-+						}
-+
+ 						}
+ 
+-						build_sprite_transform_origin_and_direction(
+-							data,
+-							flags,
+-							untransformed_origin,
+-							untransformed_direction,
+-							&origin,
+-							&direction);
+-						build_sprite_compute_basis(data, mode, flags, &origin, &direction, &basis);
 +						unscaled = scale;
  						build_sprite_compute_scale(data, mode, flags, &origin, bitmap, &scale);
  
@@ -1536,7 +1540,7 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..bd634fa2640337eebfbc86f16b9e6f0e
 +						}
 +
  						if (data->shader &&
-@@ -494,3 +840,8 @@ void build_sprite(
+@@ -494,3 +844,8 @@ void build_sprite(
  
 -						color_pixel = real_argb_color_to_pixel32(color);
 +						port_trimmed = port_opt[O_trimmed_sprites] && data->shader && data->shader->effect.framebuffer_blend_function == _shader_framebuffer_blend_function_alpha_blend &&
@@ -1546,7 +1550,7 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..bd634fa2640337eebfbc86f16b9e6f0e
 +
 +						color_pixel = port_color(color, &color_alpha);
  
-@@ -504,5 +855,7 @@ void build_sprite(
+@@ -504,5 +859,7 @@ void build_sprite(
  						{
 -							alpha = (byte)(PIXEL32_ALPHA(color_pixel) * fade);
 +							alpha = (byte)(color_alpha * fade);
@@ -1555,7 +1559,7 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..bd634fa2640337eebfbc86f16b9e6f0e
 +						if (port_trimmed && !alpha && port_opt[O_test_faded_sprites]) { port_box.x1 = port_box.x0; port_box.y1 = port_box.y0; }     /* faded out: draws nothing */
 +
  						color_pixel = PIXEL32_FROM_ARGB(
-@@ -513,2 +866,134 @@ void build_sprite(
+@@ -513,2 +870,134 @@ void build_sprite(
  
 +						if (fast)
 +						{
@@ -1690,7 +1694,7 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..bd634fa2640337eebfbc86f16b9e6f0e
 +						bounding_rectangle = *global_null_rectangle3d;
 +
  						for (vertex = 0; vertex < NUMBER_OF_VERTICES_PER_SPRITE; vertex++)
-@@ -583,2 +1068,18 @@ void build_sprite(
+@@ -583,2 +1072,18 @@ void build_sprite(
  
 +								if (port_trimmed)	/* the size checks above still see the whole sprite */
 +								{
@@ -1709,11 +1713,11 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..bd634fa2640337eebfbc86f16b9e6f0e
 +								}
 +
  								unlit_vertex->position = point;
-@@ -603,2 +1104,3 @@ void build_sprite(
+@@ -603,2 +1108,3 @@ void build_sprite(
  							build_sprite_globals.screen_coverage += coverage;
 +							if (port_opt[O_test_effect_groups]) { int k = 0; while (k < 8 && alpha >> k) k++; port_sprites[k].count++; port_sprites[k].area += coverage; port_sprites[k].largest = MAX(port_sprites[k].largest, coverage); }
  
-@@ -754,2 +1256,4 @@ void build_sprite_rotational(
+@@ -754,2 +1260,4 @@ void build_sprite_rotational(
  
 +#include "port/effects/batched_particles.h"
 +
