@@ -69,17 +69,14 @@ The difference in the source is the symbol `PORT_PLAYER`.
 
 ### Same program
 
-`tools/reorganize.py` moved `src/port` into folders and gave files, options and symbols the names in `tools/rename_map.json`. It is kept because it can show that such a change does not alter the program. `WORK` is a folder that `build.sh` has prepared with the old names.
+A change that is only about names, comments or the form of the code must give the same program. Build before and after it: the SHA-256 that `build.sh` prints must be the same, for both builds. If it is not, this shows where the two differ, first byte by byte, then for each function without the addresses in it:
 
-| Command | What it does |
-|---|---|
-| `reorganize.py MAP WORK check` | does everything in memory, shows that the code is the same but for names, and lists texts that still have an old name |
-| `reorganize.py MAP WORK write OUT` | the same, then writes the new files |
-| `reorganize.py MAP WORK undo` | prints a header that gives every new name its old one again |
-| `reorganize.py MAP WORK tables` | prints the tables of files and options |
-| `reorganize.py MAP compare OLD NEW` | compares two programs byte by byte, then without addresses |
+    python3 tools/compare_programs.py OLD/out NEW/out
 
-The header is needed because the order in which the linker places things depends on names. A build of the renamed source with that header gave the same program, byte for byte.
+Two things that look harmless do change the program:
+
+- **The name of a function or a global variable.** The linker orders things by it, and the profile knows functions by their names, so `build/halo.profdata` has to be renamed as well. Names of local variables, macros, options, types and fields are free.
+- **The number of an option.** An unused one keeps its place.
 
 ## The patcher
 

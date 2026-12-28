@@ -1,7 +1,7 @@
 /* Watches how the game uses animations and models and how long the disk takes, to judge loading just in time. It changes nothing: it notes
-   and sends. Option test_probe: 0 off (nothing is allocated, one test per use of an animation); bit 1 notes; bit 2 also makes test reads
+   and sends. O_test_probe: 0 off (nothing is allocated, one test per use of an animation); bit 1 notes; bit 2 also makes test reads
    through cache_file_read, one at a time, into the hole between the tags and the level section, where nothing lies; the value from bit 8
-   on: pictures between two test reads (0: 3). All memory (COLD below, under 64 KB) is asked for at the first use. Included by prof.c. Read
+   on: pictures between two test reads (0: 3). All memory (COLD below, under 64 KB) is asked for at the first use. Included by frame.c. Read
    by a tool of ours that is not in the repository: the two must agree. */
 enum {
 	COLD_RING = 2048,

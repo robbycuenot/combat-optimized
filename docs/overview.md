@@ -147,7 +147,7 @@ One line for each change. The last column leads to the full description.
 
 | Subject | What the original did | What we do | Same result? | Gain | Option | Files | Details |
 |---|---|---|---|---|---|---|---|
-| Enhanced intro | 640x480 at 30 a second | If wanted, made again on the console: 1280x960 at 60 | Agreed, off by default | – | menu | `port/film/film_make.c`, `port/film/film_play.c` | [details](display.md#10-the-widescreen-intro-film) |
+| Enhanced intro | 640x480 at 30 a second | If wanted, made again on the console: 1280x960 at 60 | Agreed, off by default | – | menu | `port/film/film_make.c`, `port/film/film_play.c` | [details](display.md#10-the-enhanced-intro-film) |
 | Late controller | Connecting one stopped the film | The film goes on | Agreed | – | – | `source/bink/bink_playback.c` | [details](display.md#playing-it) |
 
 ## Agreed differences

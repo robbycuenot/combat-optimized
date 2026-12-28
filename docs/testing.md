@@ -21,7 +21,7 @@ It is in `port/system/frame.c`: plain UDP on port 9111. The console answers whoe
 | `r` address bytes | reads memory |
 | `d` address bytes | the same, up to 1024 bytes, with the address in the answer |
 | `w` address value | writes one word |
-| `f` 1 or 0 | stops the game's time, so that the same picture is drawn again and again; or lets it go on |
+| `f` 1 or 0 | the game stands still between two pictures and only answers, so that all memory can be read as it was at one moment; or goes on |
 | `x` line | runs a line of the game's script language before the next step |
 | `R`, `T` | read memory and the clock even while the game hangs: they are answered in the network interrupt |
 
@@ -45,7 +45,7 @@ When comparing speed:
 - Compare pictures a second over the whole run, not single pictures. Runs of the same build differ by about .3 pictures a second.
 - Compare builds with the same settings and the same clock.
 - The benchmark shows late pictures at once and has tearing. The game never does (`O_present_at_once`).
-- **Frozen moments** (`f`) are better for small differences in chip time: the same picture is drawn hundreds of times.
+- **Frozen moments** are better for small differences in chip time: with the game's speed set to 0 (`w`, field `speed` of `game_time_globals`) the same picture is drawn hundreds of times.
 
 ## Offline checks
 

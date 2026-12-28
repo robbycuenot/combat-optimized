@@ -103,6 +103,7 @@ Nobody needs to change these. Set to 0 in a test build they show the old way, fo
 | `O_quiet_disk` | 1 | sum: 1 no `stabbed.txt`, 2 the log is only written while nothing is read (off) |
 | `O_sharp_pictures` | 15 | 1 meters, 2 HUD pictures, 4 letters, 8 menu pictures |
 | `O_softer_textures` | 1 | softer textures when the memory is full |
+| `O_level_cache` | 1 | unpacked campaign levels are kept in `cache` beside the game |
 
 ## Changed by the program itself
 
@@ -144,7 +145,6 @@ In the program but not in use. Do not switch one on without testing it: some cha
 | `O_lent_sound_cache` | 0 | start only: KB the sound cache keeps of its own |
 | `O_checkpoint_room` | 0 | a checkpoint finds room for its copies more easily |
 | `O_early_textures` | 0 | 1 small pictures of a kind together, 2 grenades ahead |
-| `O_level_cache` | 1 | unpacked campaign levels are kept in `cache` beside the game |
 | `O_early_level_copy` | 0 | the level chosen in the menu is copied behind the menu: 1 while the difficulty is chosen, 2 while the menu fades out |
 
 ## For tests

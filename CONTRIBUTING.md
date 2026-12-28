@@ -23,6 +23,10 @@ It is in `src/port`, see [docs/layout.md](docs/layout.md). Build with `./build.s
 
 Most `.h` files there are not headers in the usual sense. Each is a part of one source file of the game and is included at one place in it. See [How our code is included](docs/architecture.md#6-how-our-code-is-included).
 
+`.clang-format` has the form: tabs, one statement per line, 140 columns. The folders `chip`, `collision`, `effects`, `models`, `simulation` and `world` do not follow it yet; put them into it only in a commit that does nothing else.
+
+Addresses, commands and registers get a name in `port/system/library.h`. A change of names, comments or form must give [the same program](docs/build-and-patcher.md#same-program).
+
 ## Changing the game's code
 
 The decompiled game is not in this repository, only our changes to it, one patch for each folder below `source/`.

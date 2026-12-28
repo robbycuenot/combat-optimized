@@ -14,7 +14,8 @@ Where things are in the repository. Which files belong to which subject is also 
 | `patches/` | our changes to the decompiled game, one file for each folder below `source/`, and to the headers of OpenCE |
 | `src/port/` | our own code, see below |
 | `tools/film/` | makes the table of motion for the intro film |
-| `tools/reorganize.py`, `tools/rename_map.json` | the move of `src/port` into folders, see [Same program](build-and-patcher.md#same-program). The map has the former name of every file and option |
+| `tools/compare_programs.py` | shows whether two builds are the same, see [Same program](build-and-patcher.md#same-program) |
+| `.clang-format` | the form of our code |
 
 ## Our code: `src/port`
 
@@ -208,9 +209,12 @@ What all parts share: options, end of a picture, log, C library.
 | `port/system/common_symbols.c` | Definitions of globals that the decompilation only declares |
 | `port/system/fast_libc.c` | C library functions the game calls often |
 | `port/system/frame.c` | End of a picture: time stamps, dynamic detail, large pages, clock of the graphics chip; debug link and benchmark in test builds |
+| `port/system/kernel.h` | Files by their full name, for our `.c` files: the console's own functions |
 | `port/system/kernel_glue.c` | What neither the game's libraries nor the C library supplies |
+| `port/system/library.h` | Names for addresses in Direct3D, commands and registers of the chip, page tables |
 | `port/system/log_and_crash.c` | Start of the program, log file, crash report |
 | `port/system/port.h` | Phases of a picture, options, settings: what all our files share |
+| `port/system/processor.h` | The processor's clock, interrupts and write protection |
 | `port/system/version.h` | The version players see under SETTINGS, ABOUT |
 | `port/system/stall_log.h` | Records the last stalls over 3 ms |
 | `port/system/wait_log.h` | Records waits over 5 ms and what was waited for |
@@ -246,7 +250,7 @@ Drawing the level, lights, shadows and fog.
 
 ## Changed files of the game
 
-148 files below `source/` differ from the decompilation. They are not in the repository; `patches/` holds only the changes.
+149 files below `source/` differ from the decompilation. They are not in the repository; `patches/` holds only the changes.
 
 | Folder | Files |
 |---|---|
@@ -260,7 +264,7 @@ Drawing the level, lights, shadows and fog.
 | `source/effects` | `contrails.c`, `decals.c`, `particles.c`, `weather_particle_systems.c` |
 | `source/game` | `aim_assist.c`, `cheats.c`, `game.c`, `game_time.c`, `player_control.c`, `player_queues_new.c` |
 | `source/hs` | `hs_library_external.c`, `hs_library_internal_runtime.h`, `hs_runtime.c` |
-| `source/input` | `input_abstraction.c` |
+| `source/input` | `input_abstraction.c`, `input_xbox.c` |
 | `source/interface` | `first_person_weapons.c`, `hud.c`, `hud_draw.c`, `hud_nav_points.c`, `hud_unit.c`, `interface.c`, `marketing_and_strategic_business_development.c`, `motion_sensor.c`, `progress_bar.c`, `ui_widget.c`, `ui_widget.h`, `ui_widget_event_handler_functions.c`, `ui_widget_game_data_input_functions.c`, `ui_widget_group.h` |
 | `source/items` | `items.c` |
 | `source/main` | `debug_keys.c`, `main.c`, `main.h` |

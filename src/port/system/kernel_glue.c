@@ -210,4 +210,4 @@ unsigned long port_present_flag = PORT_PRESENT_WIDE;
 int port_hd, port_native, port_texture_pages = 1408;
 float port_sx = 1.f, port_sy = 1.f;
 
-int __llvm_profile_runtime; /* asked for by a build that counts for the profile (docs/build-and-patcher.md) */
+int __llvm_profile_runtime; /* asked for by a build that counts how often code runs, for build/halo.profdata */
