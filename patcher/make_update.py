@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Update files for the updater in the game, see docs/updates.md.
-  make_update.py key KEY.pem                               a new private key, and src/port/update/key.h with its public half
+  make_update.py key KEY.pub                               src/port/update/key.h from the public half (ssh-rsa, 3072 bits)
   make_update.py make KEY.pem patch-data.js update.bin   the version comes from patch-data.js
   make_update.py site SITE update.bin...                    for the page: SITE/update-VERSION.bin of each, and SITE/versions.bin, their heads
+KEY.pem - reads the private key from standard input, so that it is never a file:
+  op read "op://VAULT/ITEM/private key" | make_update.py make - patch-data.js update.bin
 The private key never goes into the repository."""
 import base64, gzip, hashlib, json, os, re, struct, sys
 
@@ -15,16 +17,14 @@ if sys.argv[1] == 'site': # needs no key: each head is signed already
     if all: open(os.path.join(sys.argv[2], 'versions.bin'), 'wb').write(b''.join(b[:640] for b in all))
     sys.exit()
 from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import padding, rsa
+from cryptography.hazmat.primitives.asymmetric import padding
 if sys.argv[1] == 'key':
-    assert not os.path.exists(sys.argv[2]), 'there is a key already'
-    k = rsa.generate_private_key(65537, 3072)
-    open(sys.argv[2], 'wb').write(k.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
-    n = k.public_key().public_numbers().n
+    k = serialization.load_ssh_public_key(open(sys.argv[2], 'rb').read()); assert k.key_size == 3072
+    n = k.public_numbers().n
     words = lambda v: ', '.join('0x%08x' % (v >> 32 * i & 0xffffffff) for i in range(96))
     open(os.path.join(here, '../src/port/update/key.h'), 'w').write('/* the public key, made by make_update.py */\nstatic const uint32_t KEY_N[96] = {%s};\nstatic const uint32_t KEY_R2[96] = {%s};\n#define KEY_INV 0x%08xu\n' % (words(n), words(pow(2, 6144, n)), -pow(n, -1, 2**32) % 2**32))
 else:
-    key = serialization.load_pem_private_key(open(sys.argv[2], 'rb').read(), None)
+    key = serialization.load_pem_private_key(sys.stdin.buffer.read() if sys.argv[2] == '-' else open(sys.argv[2], 'rb').read(), None)
     s = open(sys.argv[3], encoding='utf-8').read(); p = json.loads(s[s.index('{'):s.rindex('}') + 1])
     data = base64.b64decode(p['data']); ops = gzip.decompress(data); major, minor, repair = map(int, p['version'].split('.')); build = minor * 100 + repair # PORT_BUILD in src/port/system/version.h
     assert major == 0 and repair < 100

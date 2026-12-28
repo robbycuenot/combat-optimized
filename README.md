@@ -1,22 +1,22 @@
 # combat-optimized
 
-Halo: Combat Evolved for the original Xbox, recompiled and optimized: widescreen, higher resolutions and up to 60 pictures a second, on the original console.
+Halo: Combat Evolved for the original Xbox, recompiled and optimized: widescreen, higher resolutions and up to 60 frames per second, on the original console.
 
-**Status: test release [0.83.1](https://github.com/robbycuenot/combat-optimized/releases) (r83.1).** So far it has been tested on one console only. Not tried yet: an original hard disk, a console without Project Stellar, split screen and multiplayer.
+**Status: test release [0.84.0](https://github.com/robbycuenot/combat-optimized/releases).** So far it has been tested on one console only. Not tried yet: an original hard disk, a console without Project Stellar, and a whole multiplayer match. Split screen was only tried briefly.
 
 This is an unofficial project. It is not affiliated with or endorsed by Microsoft, Bungie or Halo Studios. It contains no game files: **you need your own copy of the game**.
 
 ## What you get
 
 - **Widescreen and more dots:** 854x480, 960x540 or 1280x720, in 16:9 or 4:3. 854x480 and 960x540 need the display modes of Project Stellar; without them the game uses the nearest mode the console has.
-- **Up to 60 pictures a second.** The game itself still runs its original 30 steps a second. Its rules, maps and balance are unchanged.
+- **Up to 60 frames per second.** The game itself still runs its original 30 steps a second. Its rules, maps and balance are unchanged.
 - **Sharper displays:** HUD, letters, menu pictures and the menu's logo are redrawn on the console, from your own game files.
 - **Checkpoints without a stop, and faster loading.** Levels are unpacked in about half the time, and each campaign level only once if the drive has room. The loading screen runs smoothly.
-- **If you want it, an enhanced intro film**: sharp and at 60 pictures a second, made on the console from your own copy.
+- **If you want it, an enhanced intro film**: sharp and at 60 frames per second, made on the console from your own copy.
 
 [docs/overview.md](docs/overview.md) lists every change, what it gains and what it alters. It also has the [known limits](docs/overview.md#known-limits).
 
-How fast is it? In one heavy battle on "The Silent Cartographer", at 854x480 with full detail, 0.83.0 reached 56.95 pictures a second on average. That was measured on one console with the graphics chip at 266 MHz. At the chip's original speed, which is the default, it is somewhat slower: in two still scenes a picture took 5.9 and 7.5 % longer.
+How fast is it? In one heavy battle on "The Silent Cartographer", at 854x480 with full detail, 0.84.0 reached @FPS@ frames per second on average. That was measured on one console with the graphics chip at 266 MHz. At the chip's original speed, which is the default, it is somewhat slower: in two still scenes a picture took 5.9 and 7.5 % longer.
 
 ## What you need
 
@@ -33,7 +33,7 @@ Halo: Combat Evolved for Xbox, build 01.10.12.2276, with the certificate of Nove
 | `default.xbe` | Size | SHA-256 |
 |---|---|---|
 | Before: your original | 2,535,424 bytes | `4094e994243ddeae3f1b478bde6a7ee81498218ccd7c9d7bc2327db547d95aae` |
-| After: 0.83.1 (r83.1) | 5,193,728 bytes | `ea81b0b79da08411181e2b9d233a3e0bb95b93ef1fda6dec9c96a364853c9cbd` |
+| After: 0.84.0 | @SIZE@ bytes | `@SHA@` |
 
 The page checks both by itself. To check a file in Windows PowerShell: `Get-FileHash default.xbe`. Other printings of the disc can have another checksum, and are refused for now. If yours is, please open an issue with its SHA-256 (never the file).
 
@@ -46,6 +46,10 @@ A web page turns your `default.xbe` into the new one, in your browser. Nothing i
 3. Start the game. The first start asks for your resolutions and draws the logo, about a minute for each.
 
 To go back, put the original file back.
+
+### Updating
+
+From 0.84.0 on, the game can do it: SETTINGS, UPDATE. It needs a network cable, a router that gives out addresses, and `default-original.xbe` in the game's folder. Every version from 0.84.0 on can be chosen there, and the one you had is kept beside the game as `default-previous.xbe`. Leave the console on until the game has started again. Older versions are updated as at first, with the web page. [docs/updates.md](docs/updates.md) explains how it works.
 
 ## Settings
 
@@ -75,6 +79,7 @@ In the main menu under SETTINGS, DISPLAY SETTINGS. In the campaign, SETTINGS in 
 | `E:\halo-display.cfg` | your display settings |
 | `E:\combat-optimized\` | the redrawn logo, and the enhanced intro film if you want it |
 | `cache` in the game's folder | the campaign's levels, unpacked: up to about 2.3 GB, and only while 2 GB stay free. Not when the game runs from a disc |
+| `default-previous.xbe` in the game's folder | the version you had before an update |
 | `E:\halodbg.txt` | a log of the last start, with a report if the game crashed |
 
 You can delete all of them at any time; the game makes them again when it needs them. Saved games stay where they are and keep their form.
