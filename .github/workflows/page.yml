@@ -1,4 +1,4 @@
-# The patcher's page. The patch itself comes from the newest release, never from the repository
+# The patcher's page. The patch itself comes from the newest release (v...), the videos from the release "clips", never from the repository
 name: page
 on:
   push: { branches: [main], paths: [patcher/**, .github/workflows/page.yml] }
@@ -13,7 +13,8 @@ jobs:
       - uses: actions/checkout@v7
       - run: |
           mkdir site; cp patcher/index.html patcher/patch.js patcher/ring.js site/
-          gh release download "$(gh release list --limit 1 --exclude-drafts --json tagName --jq '.[0].tagName')" --pattern patch-data.js --dir site
+          gh release download "$(gh release list --exclude-drafts --json tagName --jq '[.[].tagName | select(startswith("v"))][0]')" --pattern patch-data.js --dir site
+          gh release download clips --dir site   # the two videos and their still pictures
           ls -la site
         env: { GH_TOKEN: "${{ github.token }}" }
       - uses: actions/upload-pages-artifact@v5

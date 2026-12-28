@@ -104,7 +104,7 @@ Use only a players' build made by `build.sh` with its own nxdk. Search the XBE f
 
 ### Publishing it
 
-`.github/workflows/page.yml` puts the page on https://combat-optimized.cuenot.io. It takes `patch-data.js` from the files of the newest GitHub release, test releases included. After a release, start the workflow by hand: `gh workflow run page.yml`.
+`.github/workflows/page.yml` puts the page on https://combat-optimized.cuenot.io. It takes `patch-data.js` from the files of the newest GitHub release, test releases included. After a release, start the workflow by hand: `gh workflow run page.yml`. The two videos and their still pictures come from the release `clips`, which holds nothing else.
 
 Releases are tagged `v0.83.0` for build r83, and so on. The tag must hold exactly the source the patch was built from.
 
@@ -125,7 +125,7 @@ What the new file shares with the original is only referred to. Copies are at le
 | Damaged patch data | error, nothing is offered |
 | Wrong result | thrown away; the result must match its SHA-256 |
 
-The page's security policy (`default-src 'none'`) forbids it to contact any server. The browser must support `DecompressionStream` and `crypto.subtle`. Many browsers allow the latter only on `https` pages and local files.
+The page's security policy (`default-src 'none'`) forbids it to contact any server; it only loads its own files. The browser must support `DecompressionStream` and `crypto.subtle`. Many browsers allow the latter only on `https` pages and local files.
 
 To update, patch the **original** file again. A file made by an earlier release is refused as another version.
 

@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>combat-optimized</title>
-<meta name="description" content="Halo: Combat Evolved on the original Xbox, in widescreen and at up to 60 frames a second. Patch your own copy in the browser.">
+<meta name="description" content="Patch for Halo: Combat Evolved on the original Xbox, with support for 480p (widescreen), 540p, 720p and 30 or 60 FPS. Patch your own copy in the browser.">
 <meta name="theme-color" content="#03060d">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self'">
 <style>
 :root { color-scheme:dark; --blue:#3d9dff; --pale:#cfe6ff; --soft:#9db4cc; --line:#2f7fd6; --panel:rgb(4 16 36 / .82); --bad:#ffb09c; }
 * { box-sizing:border-box; } html { background:#03060d; } body { margin:0; min-height:100svh; color:var(--pale); font:17px/1.5 "Segoe UI", system-ui, sans-serif; }
@@ -18,8 +18,10 @@ p { margin:.75rem 0 0; } a { color:var(--blue); } a:focus-visible { outline:2px 
 #drop, #save { display:block; padding:1.35rem 1.4rem; cursor:pointer; text-decoration:none; color:var(--pale); } #drop strong, #save { font-size:1.3rem; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:#fff; } #drop span { display:block; color:var(--soft); }
 #drop:hover, #drop.over, #save { background:rgb(61 157 255 / .24); } #save:hover { background:rgb(61 157 255 / .42); } #drop:focus-within, #save:focus-visible { outline:3px solid #fff; outline-offset:-5px; border-radius:12px; } #drop[hidden], #save[hidden], #say:empty { display:none; }
 input[type=file] { position:absolute; width:1px; height:1px; opacity:0; } #say { margin:0; padding:.9rem 1.4rem; border-top:1px solid rgb(47 127 214 / .5); overflow-wrap:anywhere; } #say.bad { color:var(--bad); }
-ol { margin:1.75rem 0 0; padding:0; list-style:none; counter-reset:n; } li { counter-increment:n; padding-left:2rem; position:relative; margin:.45rem 0; } li::before { content:counter(n); position:absolute; left:0; color:var(--blue); font-weight:600; }
+ul { margin:.5rem 0 0; padding-left:1.3rem; } ul li { margin:.15rem 0; } ul li::marker { color:var(--blue); }
+ol { margin:1.75rem 0 0; padding:0; list-style:none; counter-reset:n; } ol li { counter-increment:n; padding-left:2rem; position:relative; margin:.45rem 0; } ol li::before { content:counter(n); position:absolute; left:0; color:var(--blue); font-weight:600; }
 code { font:.92em ui-monospace, Consolas, monospace; color:#fff; } details { margin-top:1.5rem; font-size:.875rem; color:var(--soft); } summary { cursor:pointer; color:var(--blue); } summary:focus-visible { outline:2px solid #fff; outline-offset:3px; } details p { margin-top:.5rem; } details code { overflow-wrap:anywhere; }
+figure { margin:1.5rem 0 0; } video { display:block; width:100%; height:auto; aspect-ratio:1280 / 804; background:#03060d; border:2px solid var(--line); border-radius:12px; } video:focus-visible { outline:3px solid #fff; outline-offset:3px; } figcaption { margin-top:.4rem; font-size:.875rem; color:var(--soft); } figcaption strong { color:#fff; }
 footer { margin-top:1.25rem; font-size:.875rem; color:var(--soft); }
 @media (max-width:760px) { body { background:rgb(3 6 13 / .45); } main { justify-content:flex-start; padding-top:3.5rem; margin:0; } }
 </style>
@@ -28,7 +30,13 @@ footer { margin-top:1.25rem; font-size:.875rem; color:var(--soft); }
 <canvas id="sky" aria-hidden="true"></canvas>
 <main>
 <h1>Combat-<wbr>optimized</h1>
-<p>Halo: Combat Evolved on the original Xbox, in widescreen and at up to 60 frames a second.</p>
+<p>Patch for Halo: Combat Evolved on the original Xbox, with support for:</p>
+<ul>
+<li>480p (Widescreen)</li>
+<li>540p</li>
+<li>720p</li>
+<li>30 FPS / 60 FPS (Performance varies by resolution)</li>
+</ul>
 <div class="panel">
 <label id="drop"><input type="file" id="file" accept=".xbe"><strong>Choose default.xbe</strong><span>From your own copy of the game. It never leaves this device.</span></label>
 <a id="save" download="default.xbe" hidden>Save new default.xbe</a>
@@ -39,8 +47,11 @@ footer { margin-top:1.25rem; font-size:.875rem; color:var(--soft); }
 <li>Copy the new <code>default.xbe</code> into the same folder</li>
 <li>Start the game</li>
 </ol>
+<figure><video controls muted playsinline preload="none" poster="480p60.jpg" src="480p60.mp4" width="1280" height="804" aria-label="Gameplay at 480p in the 60 FPS mode"></video><figcaption><strong>480p, 60 FPS mode.</strong> 56 FPS on average in the battle.</figcaption></figure>
+<figure><video controls muted playsinline preload="none" poster="720p30.jpg" src="720p30.mp4" width="1280" height="804" aria-label="Gameplay at 720p in the 30 FPS mode"></video><figcaption><strong>720p, 30 FPS mode.</strong> 29 FPS on average in the battle.</figcaption></figure>
+<p style="font-size:.875rem; color:var(--soft)">Recorded from an Xbox, without sound, with the graphics chip set to 266 MHz in the game's settings. The normal 233 MHz is slower in heavy fights.</p>
 <details id="sums" hidden><summary>Supported version and checksums</summary><p>Halo: Combat Evolved for Xbox, build 01.10.12.2276, certificate of November 14, 2003 (North America). SHA-256 of default.xbe:</p><p>Before<br><code id="before"></code></p><p>After<br><code id="after"></code></p></details>
-<footer><span id="version"></span><a href="https://github.com/robbycuenot/combat-optimized#readme">Help and source code</a><br>Unofficial. Not affiliated with Microsoft, Bungie or Halo Studios. Contains no game files.</footer>
+<footer><span id="version"></span><a href="https://github.com/robbycuenot/combat-optimized#readme">Help and source code</a><br>Unofficial. Not affiliated with Microsoft, Bungie or Halo Studios. The patch contains no game files.</footer>
 </main>
 <script src="ring.js"></script>
 <script src="patch-data.js"></script>
