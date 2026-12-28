@@ -2,7 +2,7 @@
 """Update files for the updater in the game, see docs/updates.md.
   make_update.py key KEY.pub                               src/port/update/key.h from the public half (ssh-rsa, 3072 bits)
   make_update.py make KEY.pem patch-data.js update.bin   the version comes from patch-data.js
-  make_update.py site SITE update.bin...                    for the page: SITE/update-VERSION.bin of each, and SITE/versions.bin, their heads
+  make_update.py site SITE update.bin...                    for the page: SITE/update-VERSION.bin of each, SITE/versions.bin, their heads, and SITE/versions.js
 KEY.pem - reads the private key from standard input, so that it is never a file:
   op read "op://VAULT/ITEM/private key" | make_update.py make - patch-data.js update.bin
 The private key never goes into the repository."""
@@ -15,6 +15,7 @@ if sys.argv[1] == 'site': # needs no key: each head is signed already
         version = b[12:32].rstrip(b'\0').decode(); assert b[:4] == b'COU1' and re.fullmatch(r'\d+\.\d+\.\d+', version)
         open(os.path.join(sys.argv[2], 'update-%s.bin' % version), 'wb').write(b); print('update', version, len(b), 'bytes')
     if all: open(os.path.join(sys.argv[2], 'versions.bin'), 'wb').write(b''.join(b[:640] for b in all))
+    open(os.path.join(sys.argv[2], 'versions.js'), 'w').write('window.VERSIONS=%s;\n' % json.dumps([b[12:32].rstrip(b'\0').decode() for b in all])) # for the choice on the page
     sys.exit()
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding

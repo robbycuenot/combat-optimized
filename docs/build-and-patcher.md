@@ -108,7 +108,7 @@ Use only a players' build made by `build.sh` with its own nxdk. Search the XBE f
 
 ### Publishing it
 
-`.github/workflows/page.yml` puts the page on https://combat-optimized.cuenot.io. It takes `patch-data.js` from the files of the newest GitHub release, test releases included. After a release, start the workflow by hand: `gh workflow run page.yml`. The two videos and their still pictures come from the release `clips`, which holds nothing else.
+`.github/workflows/page.yml` puts the page on https://combat-optimized.cuenot.io. It takes `patch-data.js` from the files of the newest GitHub release, test releases included. That of every release with an `update.bin` goes there too, as `patch-VERSION.js`, and `versions.js` lists them: the page starts with the newest, and older ones can be chosen. After a release, start the workflow by hand: `gh workflow run page.yml`. The two videos and their still pictures come from the release `clips`, which holds nothing else.
 
 Releases are tagged `v0.83.0` for build r83, `v0.83.1` for its repair r83.1. From 0.84.0 on the build has the same number as the release (`version.h`). The tag must hold exactly the source the patch was built from.
 

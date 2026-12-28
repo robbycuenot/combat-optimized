@@ -5,16 +5,31 @@
 		panel.className = 'panel ' + state; $('hint').hidden = !!state; $('save').hidden = state !== 'done'; $('pick').textContent = state === 'done' ? 'Choose another file' : 'Choose default.xbe';
 		const b = document.createElement('strong'); b.textContent = title; $('say').textContent = ''; $('say').append(b, text, ...sums.map(s => { const c = document.createElement('code'); c.textContent = s; return c; }));
 	};
-	let loading, url, turn = 0;
-	const load = () => loading || (loading = new Promise((ok, no) => {
-		const s = document.createElement('script'), fail = () => { loading = null; s.remove(); no(new Error('no patch')); }; s.src = 'patch-data.js'; s.onerror = fail;
-		s.onload = () => { if (!window.PATCH) return fail(); $('version').textContent = ' ' + PATCH.version; $('before').textContent = PATCH.from_sha256; $('after').textContent = PATCH.to_sha256; ok(PATCH); };
-		document.head.append(s);
-	}));
+	// versions.js: the versions there are, newest first, made when the page is published. Without it there is only the newest, patch-data.js
+	const versions = window.VERSIONS || [], loading = {};
+	let url, last, turn = 0, chosen = versions[0] || '';
+	const load = () => {
+		const v = chosen;
+		return loading[v] || (loading[v] = new Promise((ok, no) => {
+			const s = document.createElement('script'), fail = () => { delete loading[v]; s.remove(); no(new Error('no patch')); }; s.src = v ? 'patch-' + v + '.js' : 'patch-data.js'; s.onerror = fail;
+			s.onload = () => { const p = window.PATCH; window.PATCH = null; if (!p || v && p.version !== v) return fail(); ok(p); };
+			document.head.append(s);
+		}));
+	};
+	const sums = async () => {
+		const v = chosen, show = (a, b) => { if (v === chosen) { $('before').textContent = a; $('after').textContent = b; } };
+		show('Loading…', 'Loading…');
+		try { const p = await load(); show(p.from_sha256, p.to_sha256); } catch { show('Could not be loaded. Close and open this again.', ''); }
+	};
+	const choose = v => {
+		chosen = v; $('version').textContent = v && ' ' + v; $('old').textContent = v === versions[0] ? '' : 'Older. The newest is ' + versions[0] + '.';
+		if ($('sums').open) sums();
+	};
 	const early = () => load().catch(() => {}), painted = () => new Promise(ok => setTimeout(ok, 30));
 
 	async function take(file) {
 		if (!file) return;
+		last = file;
 		const mine = ++turn, tell = (...a) => { if (mine === turn) say(...a); };
 		if (url) URL.revokeObjectURL(url); url = null;
 		if (!window.DecompressionStream || !window.crypto || !crypto.subtle) return tell('bad', 'This browser is too old: use a current Chrome, Edge, Firefox or Safari.');
@@ -26,7 +41,7 @@
 		try { patch = await load(); } catch { return tell('bad', 'The patch could not be loaded: check your connection, then choose the file again.'); }
 		try { r = await CombatPatch.run(patch, bytes, () => { tell('busy', 'Patching…'); return painted(); }); } catch (e) { console.error(e); return tell('bad', 'Patching failed: reload the page and try again.'); }
 		if (mine !== turn) return;
-		if (r.ok) { url = URL.createObjectURL(new Blob([r.bytes], { type: 'application/octet-stream' })); $('save').href = url; tell('done', 'Done and checked.', 'Save it, then follow the three steps.'); $('save').focus({ preventScroll: true }); }
+		if (r.ok) { url = URL.createObjectURL(new Blob([r.bytes], { type: 'application/octet-stream' })); $('save').href = url; tell('done', 'Version ' + patch.version + ' is done and checked.', 'Save it, then follow the steps below.'); $('save').focus({ preventScroll: true }); }
 		else if (r.why === 'patched') tell('bad', 'This file is already patched with this version.');
 		else if (r.why === 'not-xbe') tell('bad', 'This is not an Xbox program: choose default.xbe from the game\'s folder.');
 		else if (r.why === 'cut') tell('bad', 'This file is incomplete: copy default.xbe from the Xbox again.');
@@ -35,7 +50,12 @@
 
 	$('file').onchange = e => { take(e.target.files[0]); e.target.value = ''; };
 	for (const n of ['pointerenter', 'pointerdown', 'focusin']) $('drop').addEventListener(n, early);
-	$('sums').addEventListener('toggle', () => { if ($('sums').open) load().catch(() => { $('before').textContent = $('after').textContent = 'Could not be loaded. Close and open this again.'; }); });
+	$('sums').addEventListener('toggle', () => { if ($('sums').open) sums(); });
+	for (const v of versions) $('versions').append(new Option(v + (v === versions[0] ? ' (newest)' : ''), v));
+	$('which').hidden = !versions.length;
+	$('versions').value = chosen; // some browsers keep the choice of the last visit
+	choose(chosen);
+	$('versions').onchange = e => { choose(e.target.value); if (last) take(last); }; // the file is there already: patched again
 
 	const files = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files'), over = on => document.body.classList.toggle('over', on);
 	addEventListener('dragover', e => { if (files(e)) { e.preventDefault(); over(true); early(); } });

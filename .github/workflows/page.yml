@@ -1,4 +1,4 @@
-# The patcher's page. The patch itself comes from the newest release (v...), the videos from the release "clips", never from the repository
+# The patcher's page. The patches come from the releases (v...), the videos from the release "clips", never from the repository
 name: page
 on:
   push: { branches: [main], paths: [patcher/**, .github/workflows/page.yml] }
@@ -14,9 +14,10 @@ jobs:
       - run: |
           mkdir site; cd patcher; cp index.html 404.html style.css page.js patch.js ring.js favicon.svg social.jpg ../site/; cd ..
           gh release download "$(gh release list --exclude-drafts --json tagName --jq '[.[].tagName | select(startswith("v"))][0]')" --pattern patch-data.js --dir site
-          # for the updater in the game: the update of every release that has one
+          # every release with an update.bin can be chosen, in the updater of the game and on the page
           mkdir updates; for v in $(gh release list --limit 100 --exclude-drafts --json tagName --jq '.[].tagName | select(startswith("v"))'); do
-            gh release download "$v" --pattern update.bin --output "updates/$v.bin" || echo "$v has no update.bin"; done
+            gh release download "$v" --pattern update.bin --output "updates/$v.bin" || { echo "$v has no update.bin"; continue; }
+            gh release download "$v" --pattern patch-data.js --output "site/patch-${v#v}.js"; done
           shopt -s nullglob; python3 patcher/make_update.py site site updates/*.bin
           gh release download clips --dir site   # the two videos and their still pictures
           ls -la site

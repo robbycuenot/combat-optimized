@@ -33,6 +33,7 @@
 <div class="panel" id="panel">
 <a class="button" id="save" download="default.xbe" aria-describedby="say" hidden>Save new default.xbe</a>
 <label class="button" id="drop"><input type="file" id="file" aria-describedby="hint"><span id="pick">Choose default.xbe</span></label>
+<p id="which" hidden><label for="versions">Version</label> <select id="versions" aria-describedby="old"></select> <span id="old" class="small" role="status"></span></p>
 <p id="hint">From your own copy of the game. It never leaves this device.</p>
 <p id="say" role="status"></p>
 <noscript><p>The patcher runs in your browser and needs JavaScript.</p></noscript>
@@ -55,6 +56,7 @@
 <footer class="small">Test release<span id="version"></span>. Tried on one console so far. <a href="https://github.com/robbycuenot/combat-optimized#readme">Help and source code</a><br>Unofficial. Not affiliated with Microsoft, Bungie or Halo Studios. The patch contains no game files.</footer>
 </main>
 <script src="ring.js"></script>
+<script src="versions.js"></script>
 <script src="patch.js"></script>
 <script src="page.js"></script>
 </body>
