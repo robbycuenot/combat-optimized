@@ -208,18 +208,40 @@ index 39373ea323fbd09a8752f5f750be0b27666d9a44..12775e001ea797280951d96ff6e8ff95
 -							while (edge_index != bunch_surface->first_edge_index);
 +							while (edge_index != COL_SURF_EDGE(bunch_surface));
  						}
+diff --git a/source/effects/particle_systems.c b/source/effects/particle_systems.c
+index 9dbf8d076e665661a9ff11d0a0570cabb1c15120..aa7482fc16375db1875f2e16f6228ad61814a81d 100644
+--- a/source/effects/particle_systems.c
++++ b/source/effects/particle_systems.c
+@@ -22,2 +22,3 @@ PARTICLE_SYSTEMS.C
+ #include "point_physics.h"
++#include "port/collision/point_starts.h"
+ 
+@@ -711,2 +712,12 @@ static void particle_system_update(
+ 
++					if (POINT_STARTS(8) && (short)particle->next_particle_index != NONE)
++					{
++						byte const *next = (byte const *)system_particle_get(particle->next_particle_index);
++
++						__builtin_prefetch(next + 0x00, 0, 3);
++						__builtin_prefetch(next + 0x20, 0, 3);
++						__builtin_prefetch(next + 0x40, 0, 3);
++						__builtin_prefetch(next + 0x60, 0, 3);
++					}
++
+ 					particle->time_left_in_state -= dtime;
 diff --git a/source/effects/particles.c b/source/effects/particles.c
-index b8c9420fe26176eba319c3b7a376a4576ba202bc..2b4ac7684c3692fe5a220576a090dfdeeac3836e 100644
+index b8c9420fe26176eba319c3b7a376a4576ba202bc..c68742288b376638faf1819ba74663d2aed6de4c 100644
 --- a/source/effects/particles.c
 +++ b/source/effects/particles.c
-@@ -28,2 +28,6 @@ PARTICLES.C
+@@ -28,2 +28,7 @@ PARTICLES.C
  #include "point_physics.h"
 +#include "fog_definitions.h"
 +#include "structure_bsp_definitions.h"
 +#include "wind_definitions.h"
 +#include "port/effects/wind_batch.h"
++#include "port/collision/point_starts.h"
  
-@@ -78,2 +82,21 @@ struct data_array *particle_data;
+@@ -78,2 +83,21 @@ struct data_array *particle_data;
  
 +/* Which leaf of the level a particle is in: found by a walk down the tree, 15 to 30 planes. The walk also tells how far the nearest of those planes was; as long as
 +   the particle stays closer than that to where it was then, no answer on the way can change, and the leaf is the one it has. (Kept per slot; the leaf's number is
@@ -241,16 +263,16 @@ index b8c9420fe26176eba319c3b7a376a4576ba202bc..2b4ac7684c3692fe5a220576a090dfde
 +}
 +
  /* ---------- public code */
-@@ -100,2 +123,4 @@ void particles_initialize_for_new_map(
+@@ -100,2 +124,4 @@ void particles_initialize_for_new_map(
  	data_make_valid(particle_data);
 +	{ extern int smoke_new_map; smoke_new_map = 1; }		/* port/effects/smoke_depth.h: other models from now on */
 +	port_near_clear();
  
-@@ -108,2 +133,3 @@ void particles_dispose_from_old_map(
+@@ -108,2 +134,3 @@ void particles_dispose_from_old_map(
  	data_make_invalid(particle_data);
 +	port_near_clear();
  
-@@ -287,2 +313,139 @@ void particle_delete(
+@@ -287,2 +314,139 @@ void particle_delete(
  
 +/* scenario_location_from_point for a particle that keeps its place in the array; the location stays as it is outside of the level */
 +static __inline __attribute__((always_inline)) void port_particle_locate(
@@ -390,7 +412,7 @@ index b8c9420fe26176eba319c3b7a376a4576ba202bc..2b4ac7684c3692fe5a220576a090dfde
 +/* what particle_update_frame_time and particle_update_physics do, in one pass, for the usual particle: loose, not at rest, not testing for walls. The others
 +   go through those functions. */
  void particles_update(
-@@ -290,11 +453,56 @@ void particles_update(
+@@ -290,11 +454,56 @@ void particles_update(
  {
 -	long particle_index;
 +	short slot;
@@ -452,7 +474,7 @@ index b8c9420fe26176eba319c3b7a376a4576ba202bc..2b4ac7684c3692fe5a220576a090dfde
 +
 +		particle_index = DATUM_INDEX_NEW(slot, particle->identifier);
  
-@@ -306,2 +514,21 @@ void particles_update(
+@@ -306,2 +515,21 @@ void particles_update(
  
 +		if (particle->definition_index != definition_index || !definition)
 +		{
@@ -474,7 +496,7 @@ index b8c9420fe26176eba319c3b7a376a4576ba202bc..2b4ac7684c3692fe5a220576a090dfde
 +
 +		first_update = particle->life_time == 0.f;
  		particle->life_time += dt;
-@@ -314,3 +541,11 @@ void particles_update(
+@@ -314,3 +542,11 @@ void particles_update(
  
 -		if (!particle_update_frame_time(particle_index, dt))
 +		if (dt > 0.f &&
@@ -487,7 +509,7 @@ index b8c9420fe26176eba319c3b7a376a4576ba202bc..2b4ac7684c3692fe5a220576a090dfde
 +		}
 +		else if (!particle_update_frame_time(particle_index, dt))
  		{
-@@ -319,5 +554,84 @@ void particles_update(
+@@ -319,5 +555,84 @@ void particles_update(
  
 -		if (!particle_update_physics(particle_index, dt))
 +		if (simple && particle->object_index == NONE && !TEST_FLAG(particle->flags, _particle_at_rest_bit))
@@ -574,12 +596,12 @@ index b8c9420fe26176eba319c3b7a376a4576ba202bc..2b4ac7684c3692fe5a220576a090dfde
 +		{
 +			particle_update_physics(particle_index, dt);
  		}
-@@ -353,2 +667,4 @@ void particles_disconnect_from_structure_bsp(
+@@ -353,2 +668,4 @@ void particles_disconnect_from_structure_bsp(
  {
 +	port_near_clear();
 +
  	return;
-@@ -361,2 +677,4 @@ void particles_reconnect_to_structure_bsp(
+@@ -361,2 +678,4 @@ void particles_reconnect_to_structure_bsp(
  
 +	port_near_clear();
 +

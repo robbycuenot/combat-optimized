@@ -2,6 +2,7 @@
    Made in memory from copies of the game's own screens each time the main menu loads; the map is not changed on the disk.
    Copies are known by tag numbers of our own (port_tag in ui_widget_group.h). Included by ui_widget.c. */
 #include "port/system/version.h"
+#include "port/memory/idle_pages.h"
 #define PORT_MM "ui\\shell\\main_menu\\"
 #define PORT_MP PORT_MM "multiplayer_type_select\\"
 #define PORT_PE PORT_MM "settings_select\\player_setup\\player_profile_edit\\"
@@ -73,13 +74,24 @@ enum {
 };
 #define PORT_ID(n) (PORT_TAG_BASE + (n))
 void *port_tag_table[PORT_TAGS];
-static struct ui_widget_definition port_widget[PORT_WIDGETS];
-static struct unicode_string_list_group_header port_list[PORT_TAGS_USED - PORT_WIDGETS];
-static struct unicode_string_list_string_reference port_ref[120];
-static wchar_t port_text[5000];
-static struct child_widget_reference port_child[102];
-static struct event_handler_reference port_event[30];
-static struct game_data_input_reference port_input[3];
+/* only used while one of our menus can open: in whole pages of their own, which are given back in between (port/memory/idle_pages.h) */
+static struct __declspec(align(4096)) {
+	struct ui_widget_definition widget[PORT_WIDGETS];
+	struct unicode_string_list_group_header list[PORT_TAGS_USED - PORT_WIDGETS];
+	struct unicode_string_list_string_reference ref[120];
+	wchar_t text[5000];
+	struct child_widget_reference child[102];
+	struct event_handler_reference event[30];
+	struct game_data_input_reference input[3];
+} port_menus;
+struct idle_pages port_idle_menus = { &port_menus, sizeof port_menus };
+#define port_widget port_menus.widget
+#define port_list port_menus.list
+#define port_ref port_menus.ref
+#define port_text port_menus.text
+#define port_child port_menus.child
+#define port_event port_menus.event
+#define port_input port_menus.input
 static short port_refs, port_chars, port_children, port_events;
 static boolean port_screens_ok;
 static short port_choice[PORT_ROWS];
@@ -259,6 +271,12 @@ static void port_screens_make(void)
 		 profiles = PORT_LOADED(PORT_MM "settings_select\\player_setup\\player_profile_select_screen");
 	short i;
 
+	/* without memory the menu stays as it was */
+	if (!port_idle_pages_take(&port_idle_menus))
+	{
+		port_screens_ok = FALSE;
+		return;
+	}
 	port_screens_ok = item != NONE && profiles != NONE;
 	port_refs = port_chars = port_children = port_events = 0;
 	port_keep_choices = FALSE;

@@ -1,14 +1,16 @@
 diff --git a/source/sound/game_sound.c b/source/sound/game_sound.c
-index 97ef6ff1262af02014d9c3b63c27bae22c45e803..cb770f4a6880a3fa260c8213bea7ecb4cec4af0f 100644
+index 97ef6ff1262af02014d9c3b63c27bae22c45e803..2eb7e5880f1670ce31567805a3ea77e62f58341d 100644
 --- a/source/sound/game_sound.c
 +++ b/source/sound/game_sound.c
-@@ -24,2 +24,5 @@ GAME_SOUND.C
+@@ -24,2 +24,7 @@ GAME_SOUND.C
  #include "sound_cache.h"
 +#include <xmmintrin.h>
 +#include "port/system/port.h"
 +#include "port/simulation/line_of_sight.h"
++#include "port/collision/packed_spheres.h"
++#include "port/simulation/scenery_tail.h"
  
-@@ -526,5 +529,4 @@ static void compute_combined_pas(
+@@ -526,5 +531,4 @@ static void compute_combined_pas(
  				{
 -					real distance = (structure_bsp_get_cluster_encoded_sound_distance(structure_bsp, cluster_index, camera->location.cluster_index) & ~0x80) * 256.f / 127.f;
 -
@@ -16,11 +18,11 @@ index 97ef6ff1262af02014d9c3b63c27bae22c45e803..cb770f4a6880a3fa260c8213bea7ecb4
 +					/* distance * 256 / 127 < 256 */
 +					if ((structure_bsp_get_cluster_encoded_sound_distance(structure_bsp, cluster_index, camera->location.cluster_index) & 0x7f) < 0x7f)
  					{
-@@ -725,2 +727,3 @@ void game_sound_update(
+@@ -725,2 +729,3 @@ void game_sound_update(
  	compute_combined_pas();
 +	sight_begin();
  
-@@ -752,2 +755,20 @@ void game_sound_update(
+@@ -752,2 +757,20 @@ void game_sound_update(
  		struct game_looping_sound_datum *sound = game_looping_sound_get(looping_sound_index);
 +		short slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(looping_sound_index);
 +
@@ -41,11 +43,11 @@ index 97ef6ff1262af02014d9c3b63c27bae22c45e803..cb770f4a6880a3fa260c8213bea7ecb4
 +			__builtin_prefetch(&object->object.parent_object_index, 0, 3);
 +		}
  
-@@ -777,2 +798,3 @@ void game_sound_update(
+@@ -777,2 +800,3 @@ void game_sound_update(
  
 +	sight_end();
  	game_sound_globals->frame_index++;
-@@ -782,2 +804,31 @@ void game_sound_update(
+@@ -782,2 +806,36 @@ void game_sound_update(
  
 +/* is there a wall between ear and sound: an answer is used again for up to 3 pictures while neither has moved more than a step.
 +   (every sound in every picture needed two walks through the level's walls and things) */
@@ -53,7 +55,7 @@ index 97ef6ff1262af02014d9c3b63c27bae22c45e803..cb770f4a6880a3fa260c8213bea7ecb4
 +{
 +	enum { KNOWN = 64 };
 +	static struct { real_point3d ear; boolean hit; } known[KNOWN]; static long frames[KNOWN], next; static float x[KNOWN] __attribute__((aligned(16))), y[KNOWN] __attribute__((aligned(16))), z[KNOWN] __attribute__((aligned(16)));
-+	long now = game_sound_globals->frame_index; int i, j, mask; real t; __m128 sx = _mm_set1_ps(source->x), sy = _mm_set1_ps(source->y), sz = _mm_set1_ps(source->z), near = _mm_set1_ps(.04f);
++	long now = game_sound_globals->frame_index, oldest = now - (port_opt[O_sound_turns] == 2 && port_opt[O_sound_list_turns] ? 2 : 3) /* the same time where it counts every second picture */; int i, j, mask, alone; real t; __m128 sx = _mm_set1_ps(source->x), sy = _mm_set1_ps(source->y), sz = _mm_set1_ps(source->z), near = _mm_set1_ps(.04f);
 +
 +	/* the same places in the same order as in port_wall_between, the first that fits; the sources' places lie side by side: four at a time, no branches that depend on the data */
 +	for (i = 0; i < KNOWN; i += 4)
@@ -61,11 +63,16 @@ index 97ef6ff1262af02014d9c3b63c27bae22c45e803..cb770f4a6880a3fa260c8213bea7ecb4
 +		__m128 a = _mm_sub_ps(_mm_load_ps(x + i), sx), b = _mm_sub_ps(_mm_load_ps(y + i), sy), c = _mm_sub_ps(_mm_load_ps(z + i), sz);
 +
 +		mask = _mm_movemask_ps(_mm_cmplt_ps(_mm_add_ps(_mm_add_ps(_mm_mul_ps(a, a), _mm_mul_ps(b, b)), _mm_mul_ps(c, c)), near));
-+		for (j = i; mask; j++, mask >>= 1) if (mask & 1 && frames[j] > now - 3 && frames[j] <= now && distance_squared3d(&known[j].ear, ear) < .09f) return known[j].hit;
++		for (j = i; mask; j++, mask >>= 1) if (mask & 1 && frames[j] > oldest && frames[j] <= now && distance_squared3d(&known[j].ear, ear) < .09f) return known[j].hit;
 +	}
 +	i = next++ & KNOWN - 1; known[i].ear = *ear; x[i] = source->x; y[i] = source->y; z[i] = source->z; frames[i] = now;
-+	return known[i].hit = SIGHT(O_line_of_sight) ? sight_line(_collision_test_environment_flags | FLAG(_collision_test_objects_bit) | FLAG(_collision_test_objects_scenery_bit) | FLAG(_collision_test_objects_machines_bit), ear, way, NONE, 0.f, &t) :
++	/* a new sound of the game step: the short test needs no lists of its own while the packed spheres are right, so it can be used for a single line */
++	alone = port_opt[O_new_sound_lines] & 1 && !sight_phase && SEARCH(O_packed_sight_spheres) && NEARBY_PACKS && nearby_packs_ready();
++	if (alone) sight_begin();
++	known[i].hit = SIGHT(O_line_of_sight) ? sight_line(_collision_test_environment_flags | FLAG(_collision_test_objects_bit) | FLAG(_collision_test_objects_scenery_bit) | FLAG(_collision_test_objects_machines_bit), ear, way, NONE, 0.f, &t) :
 +		collision_test_vector(_collision_test_environment_flags | FLAG(_collision_test_objects_bit) | FLAG(_collision_test_objects_scenery_bit) | FLAG(_collision_test_objects_machines_bit), ear, way, NONE, collision);
++	if (alone) sight_end();
++	return known[i].hit;
 +}
 +static boolean port_wall_between(real_point3d const *ear, real_point3d const *source, real_vector3d const *way, struct collision_result *collision)
 +{
@@ -77,21 +84,21 @@ index 97ef6ff1262af02014d9c3b63c27bae22c45e803..cb770f4a6880a3fa260c8213bea7ecb4
 +}
 +
  void compute_sound_obstruction(
-@@ -810,4 +861,3 @@ void compute_sound_obstruction(
+@@ -810,4 +868,3 @@ void compute_sound_obstruction(
  				vector_from_points3d(&camera->position, &source->location.position, &listener_to_source);
 -				if (!collision_test_vector(_collision_test_environment_flags | FLAG(_collision_test_objects_bit) | FLAG(_collision_test_objects_scenery_bit) | FLAG(_collision_test_objects_machines_bit),
 -					&camera->position, &listener_to_source, NONE, &collision))
 +				if (!(SIGHT(O_kept_sound_lines) ? sight_wall_between(&camera->position, &source->location.position, &listener_to_source, &collision) : port_wall_between(&camera->position, &source->location.position, &listener_to_source, &collision)))
  				{
 diff --git a/source/sound/sound_definitions.c b/source/sound/sound_definitions.c
-index 81aa485ec9f202c2ea7001308a5a2b8d629514af..3dde76c2ce53d5c8a327f0a6eb7ab8d6caaf9473 100644
+index 81aa485ec9f202c2ea7001308a5a2b8d629514af..7def59697c9e0caab52543f1ce8eeacd211ad903 100644
 --- a/source/sound/sound_definitions.c
 +++ b/source/sound/sound_definitions.c
-@@ -6,2 +6,4 @@ SOUND_DEFINITIONS.C
+@@ -21,2 +21,4 @@ SOUND_DEFINITIONS.C
+ #include "sound_cache.h"
++#include "port/system/port.h"
++#include "port/sound/sound_random.h"
  
-+unsigned long *port_sound_seed(void);
-+#define get_global_local_random_seed_address port_sound_seed   /* its own cosmetic random numbers: how many it takes depends on real time */
- #include "cseries.h"
 diff --git a/source/sound/sound_dsound_xbox.c b/source/sound/sound_dsound_xbox.c
 index d01f836db450f5027bd60c22216839f4fcc7fba7..08683864204945c254d1531d81261862769efc98 100644
 --- a/source/sound/sound_dsound_xbox.c
@@ -126,20 +133,53 @@ index d01f836db450f5027bd60c22216839f4fcc7fba7..08683864204945c254d1531d81261862
 +				(byte *)channel->playing_permutation->cache_base_address + channel->playing_permutation->samples.size<=(byte *)physical_memory_get_sound_cache_base_address() + PORT_SOUND_CACHE_NOW)
  			{
 diff --git a/source/sound/sound_manager.c b/source/sound/sound_manager.c
-index 1d7c6db35ce0b09286127b5afa0d5c666c38bb8e..4a4d58efb07623fe482a1e80a6ebd6b64338d108 100644
+index 1d7c6db35ce0b09286127b5afa0d5c666c38bb8e..0c39410499450d54f600f4b1cb5c1fb422ade991 100644
 --- a/source/sound/sound_manager.c
 +++ b/source/sound/sound_manager.c
-@@ -6,2 +6,4 @@ SOUND_MANAGER.C
- 
-+unsigned long *port_sound_seed(void);
-+#define get_global_local_random_seed_address port_sound_seed   /* its own cosmetic random numbers: how many it takes depends on real time */
- #include "cseries.h"
-@@ -28,2 +30,4 @@ SOUND_MANAGER.C
+@@ -28,2 +28,5 @@ SOUND_MANAGER.C
  #include "sound_cache.h"
 +#include "port/system/port.h"
 +#include "port/simulation/line_of_sight.h"
++#include "port/sound/sound_random.h"
  
-@@ -2338,2 +2342,7 @@ static void prioritize_sounds(
+@@ -1358,2 +1361,31 @@ static short source_audible(
+ 
++/* source_audible says no to these whatever the walls are: a new sound that is too far away needs no test for walls */
++static boolean source_too_far(
++	struct sound_source *source,
++	real maximum_distance)
++{
++	short index;
++	real best_distance_squared = REAL_MAX;
++
++	if (source->spatialization_mode != _sound_spatialization_mode_absolute)
++	{
++		return FALSE;
++	}
++
++	for (index = 0; index<MAXIMUM_NUMBER_OF_LOCAL_PLAYERS; index++)
++	{
++		if (listener_get(index)->valid)
++		{
++			real distance_squared = source_distance_squared(index, source);
++
++			if (distance_squared < best_distance_squared)
++			{
++				best_distance_squared = distance_squared;
++			}
++		}
++	}
++
++	return maximum_distance*maximum_distance < best_distance_squared;
++}
++
+ static void refresh_sounds(
+@@ -1722,3 +1754,3 @@ long sound_new_impulse(
+ 					{
+-						short listener_index = source_audible(source, maximum_distance);
++						short listener_index = port_opt[O_new_sound_lines] & 2 && source_too_far(source, maximum_distance) ? NONE : source_audible(source, maximum_distance);
+ 
+@@ -2338,2 +2370,7 @@ static void prioritize_sounds(
  				{
 +					if (SOUND_PAGES_WAIT && sound_manager_globals.render_time - sound->start_time < SOUND_PAGES_WAIT)
 +					{
@@ -147,7 +187,7 @@ index 1d7c6db35ce0b09286127b5afa0d5c666c38bb8e..4a4d58efb07623fe482a1e80a6ebd6b6
 +					}
 +
  					struct sound_pitch_range *range = TAG_BLOCK_GET_ELEMENT(&definition->pitch_ranges, sound->pitch_range_index, struct sound_pitch_range);
-@@ -2364,2 +2373,66 @@ static void prioritize_sounds(
+@@ -2364,2 +2401,66 @@ static void prioritize_sounds(
  
 +/* Every sound of the old level fades for 0.3 s before all is stopped. The game did nothing but that meanwhile, and the picture stood still. Where a loading screen follows at once
 +   (port_sound_fade_later), its pictures carry the fade on instead (port_sound_fading) */
@@ -214,7 +254,7 @@ index 1d7c6db35ce0b09286127b5afa0d5c666c38bb8e..4a4d58efb07623fe482a1e80a6ebd6b6
 +}
 +
  void sound_dispose_from_old_map(
-@@ -2379,2 +2452,10 @@ void sound_dispose_from_old_map(
+@@ -2379,2 +2480,10 @@ void sound_dispose_from_old_map(
  
 +		if (sounds_fading && port_fade_later)
 +		{
@@ -225,7 +265,7 @@ index 1d7c6db35ce0b09286127b5afa0d5c666c38bb8e..4a4d58efb07623fe482a1e80a6ebd6b6
 +		}
 +
  		while (sounds_fading && system_milliseconds() < start_time + 300.f)
-@@ -2385,9 +2466,3 @@ void sound_dispose_from_old_map(
+@@ -2385,9 +2494,3 @@ void sound_dispose_from_old_map(
  
 -	sound_pause(FALSE);
 -	sound_stop_all();
@@ -236,7 +276,7 @@ index 1d7c6db35ce0b09286127b5afa0d5c666c38bb8e..4a4d58efb07623fe482a1e80a6ebd6b6
 -	}
 +	sound_dispose_finish();
  
-@@ -2408,3 +2483,8 @@ void sound_render(
+@@ -2408,3 +2511,8 @@ void sound_render(
  			sound_update_time();
 -			sound_classes_update((long)sound_manager_globals.ticks_elapsed);
 +			{	/* at 60 pictures a second each one is half a tick: without keeping the rest, fades of sound classes stood still */
@@ -246,7 +286,55 @@ index 1d7c6db35ce0b09286127b5afa0d5c666c38bb8e..4a4d58efb07623fe482a1e80a6ebd6b6
 +			}
 +			sight_begin();
  			refresh_listener();
-@@ -2414,2 +2494,3 @@ void sound_render(
+@@ -2414,2 +2522,3 @@ void sound_render(
  			update_channels();
 +			sight_end();
  			sound_manager_globals.flip_flop = !sound_manager_globals.flip_flop;
+@@ -2429 +2538,38 @@ void sound_render(
+ }
++
++/* Option sound_turns: 60 pictures are drawn a second, the original game drew 30 and looked after its sounds in each. Here the sound manager gets every second picture.
++   2: the picture after the one with the game step. It shows the things exactly where the step has put them (interpolation.h), as every picture of the original did: a sound starts with the
++      picture that shows its cause, and the sounds' places are those of the step. A sound starts one picture later than with 0.
++   1: the picture with the step.
++   Never two pictures in a row without a turn; below 30 pictures a second each one has a step and a turn. sound_list_turns: the list of looping sounds is gone through in the same pictures:
++   sound_render takes away each looping sound that was not named since its last turn, so the list never comes less often than the manager. */
++static boolean port_turn_out;
++
++/* once per picture, before game_sound_update: FALSE: that sits out as well */
++boolean port_sound_manager_turn(
++	void)
++{
++	static boolean had_turn, had_step;
++	int way = port_opt[O_sound_turns];
++	boolean step = game_time_get_elapsed() != 0;
++
++	port_turn_out = way && had_turn && (way == 2 ? !had_step : !step);
++	had_turn = !port_turn_out;
++	had_step = step;
++
++	return !port_turn_out || way != 2 || !port_opt[O_sound_list_turns];
++}
++
++void port_sound_manager_render(
++	void)
++{
++	boolean out = port_turn_out;
++
++	port_turn_out = FALSE;	/* asked again without port_sound_manager_turn: as before */
++	if (!out)
++	{
++		sound_render();
++	}
++
++	return;
++}
+diff --git a/source/sound/sound_manager.h b/source/sound/sound_manager.h
+index 7b67d4fc21468a1a6992a7996d55ab6647708555..d0efbe45ad0d3f101c6993c0fb8d660b89a4b9fb 100644
+--- a/source/sound/sound_manager.h
++++ b/source/sound/sound_manager.h
+@@ -147,2 +147,4 @@ void sound_pause(boolean paused);
+ void sound_render(void);
++boolean port_sound_manager_turn(void);
++void port_sound_manager_render(void);
+ void sound_idle(void);

@@ -58,6 +58,14 @@ void port_lists_take_back(void) { if (g_lent) { ((void (__stdcall *)(void))0x188
 int port_tags_changed;
 void port_lists_clear(void) { port_tags_changed++; if (g_count) g_emptying = 1; }     /* another map: the same addresses will hold other lists */
 
+/* Option list_rings: the copies with the same head form a ring, and the head shows the one used longest ago. That one is nearly always free; in a chain with the newest first the chip was still busy with the
+   first one or two, each of them another line of memory to look at. */
+static int g_rings;
+static void ring_add(struct list *l, u16 *head, u16 first, u16 before)	/* copy() has put it in front: make it the one used last */
+{
+	if (!first) l->next = *head; else { g_kept[before - 1].next = *head; l->next = first; *head = first; }
+}
+
 static struct list *copy(u32 type, u32 count, u16 const *s, u32 key, u16 *head)
 {
 	u32 need = count / 2 + count / 1000 + 12, *p, n, k; struct list *l;
@@ -97,6 +105,7 @@ static void take_over(void)
 		g_kept[i].source = o->source; g_kept[i].key = o->key; g_kept[i].time = o->time; g_kept[i].at = (o->start - g_space) >> 3; g_kept[i].next = *head; *head = i + 1;
 		if (back(&g_kept[i]) != o->back) *(int *)0 = 0;
 	}
+	if ((g_rings = port_opt[O_list_rings])) for (i = 0; i < 1024; i++) if (g_first[i]) { u16 k = g_first[i]; while (g_kept[k - 1].next) k = g_kept[k - 1].next; g_kept[k - 1].next = g_first[i]; }
 }
 #else
 #define take_over()
@@ -105,13 +114,14 @@ static void take_over(void)
 void port_draw_list(u32 type, u32 count, u16 const *s)
 {
 	struct strips_part const *cut = strips_wish.part;
-	u32 *dev = *(u32 **)0x192390, done, key = count << 4 | type, *p; struct list *l; u16 *head, k;
+	u32 *dev = *(u32 **)0x192390, done, key = count << 4 | type, *p; struct list *l; u16 *head, k, first = 0, before = 0;
 	if (!port_opt[O_corner_lists] || count < SHORT || g_failed || g_lent) goto old;
 	if (!g_space && !(g_space = MmAllocateContiguousMemoryEx(SPACE * 4, 0, 0x3ffb000, 0x1000, 0x404))) { g_failed = 1; port_log("no memory for kept lists"); goto old; }
 	take_over();
 #ifdef STRIPS_RUN	/* for an offline check that is not in the repository: empty lists, as after loading */
 	{ static int once; if (!once) { once = 1; g_space = (u32 *)0x84000000; g_count = g_used = g_emptying = 0; for (key = 0; key < 1024; key++) g_first[key] = 0; key = count << 4 | type; } }
 #endif
+	if (g_rings != port_opt[O_list_rings]) { g_rings = port_opt[O_list_rings]; g_emptying = 1; }	/* the other kind of chain: begin again */
 	done = **(u32 volatile **)(dev + 0x3f0 / 4);
 	if (g_emptying)
 	{
@@ -121,15 +131,26 @@ void port_draw_list(u32 type, u32 count, u16 const *s)
 	}
 	if (cut) key |= 1ul << 28;      /* never taken for the plain copy */
 	port_list_head = head = &g_first[((u32)s >> 4 ^ (u32)s >> 11 ^ count) & 1023];
-	for (l = 0, k = *head; k; k = l->next, l = 0) if (l = &g_kept[k - 1], l->source == s && l->key == key && (long)(done - l->time) >= 0) break;
+	if (g_rings)
+	{
+		l = 0;
+		if ((k = first = *head)) do
+		{
+			l = &g_kept[k - 1];
+			if (l->source == s && l->key == key && (long)(done - l->time) >= 0) { *head = l->next; break; }
+			before = k; k = l->next; l = 0;
+		}
+		while (k != first);
+	}
+	else for (l = 0, k = *head; k; k = l->next, l = 0) if (l = &g_kept[k - 1], l->source == s && l->key == key && (long)(done - l->time) >= 0) break;
 	if (cut)
 	{
-		if (!l && !(l = strips_copy(cut, key, head))) goto old;
+		if (!l) { if (!(l = strips_copy(cut, key, head))) goto old; if (g_rings) ring_add(l, head, first, before); }
 		strips_links(l, cut, strips_wish.mask); strips_stats[5]++;
 	}
 	else
 	{
-		if (!l && !(l = copy(type, count, s, key, head))) goto old;
+		if (!l) { if (!(l = copy(type, count, s, key, head))) goto old; if (g_rings) ring_add(l, head, first, before); }
 		if (port_opt[O_corner_lists] == 2) check(l, type, count, s);
 	}
 	{ extern void __attribute__((thiscall)) port_SetStateVB(u32 *, u32); port_SetStateVB(dev, dev[0x478 / 4]); }   /* CDevice::SetStateVB, as the original does */

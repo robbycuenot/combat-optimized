@@ -7,7 +7,7 @@ static char const *const port_text_pause[] = { "SETTINGS", "DISPLAY SETTINGS", N
 static char const *const port_text_pause_ask[] = { "The game must restart.\rCAMPAIGN goes on from\rthe last checkpoint.\rRestart now?",
 	"The game must restart.\rThis level starts over.\rRestart now?",
 	NULL }; /* a level played by two is never kept, in the original either */
-static struct child_widget_reference port_pause_child[2][PORT_PAUSE_ITEMS];
+static struct child_widget_reference port_pause_child[2][PORT_PAUSE_ITEMS], *port_pause_was[2];
 static struct {
 	short y, h, rows, pitch, help;
 } port_page; /* where things are, from the top of the player's window */
@@ -20,6 +20,7 @@ static void port_pause_make(boolean split)
 	long list, index;
 	short i;
 
+	if (!port_idle_pages_take(&port_idle_menus)) return; /* the pause menu is the game's own then, without our line */
 	port_screens_ok = TRUE;
 	port_refs = port_chars = port_children = port_events = 0;
 	port_keep_choices = FALSE;
@@ -143,6 +144,7 @@ static void port_pause_make(boolean split)
 	c[3] = c[0];
 	c[3].ui_widget_tag.index = PORT_ID(W_display_item);
 	for (i = 0; i < PORT_PAUSE_ITEMS; i++) c[i].vertical_offset = 24 * i - 2; /* five where four were 28 apart */
+	port_pause_was[split] = d->child_widget_references.address;
 	d->child_widget_references.address = c;
 	d->child_widget_references.count = PORT_PAUSE_ITEMS;
 }
@@ -179,9 +181,42 @@ static void port_pause_draw(struct widget_instance *widget, point2d offset)
 		port_piece(bar, 1, 182, 0, 20, 27, x + 476, y, 20, h, a);
 	}
 }
+static boolean port_menus_closed(void)
+{
+	short i;
+	for (i = 0; i < MAXIMUM_GAMEPADS; i++)
+		if (widget_globals.active_widgets[i] || widget_globals.widget_stack[i]) return FALSE;
+	return TRUE;
+}
+/* Our menus give their memory back. new_level: every tag is about to be replaced, nothing can lead to them any more. Else in a level, when
+   no menu is there and the game goes on: the pause menus get their own lines back first (port_pause_make adds ours at every pause). Never
+   in the main menu's own level: its SETTINGS leads to them */
+void port_menus_give(boolean new_level)
+{
+	short i;
+	if (port_idle_menus.gone || !(port_opt[O_idle_pages] & IDLE_PAGES_MENUS) || !port_menus_closed()) return;
+	if (!new_level)
+	{
+		if (we_are_at_the_main_menu || port_first_start_holds || game_time_get_paused() ||
+			PORT_LOADED(PORT_MM "main_menu_item_settings") != NONE)
+			return;
+		for (i = 0; i < 2; i++)
+		{
+			long list = PORT_LOADED(i ? PORT_PG "coop_pause_list" : PORT_PG "pause_list");
+			struct ui_widget_definition *d;
+			if (list == NONE || (d = ui_widget_definition_get(list))->child_widget_references.address != port_pause_child[i]) continue;
+			d->child_widget_references.address = port_pause_was[i];
+			d->child_widget_references.count = PORT_PAUSE_ITEMS - 1;
+		}
+	}
+	port_screens_ok = FALSE;
+	memset(port_tag_table, 0, sizeof port_tag_table);
+	port_idle_pages_give(&port_idle_menus);
+}
 /* every picture, in the menus and in play */
 static void port_menu_frame(void)
 {
+	port_menus_give(FALSE);
 	port_setup_frame();
 	if (!we_are_at_the_main_menu && game_time_get() > 90) port_settings_proven();
 }

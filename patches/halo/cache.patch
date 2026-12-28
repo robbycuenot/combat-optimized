@@ -1,5 +1,5 @@
 diff --git a/source/cache/cache_files.c b/source/cache/cache_files.c
-index be8a64bfce8d79ed343f695951a7ed49b6e40977..d67fae9ed7e8ced7abce9f8bdc72f21884ccbbe1 100644
+index be8a64bfce8d79ed343f695951a7ed49b6e40977..7cc22c3eb5eb48ecbf4276aa8d0ee4b3096a8ab8 100644
 --- a/source/cache/cache_files.c
 +++ b/source/cache/cache_files.c
 @@ -22,2 +22,6 @@ CACHE_FILES.C
@@ -102,7 +102,11 @@ index be8a64bfce8d79ed343f695951a7ed49b6e40977..d67fae9ed7e8ced7abce9f8bdc72f218
 +}
 +
  long scenario_tags_load(
-@@ -124,3 +215,6 @@ long scenario_tags_load(
+@@ -115,2 +206,3 @@ long scenario_tags_load(
+ 
++	{ extern void port_menus_give(boolean new_level); port_menus_give(TRUE); }
+ 	texture_cache_open();
+@@ -124,3 +216,6 @@ long scenario_tags_load(
  		{
 -			memset(tag_cache_base_address, TAG_CACHE_GARBAGE_FILL_BYTE, TAG_CACHE_SIZE);
 +			if (!cold_load_tags(cache_file_globals.header.tags_offset, cache_file_globals.header.tags_size))
@@ -110,20 +114,20 @@ index be8a64bfce8d79ed343f695951a7ed49b6e40977..d67fae9ed7e8ced7abce9f8bdc72f218
 +			unsigned long port_read = (cache_file_globals.header.tags_size + 511) & ~511ul;		/* what cache_file_read writes: whole sectors */
 +
  			cache_file_read(
-@@ -132,2 +226,4 @@ long scenario_tags_load(
+@@ -132,2 +227,4 @@ long scenario_tags_load(
  				TRUE);
 +			/* only what the read does not fill, and while the disk works; it was all 22 MB, before the read */
 +			if (port_read < TAG_CACHE_SIZE) memset((byte *)tag_cache_base_address + port_read, TAG_CACHE_GARBAGE_FILL_BYTE, TAG_CACHE_SIZE - port_read);
  
-@@ -137,2 +233,3 @@ long scenario_tags_load(
+@@ -137,2 +234,3 @@ long scenario_tags_load(
  			}
 +			}
  
-@@ -156,2 +253,3 @@ long scenario_tags_load(
+@@ -156,2 +254,3 @@ long scenario_tags_load(
  			global_tag_instances = cache_file_globals.tags_header->tag_instances;
 +			{ extern unsigned long port_slim_tags; port_slim_tags = cache_file_globals.header.tags_size; }	/* port/models/slim_corners.h */
  			tags_header_register_vertex_and_index_buffers(cache_file_globals.tags_header);
-@@ -159,2 +257,10 @@ long scenario_tags_load(
+@@ -159,2 +258,10 @@ long scenario_tags_load(
  			scenario_index = cache_file_globals.tags_header->scenario_tag_index;
 +			packed_bsp_level();
 +			if (!port_first_start_free(name, cache_file_tag_instance_get(scenario_index)->base_address))		/* first_start: the menu's free memory is needed for the setup */
@@ -134,17 +138,17 @@ index be8a64bfce8d79ed343f695951a7ed49b6e40977..d67fae9ed7e8ced7abce9f8bdc72f218
 +			port_log("textures: %d KB more from the level", (int)port_texmem_pages * 4);
 +			cold_tags_loaded(cache_file_globals.tags_header, cache_file_tag_instance_get(scenario_index)->base_address);
  		}
-@@ -171,2 +277,4 @@ void scenario_tags_unload(
+@@ -171,2 +278,4 @@ void scenario_tags_unload(
  	cache_file_close();
 +	port_lent_sound_unload();
 +	port_cold_on = 0;	/* no more reads for it; what is out stays out until the next level */
  	tags_header_deregister_vertex_and_index_buffers(cache_file_globals.tags_header);
-@@ -176,2 +284,4 @@ void scenario_tags_unload(
+@@ -176,2 +285,4 @@ void scenario_tags_unload(
  
 +unsigned long port_tags_size(void) { return cache_file_globals.header.tags_size; }
 +
  boolean scenario_structure_bsp_load(
-@@ -189,5 +299,16 @@ boolean scenario_structure_bsp_load(
+@@ -189,5 +300,16 @@ boolean scenario_structure_bsp_load(
  
 +	if (p8) cold_section((unsigned)reference->address - COLD_PAGES_BASE >> 12);
 +	port_texmem_section(NULL);
@@ -161,18 +165,18 @@ index be8a64bfce8d79ed343f695951a7ed49b6e40977..d67fae9ed7e8ced7abce9f8bdc72f218
  
 +		port_probe_section(reference->offset);
  		cache_file_read(
-@@ -209,5 +330,5 @@ boolean scenario_structure_bsp_load(
+@@ -209,5 +331,5 @@ boolean scenario_structure_bsp_load(
  		}
 +		port_wait_note(WAIT_LOG_SECTION, wait_log, reference->size, reference->offset);
  	}
  
 -	cache_file_globals.structure_bsp_header = reference->address;
  	match_assert("c:\\halo\\SOURCE\\cache\\cache_files.c", MATCH_LINE_NTSC(173, 224), cache_file_globals.structure_bsp_header->signature==CACHE_FILE_STRUCTURE_BSP_HEADER_SIGNATURE);
-@@ -219,2 +340,3 @@ boolean scenario_structure_bsp_load(
+@@ -219,2 +341,3 @@ boolean scenario_structure_bsp_load(
  	tag_instance->base_address = cache_file_globals.structure_bsp_header->structure_bsp;
 +	if (!port_first_start_holds) port_texmem_section(reference->address);
  
-@@ -223,2 +345,13 @@ boolean scenario_structure_bsp_load(
+@@ -223,2 +346,13 @@ boolean scenario_structure_bsp_load(
  
 +/* test_probe: the unused memory between the tags and the section that is loaded now */
 +unsigned long port_probe_hole(
@@ -186,7 +190,7 @@ index be8a64bfce8d79ed343f695951a7ed49b6e40977..d67fae9ed7e8ced7abce9f8bdc72f218
 +}
 +
  void scenario_structure_bsp_unload(
-@@ -312,3 +445,6 @@ long tag_loaded(
+@@ -312,3 +446,6 @@ long tag_loaded(
  	{
 -		short absolute_index;
 +		/* where the same question was answered last time; asked again there, so nothing can go stale */
@@ -194,7 +198,7 @@ index be8a64bfce8d79ed343f695951a7ed49b6e40977..d67fae9ed7e8ced7abce9f8bdc72f218
 +		short *found = &port_found[((unsigned long)name >> 2 ^ (unsigned long)name >> 7 ^ (unsigned long)group_tag) & 15];
 +		short absolute_index = *found;
  
-@@ -316,2 +452,7 @@ long tag_loaded(
+@@ -316,2 +453,7 @@ long tag_loaded(
  
 +		if (absolute_index < cache_file_globals.tags_header->tag_count && group_tag == global_tag_instances[absolute_index].group_tag && !_stricmp(name, global_tag_instances[absolute_index].name))
 +		{
@@ -202,7 +206,7 @@ index be8a64bfce8d79ed343f695951a7ed49b6e40977..d67fae9ed7e8ced7abce9f8bdc72f218
 +		}
 +
  		for (absolute_index = 0; absolute_index < cache_file_globals.tags_header->tag_count; absolute_index++)
-@@ -321,2 +462,3 @@ long tag_loaded(
+@@ -321,2 +463,3 @@ long tag_loaded(
  				tag_index = global_tag_instances[absolute_index].tag_index;
 +				*found = absolute_index;
  				break;
@@ -949,19 +953,20 @@ index 329aabde7b748ccfb80937b8b608922574703841..60625c0353090cfce5168032e0428b22
 +
  	*(boolean *)finished_request->overlapped.hEvent = TRUE;
 diff --git a/source/cache/physical_memory_map.c b/source/cache/physical_memory_map.c
-index 8226f5c92ca1bd460ae161ece264152682464f41..f7566f9fd82e1785bc0f66ce6b8ea700a084b4d7 100644
+index 8226f5c92ca1bd460ae161ece264152682464f41..784bf22efeab02066c4ec86f2b4fc085f9707f5f 100644
 --- a/source/cache/physical_memory_map.c
 +++ b/source/cache/physical_memory_map.c
-@@ -9,2 +9,3 @@ PHYSICAL_MEMORY_MAP.C
+@@ -9,2 +9,4 @@ PHYSICAL_MEMORY_MAP.C
  #include "sound_cache.h"
 +#include "port/sound/scattered_sound_cache.h"
++#include "port/memory/idle_pages.h"
  
-@@ -17,3 +18,3 @@ enum
+@@ -17,3 +19,3 @@ enum
  	TEXTURE_CACHE_SIZE = 0x1600000,				/* fake name */
 -	SOUND_CACHE_SIZE = 0x400000,				/* fake name */
 +	SOUND_CACHE_SIZE = PORT_SOUND_CACHE,				/* fake name */
  	PHYSICAL_MEMORY_PAGE_SIZE = 0x1000,			/* fake name */
-@@ -39,4 +40,28 @@ static struct physical_memory_map_globals physical_memory_map_globals;
+@@ -39,4 +41,28 @@ static struct physical_memory_map_globals physical_memory_map_globals;
  
 +/* Size of the texture cache in 16 KB, fixed here once: the mode is chosen a second time later, which sets port_texture_pages back (texture_cache_new puts it right).
 +   Now that the cache is handed out in 4 KB (xbox_texture_cache.c) 864 hold as much as 912 did: 768 KB free at 720 lines. At 480 lines there is memory to spare: 2 MB more textures stay. */
@@ -990,7 +995,7 @@ index 8226f5c92ca1bd460ae161ece264152682464f41..f7566f9fd82e1785bc0f66ce6b8ea700
 +}
 +
  void physical_memory_allocate(
-@@ -44,3 +69,14 @@ void physical_memory_allocate(
+@@ -44,3 +70,15 @@ void physical_memory_allocate(
  {
 -	physical_memory_map_globals.game_state_base_address = XPhysicalAlloc(GAME_STATE_SIZE, GAME_STATE_BASE_ADDRESS - PHYSICAL_MEMORY_BASE_ADDRESS, 0, PAGE_READWRITE);
 +	port_mem("before the caches");
@@ -998,6 +1003,7 @@ index 8226f5c92ca1bd460ae161ece264152682464f41..f7566f9fd82e1785bc0f66ce6b8ea700
 +	if (port_native && !PORT_1080)
 +	{
 +		port_texture_pages += PORT_OUT_H > 540 ? -PORT_TEXTURE_LESS_720 : PORT_OUT_H > 480 ? -32 /* 960x540: the pictures are 2.4 MB larger than at 854x480 */ : PORT_TEXTURE_MORE_480;
++		if ((port_opt[O_idle_pages] & 7) > IDLE_PAGES_TEXTURES) port_texture_pages += ((port_idle_menus.gone ? port_idle_menus.size : 0) + (port_idle_limp.gone ? port_idle_limp.size : 0)) / 0x4000;
 +	}
 +#endif
 +	port_fixed_memory();
@@ -1006,11 +1012,11 @@ index 8226f5c92ca1bd460ae161ece264152682464f41..f7566f9fd82e1785bc0f66ce6b8ea700
 +	if (PORT_1080 && port_native) port_texture_pages += -32 /* half a megabyte more sound */ + (port_opt[O_two_corner_buffers] ? 12 : 0) + ((port_opt[O_idle_memory] & 3) == 3 ? 26 : 0);	/* what they save goes to the textures */
 +	port_texture_pages_kept = port_texture_pages;
  	match_assert("c:\\halo\\SOURCE\\cache\\physical_memory_map.c", 46, (unsigned long)physical_memory_map_globals.game_state_base_address==GAME_STATE_BASE_ADDRESS);
-@@ -48,3 +84,2 @@ void physical_memory_allocate(
+@@ -48,3 +86,2 @@ void physical_memory_allocate(
  
 -	physical_memory_map_globals.tag_cache_base_address = XPhysicalAlloc(TAG_CACHE_SIZE, TAG_CACHE_BASE_ADDRESS - PHYSICAL_MEMORY_BASE_ADDRESS, 0, PAGE_READWRITE);
  	match_assert("c:\\halo\\SOURCE\\cache\\physical_memory_map.c", 50, (unsigned long)physical_memory_map_globals.tag_cache_base_address==TAG_CACHE_BASE_ADDRESS);
-@@ -53,6 +88,10 @@ void physical_memory_allocate(
+@@ -53,6 +90,10 @@ void physical_memory_allocate(
  
 -	physical_memory_map_globals.texture_cache_base_address = XPhysicalAlloc(TEXTURE_CACHE_SIZE, MAXULONG_PTR, 0, PAGE_READWRITE | PAGE_WRITECOMBINE);
 +	physical_memory_map_globals.texture_cache_base_address = XPhysicalAlloc(port_texture_pages * 0x4000, MAXULONG_PTR, 0, PAGE_READWRITE | PAGE_WRITECOMBINE);
@@ -1023,7 +1029,7 @@ index 8226f5c92ca1bd460ae161ece264152682464f41..f7566f9fd82e1785bc0f66ce6b8ea700
 +	if (!physical_memory_map_globals.sound_cache_base_address && port_opt[O_scattered_sound_cache]) physical_memory_map_globals.sound_cache_base_address = port_sound_pages_allocate();
 +	if (!physical_memory_map_globals.sound_cache_base_address) physical_memory_map_globals.sound_cache_base_address = XPhysicalAlloc(PORT_SOUND_CACHE_NOW, MAXULONG_PTR, 0, PAGE_READWRITE);
  	match_assert("c:\\halo\\SOURCE\\cache\\physical_memory_map.c", 58, physical_memory_map_globals.sound_cache_base_address);
-@@ -109,3 +148,7 @@ void physical_memory_free(
+@@ -109,3 +150,7 @@ void physical_memory_free(
  
 -	if (physical_memory_map_globals.sound_cache_base_address)
 +	if (physical_memory_map_globals.sound_cache_base_address && port_sound_scattered)
@@ -1032,7 +1038,7 @@ index 8226f5c92ca1bd460ae161ece264152682464f41..f7566f9fd82e1785bc0f66ce6b8ea700
 +	}
 +	else if (physical_memory_map_globals.sound_cache_base_address)
  	{
-@@ -135,2 +178,10 @@ void *physical_memory_get_texture_cache_base_address(
+@@ -135,2 +180,10 @@ void *physical_memory_get_texture_cache_base_address(
  
 +void port_physical_memory_set_sound_cache(
 +	void *base_address)

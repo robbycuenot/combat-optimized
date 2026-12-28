@@ -1,7 +1,8 @@
 """Compiles the game into out/halo.exe, a PE that mkxbe.py merges into the player's own default.xbe.
 Called by build.sh, in the work folder it prepares. Arguments go to the compiler, but for
   -LINK=...   to the linker; the optimiser of -flto=thin runs there
-  -SMALL      code that hardly ever runs, by the profile, is made small instead of fast (180 KB less)"""
+  -SMALL      code that hardly ever runs, by the profile, is made small instead of fast (180 KB less)
+  -SMALLSTEP  the files of the game step are made small too"""
 import collections
 import glob
 import json
@@ -75,7 +76,7 @@ FLAGS = [
     '-DCONFIG_VERSION=2276', '-DVERSION_2276_cache', '-Dxbox', '-D_XBOX',
     '-DPORT_IP=' + os.environ.get('PORT_IP', '0,0,0,0'),
 ]
-FLAGS += [a for a in sys.argv[1:] if a != '-SMALL' and not a.startswith('-LINK=')]
+FLAGS += [a for a in sys.argv[1:] if a not in ('-SMALL', '-SMALLSTEP') and not a.startswith('-LINK=')]
 LINK = [a[len('-LINK='):] for a in sys.argv[1:] if a.startswith('-LINK=')]
 
 
@@ -124,6 +125,11 @@ if '-SMALL' in sys.argv:
 
 
 # ---- compile
+# One step of the game runs through so much code that the processor waits for the code itself: small is faster there. Not in the loops
+# of the level's collision
+STEP = re.compile(r'halo/source/(ai|units|objects|items|game|physics|effects|hs|structures|devices|scenario|camera)/(?!collision_bsp)')
+
+
 def without(flags, *words):
     return [f for f in flags if not f.startswith(words)]
 
@@ -136,6 +142,8 @@ def compile_file(source):
         more += ['-include', 'headers.h']
     if source.endswith('pp'):
         flags.remove('-std=gnu11')
+    if '-SMALLSTEP' in sys.argv and STEP.match(source):
+        more.append('-Os')
     if source.startswith('port/'):  # kernel_glue.c is where memcpy and memset are made; never optimised together with the game
         more.append('-ffreestanding')
         flags = without(flags, '-flto', '-fprofile')

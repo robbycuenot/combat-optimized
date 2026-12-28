@@ -196,6 +196,10 @@ int __cdecl port_main(int c, char **v)
 		extern int port_idle_memory_films(int);
 		port_idle_memory_films(0);
 	}
+	{
+		extern void port_idle_pages_start(void);
+		port_idle_pages_start();
+	}
 #ifdef PORT_WATCH
 	port_watch();
 #endif

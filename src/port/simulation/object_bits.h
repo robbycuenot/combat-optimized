@@ -1,8 +1,7 @@
 /* which object headers a step has to look at, one bit each: 1000 headers are 12 KB, and a third of them matter. (Included in objects.c)
    active, posed: as the flags in the header (active; active or child). marked: just created, attached or being deleted.
+   awake: the active ones without the scenery that is passed over (still_scenery.h, where the bits themselves are).
    A bit too many does no harm (whoever uses them looks at the header as well); every place in objects.c that sets one of these flags sets the bit */
-enum { OBJECTS_WORDS = (MAXIMUM_OBJECTS_PER_MAP + 31) / 32 };
-static struct { unsigned long active[OBJECTS_WORDS], posed[OBJECTS_WORDS], marked[OBJECTS_WORDS]; } objects_bits;
 static long objects_time = -5, objects_objects, objects_loaded; static int objects_checked; extern long port_state_loaded;      /* data.c */
 #define OBJECTS_AT(index) ((unsigned long)(index) & 0xffff)
 #define OBJECTS_SET(set, index) (objects_bits.set[OBJECTS_AT(index) >> 5] |= 1ul << (OBJECTS_AT(index) & 31))
@@ -21,6 +20,7 @@ static __inline long objects_signature(void) { return (long)((unsigned long)(uns
 static void objects_flags(long index, struct object_header_datum const *h)          /* after a change of the header's flags */
 {
 	if (h->flags & FLAG(_object_header_active_bit)) OBJECTS_SET(active, index); else OBJECTS_CLEAR(active, index);
+	objects_awake[OBJECTS_AT(index) >> 5] &= ~(1ul << (OBJECTS_AT(index) & 31)); objects_awake[OBJECTS_AT(index) >> 5] |= objects_bits.active[OBJECTS_AT(index) >> 5] & 1ul << (OBJECTS_AT(index) & 31);
 	if (h->flags & (FLAG(_object_header_active_bit) | FLAG(_object_header_child_bit))) OBJECTS_SET(posed, index); else OBJECTS_CLEAR(posed, index);
 	if (h->flags & OBJECTS_MARKS) OBJECTS_SET(marked, index); else OBJECTS_CLEAR(marked, index);
 }
@@ -32,7 +32,7 @@ static void objects_step(int again)
 	if (!(known && (again && objects_checked ? now == objects_time : now == objects_time + 1)))
 	{
 		struct object_header_datum const *h = (struct object_header_datum const *)object_header_data->data; int i;
-		memset(&objects_bits, 0, sizeof objects_bits); objects_still_clear();
+		memset(&objects_bits, 0, sizeof objects_bits); memset(objects_awake, 0, sizeof objects_awake); objects_still_clear();
 		for (i = 0; i < object_header_data->count; i++, h++) if (h->identifier) objects_flags(i, h);
 		objects_objects = objects_signature(); objects_loaded = port_state_loaded;
 	}

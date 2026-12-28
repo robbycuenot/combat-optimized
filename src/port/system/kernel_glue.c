@@ -3,6 +3,7 @@
 #include <stdarg.h>
 #define EXP __stdcall
 #include "port/memory/idle_memory_code.h"
+#include "port/memory/idle_pages_code.h"
 unsigned long EXP GetLastError(void);
 
 /* ---- C library bits (the FILE functions are the retail CRT's, so FILE is its layout) */

@@ -3,6 +3,7 @@
    how it is blended are looked at. What is not sent again is what the chip already has; nothing else may draw in between (every other way of drawing a group forgets it).
    Included by rasterizer_xbox_transparent_geometry.c; called by the loop in rasterizer_transparent_geometry.c. */
 #include "port/effects/effect_run_options.h"
+#include "port/effects/black_dots.h"
 int effect_run_loop;		/* 1: inside of that loop */
 int effect_run_valid;		/* effect_run_last is what the chip has now */
 static struct { unsigned long flags; short effect_type, vertex_type, blend; word tint, map_flags; short fog_stage /* NONE: no fog */; } effect_run_last;
@@ -43,6 +44,11 @@ static void effect_run_blend(short blend)
 		SetRenderStateSmart(D3DRS_ALPHAREF, port_level ? 5 : port_opt[O_effect_alpha_cut] - 1);
 		SetRenderStateSmart(D3DRS_ALPHATESTENABLE, TRUE);
 	}
+	else if (black_dots(blend, effect_run_last.fog_stage != NONE))
+	{
+		SetRenderStateSmart(D3DRS_ALPHAREF, 0);
+		SetRenderStateSmart(D3DRS_ALPHATESTENABLE, TRUE);
+	}
 	else SetRenderStateSmart(D3DRS_ALPHATESTENABLE, FALSE);
 	rasterizer_set_framebuffer_blend_function(blend);
 	if (effect_run_last.fog_stage != NONE)
@@ -50,7 +56,16 @@ static void effect_run_blend(short blend)
 		short const s = effect_run_last.fog_stage; unsigned long const *f = effect_run_fog[blend];
 #define EFFECT_RUN_TELL(mine, state, v) if (mine[s] != (v)) { mine[s] = (v); D3DDevice_SetRenderStateNotInline(state + s, v); }
 		EFFECT_RUN_TELL(pixel_shader.PSAlphaInputs, D3DRS_PSALPHAINPUTS0, f[0]) EFFECT_RUN_TELL(pixel_shader.PSAlphaOutputs, D3DRS_PSALPHAOUTPUTS0, f[1])
-		EFFECT_RUN_TELL(pixel_shader.PSRGBInputs, D3DRS_PSRGBINPUTS0, f[2]) EFFECT_RUN_TELL(pixel_shader.PSRGBOutputs, D3DRS_PSRGBOUTPUTS0, f[3])
+		if (port_opt[O_black_dots])
+		{
+			boolean const black = black_dots(blend, TRUE); unsigned long const in = black ? BLACK_DOTS_IN : f[2], out = black ? BLACK_DOTS_OUT : f[3], alpha = black ? BLACK_DOTS_ALPHA : BLACK_DOTS_PLAIN;
+			EFFECT_RUN_TELL(pixel_shader.PSRGBInputs, D3DRS_PSRGBINPUTS0, in) EFFECT_RUN_TELL(pixel_shader.PSRGBOutputs, D3DRS_PSRGBOUTPUTS0, out)
+			if (pixel_shader.PSFinalCombinerInputsEFG != alpha) { pixel_shader.PSFinalCombinerInputsEFG = alpha; D3DDevice_SetRenderStateNotInline(D3DRS_PSFINALCOMBINERINPUTSEFG, alpha); }
+		}
+		else
+		{
+			EFFECT_RUN_TELL(pixel_shader.PSRGBInputs, D3DRS_PSRGBINPUTS0, f[2]) EFFECT_RUN_TELL(pixel_shader.PSRGBOutputs, D3DRS_PSRGBOUTPUTS0, f[3])
+		}
 	}
 	effect_run_last.blend = blend;
 }

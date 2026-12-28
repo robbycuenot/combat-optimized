@@ -11,17 +11,25 @@ struct particle_step_kind
 	unsigned long flags, dies[2];
 	byte wind_flags, simple, solid, media;
 };
+extern int port_tree_there(void);
 struct particle_step_wind { __m128 base, shift, scale, damping; long weather, blowing; };
 
 /* kept from picture to picture: tags do not change while a level is played. All forgotten with a new level, and when one of the numbers is another */
-enum { PARTICLE_STEP_KINDS = 16 };
-static struct particle_step_kind particle_step_kinds[PARTICLE_STEP_KINDS];
+enum { PARTICLE_STEP_KINDS = 64 };		/* the old way uses the first 16: two kinds in the same place put each other out, over and over */
+static struct particle_step_kind particle_kinds[PARTICLE_STEP_KINDS];
 static real particle_step_known[4];
 
-static __attribute__((noinline)) void particle_step_kind_get(struct particle_step_kind *k, long index, real dt)
+static __attribute__((noinline)) struct particle_step_kind *particle_step_kind_get(struct particle_step_kind *k, long index, real dt)
 {
-	struct particle_definition const *definition = particle_definition_get(index);
+	struct particle_definition const *definition;
 
+	if (POINT_STARTS(4) && k->index != NONE)
+	{	/* taken: a second place */
+		k = &particle_kinds[(k - particle_kinds) ^ 1];
+		if (k->index == index) return k;
+	}
+
+	definition = particle_definition_get(index);
 	k->index = index;
 	k->definition = definition;
 	k->flags = definition->flags;
@@ -54,7 +62,7 @@ static __attribute__((noinline)) void particle_step_kind_get(struct particle_ste
 		}
 	}
 
-	return;
+	return k;
 }
 
 static __inline __attribute__((always_inline)) real particle_step_sum(__m128 a)	/* (x + y) + z */
@@ -96,6 +104,26 @@ static __attribute__((noinline)) long particle_step_walk(struct particle_step_ne
 	long noted[PARTICLE_STEP_PLANES + 1], node_index = 0;
 	int i;
 
+#if PARTICLE_STEP_PLANES == 2
+	if (POINT_STARTS(1) && port_tree_there())
+	{
+		node_index = port_tree_point_near(point, sizes, noted);
+		n->near2 = n->last2 = 0.f;
+
+		if (node_index < UNSIGNED_SHORT_MAX)		/* NONE too */
+		{
+			real nearest = (sizes[0] - 1.f / 256.f) * 0.98f;		/* as below */
+
+			last = (sizes[2] - 1.f / 256.f) * 0.98f;
+			n->x = x; n->y = y; n->z = z;
+			n->leaf = (word)node_index;
+			if (nearest > 0.f) n->near2 = nearest * nearest;
+			if (noted[0] >= 0) { n->plane[0] = (word)noted[0]; n->plane[1] = (word)noted[1]; if (last > 0.f) n->last2 = last * last; }
+		}
+
+		return node_index;
+	}
+#endif
 	for (i = 0; i <= PARTICLE_STEP_PLANES; i++) { sizes[i] = 60.f; noted[i] = LONG_MAX; }
 
 	do
@@ -146,13 +174,14 @@ static __attribute__((noinline)) void particle_step_update(real dt)
 	real_plane3d const *planes = bsp ? (real_plane3d const *)bsp->planes.address : NULL;
 	__m128 const dt4 = _mm_set1_ps(dt);
 	long frame_index = render.frame_index;
+	long kinds = POINT_STARTS(4) ? PARTICLE_STEP_KINDS - 1 : 15, folded = POINT_STARTS(4) ? 63 : 0;
 	long slot;
 
 	port_wind_begin(&wind);
 
 	if (particle_step_known[0] != dt || particle_step_known[1] != global_gravity || particle_step_known[2] != global_air_density || particle_step_known[3] != global_water_density || particle_step_forget)
 	{
-		for (slot = 0; slot < PARTICLE_STEP_KINDS; slot++) particle_step_kinds[slot].index = NONE;
+		for (slot = 0; slot < PARTICLE_STEP_KINDS; slot++) particle_kinds[slot].index = NONE;
 		particle_step_known[0] = dt; particle_step_known[1] = global_gravity; particle_step_known[2] = global_air_density; particle_step_known[3] = global_water_density; particle_step_forget = FALSE;
 	}
 
@@ -198,9 +227,9 @@ static __attribute__((noinline)) void particle_step_update(real dt)
 			continue;
 		}
 
-		kind = &particle_step_kinds[particle->definition_index & (PARTICLE_STEP_KINDS - 1)];
+		kind = &particle_kinds[(particle->definition_index ^ (particle->definition_index >> 6 & folded)) & kinds];
 		__asm__("" : "+r"(kind));
-		if (kind->index != particle->definition_index) particle_step_kind_get(kind, particle->definition_index, dt);
+		if (kind->index != particle->definition_index) kind = particle_step_kind_get(kind, particle->definition_index, dt);
 
 		life_time = particle->life_time;
 		particle->life_time = life_time + dt;

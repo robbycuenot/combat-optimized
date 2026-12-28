@@ -1,5 +1,5 @@
 diff --git a/source/bink/bink_playback.c b/source/bink/bink_playback.c
-index 20635fd21a9c818e107d04dac7a3ade8250e3c2b..b92d5cb9ba7d85371fe0c684da40d166899c2051 100644
+index 20635fd21a9c818e107d04dac7a3ade8250e3c2b..0a086a8047eef13ddd8c46820f8243bffea56eb9 100644
 --- a/source/bink/bink_playback.c
 +++ b/source/bink/bink_playback.c
 @@ -7,2 +7,3 @@ BINK_PLAYBACK.C

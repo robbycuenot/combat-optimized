@@ -67,7 +67,7 @@ static int kept_ground_open(unsigned long child, float x, float y, float z, floa
 /* nearby_walk once more, only for the margins */
 static __attribute__((noinline)) float kept_ground_slack(struct nearby_place const *p, struct test_sphere_data *data)
 {
-	short later[MAXIMUM_BSP3D_DEPTH + 1]; int top = 0, child = p->root; float const x = data->center->x, y = data->center->y, z = data->center->z, radius = data->radius; float slack; long seen[8]; int known = 0; unsigned long const *base = nearby_words[p - nearby_places];
+	short later[MAXIMUM_BSP3D_DEPTH + 1]; int top = 0, child = p->root; float const x = data->center->x, y = data->center->y, z = data->center->z, radius = data->radius; float slack; long seen[8]; int known = 0; unsigned long const *base = NEARBY_BASE(p); int const lean = LEAN_GROUND;
 
 	{	/* never further than the larger sphere the place was made for */
 		float a = x - p->x, b = y - p->y, c = z - p->z;
@@ -86,27 +86,27 @@ static __attribute__((noinline)) float kept_ground_slack(struct nearby_place con
 		}
 		if (child < 0)
 		{
-			struct nearby_leaf const *leaf = NEARBY_AT(base, ~child, nearby_leaf const); struct nearby_entry const *e = (struct nearby_entry const *)(leaf + 1), *end = e + leaf->count;
+			struct nearby_leaf const *leaf = NEARBY_AT(base, ~child, nearby_leaf const); struct nearby_entry const *e = (struct nearby_entry const *)((char const *)leaf + NEARBY_LEAF_SIZE), *end = (struct nearby_entry const *)((char const *)e + NEARBY_LEAF_COUNT(leaf) * NEARBY_ENTRY_SIZE);
 
 			{	/* the leaves, as there */
 				struct structure_leaf const *cluster = (struct structure_leaf const *)global_structure_bsp_get()->leaves.address; int i = 0, there = known;
 
-				if (known && p->several) { for (i = 0; i < known && cluster[seen[i]].cluster_index != cluster[leaf->leaf].cluster_index; i++) ; there = i < known; }
-				if (!there && (!leaf->mixed || kept_ground_open(leaf->mixed - 1, x, y, z, radius, &slack))) { if (known == NUMBEROF(seen)) return -1.f; seen[known++] = leaf->leaf; }
+				if (known && p->several) { for (i = 0; i < known && cluster[seen[i]].cluster_index != cluster[NEARBY_LEAF_LEAF(leaf)].cluster_index; i++) ; there = i < known; }
+				if (!there && (!NEARBY_LEAF_MIXED(leaf) || kept_ground_open(NEARBY_LEAF_MIXED(leaf) - 1, x, y, z, radius, &slack))) { if (known == NUMBEROF(seen)) return -1.f; seen[known++] = NEARBY_LEAF_LEAF(leaf); }
 			}
-			for (; e < end; e++)
+			for (; e < end; e = NEARBY_ENTRY_NEXT(e))
 			{
 				struct nearby_node const *n; float d = e->i * x + e->j * y + e->k * z - (e->d + radius); real_plane3d const *plane; real_point3d on;
 
 				KEPT_GROUND_LESS(__builtin_fabsf(d)); if (d > 0.f) continue;
-				n = NEARBY_AT(base, e->node, nearby_node const); d = n->i * x + n->j * y + n->k * z - n->d; plane = (real_plane3d const *)&n->i;
+				n = NEARBY_AT(base, NEARBY_ENTRY_NODE(e), nearby_node const); d = n->i * x + n->j * y + n->k * z - n->d; plane = (real_plane3d const *)&n->i;
 				KEPT_GROUND_LESS(__builtin_fabsf(__builtin_fabsf(d) - radius)); if (!(__builtin_fabsf(d) < radius)) continue;
-				if (!(e->root & LONG_MIN)) return -1.f;
+				if (!(NEARBY_ENTRY_ROOT(e) & LONG_MIN)) return -1.f;
 				point_from_line3d(data->center, &plane->n, -d, &on);
 				data->projection_axis = projection_from_vector3d(&plane->n);
-				data->projection_sign = projection_sign_from_vector3d(&plane->n, data->projection_axis) != e->back;
+				data->projection_sign = projection_sign_from_vector3d(&plane->n, data->projection_axis) != NEARBY_ENTRY_BACK(e);
 				project_point3d(&on, data->projection_axis, data->projection_sign, &data->center2d);
-				slack = kept_ground_surface_slack(data, e->root & LONG_MAX, slack);
+				slack = kept_ground_surface_slack(data, NEARBY_ENTRY_ROOT(e) & LONG_MAX, slack);
 			}
 		}
 		if (slack < 0.f) return slack;		/* not to be kept */

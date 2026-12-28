@@ -28,7 +28,7 @@ void smoke_particles(struct build_sprite_data *data, struct particle_definition 
 	__m128 const project = _mm_setr_ps(m00, m11, m00, m11), skew = _mm_setr_ps(m20, m21, m20, m21), one = _mm_set1_ps(1.f), minus_one = _mm_set1_ps(-1.f), least_of = PORT_SPLAT(global_null_rectangle3d->x0), most_of = PORT_SPLAT(global_null_rectangle3d->x1);
 	boolean const alpha_blend = shader && shader->effect.framebuffer_blend_function == _shader_framebuffer_blend_function_alpha_blend, no_second = shader && shader->effect.secondary_map.index == NONE;
 	boolean const fade_alone = shader && !alpha_blend && !TEST_FLAG(shader->effect.flags, _shader_effect_uses_nonlinear_tint_bit), trims = port_opt[O_trimmed_sprites] && alpha_blend && no_second, outlines = port_opt[O_sprite_outlines] != 0, empties = port_opt[O_test_faded_sprites] != 0;
-	boolean const leaves_out = port_opt[O_sprites_out_of_view] && !TEST_FLAG(data->flags, _build_sprites_first_person_bit), unseen = leaves_out && port_usual_projection(), faded_out = leaves_out && rasterizer_debug_options.draw_environment_fog && alpha_blend && no_second, records_depth = smoke_wanted(data);
+	boolean const leaves_out = port_opt[O_sprites_out_of_view] && !TEST_FLAG(data->flags, _build_sprites_first_person_bit), unseen = leaves_out && port_usual_projection(), faded_out = leaves_out && rasterizer_debug_options.draw_environment_fog && alpha_blend && no_second, records_depth = smoke_wanted(data), records_cloud = !records_depth && cloud_wanted(data);
 	long known_bitmap = NONE, group_index = NONE; struct bitmap_data *bitmap = NULL; struct build_sprite_group *group = NULL; real width = 0.f; boolean power_of_two = FALSE;
 	real total = *total_radius; short rendered = *rendered_count;
 
@@ -158,7 +158,13 @@ void smoke_particles(struct build_sprite_data *data, struct particle_definition 
 						_mm_storel_pi((__m64 *)(to + 48), c); _mm_storel_pi((__m64 *)(to + 56), g); _mm_storel_pi((__m64 *)(to + 64), rest);
 						_mm_storeh_pi((__m64 *)(to + 72), c); _mm_storeh_pi((__m64 *)(to + 80), g); _mm_storel_pi((__m64 *)(to + 88), rest);
 					}
-					if (records_depth) smoke_record(group->vertex_buffer_index, group->sprite_count, _mm_shuffle_ps(low, zz, _MM_SHUFFLE(0, 0, 1, 0)), zz, sides);
+					if (records_depth || records_cloud)
+					{
+						real pixel = unscaled * screen_i * PORT_OUT_H / (-480.f * z);
+
+						if (!records_depth && !(pixel >= port_opt[O_cloud_layers] % 100)) pixel = -1.f;
+						smoke_record(group->vertex_buffer_index, group->sprite_count, quads, pixel, _mm_shuffle_ps(low, zz, _MM_SHUFFLE(0, 0, 1, 0)), zz, sides);
+					}
 				}
 			}
 		}
@@ -170,7 +176,7 @@ void smoke_particles(struct build_sprite_data *data, struct particle_definition 
 			build_sprite_globals.screen_coverage += coverage;
 			if (build_sprite_globals.big_sprite_count++ > MAXIMUM_BIG_SPRITES)
 			{	/* one too many: it counts for the middle, but is not drawn */
-				if (quads && records_depth && (unsigned long)group->vertex_buffer_index < SMOKE_BUFFERS && smoke_runs[group->vertex_buffer_index].count > 0) { struct smoke_run *r = &smoke_runs[group->vertex_buffer_index]; r->count--; smoke_count--; r->last = smoke_count - 1; }
+				if (quads && (records_depth || records_cloud) && (unsigned long)group->vertex_buffer_index < SMOKE_BUFFERS && smoke_runs[group->vertex_buffer_index].count > 0) { struct smoke_run *r = &smoke_runs[group->vertex_buffer_index]; r->count -= quads; smoke_count--; r->last = smoke_count - 1; }
 				continue;
 			}
 		}

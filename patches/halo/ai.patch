@@ -878,10 +878,23 @@ index 77b8d3a9398b534517beb7fd7c8c6f387de471b2..c4b49cec9a31373452eccaa37ffae7bf
 +			match_assert("c:\\halo\\SOURCE\\ai\\path_smoothing.c", 631, COL_EDGE_VERTEX(collision_edge, 0)==next_vertex_index || COL_EDGE_VERTEX(collision_edge, 1)==next_vertex_index);
  		}
 diff --git a/source/ai/path_structure_bsp.c b/source/ai/path_structure_bsp.c
-index b41bec72c015d95bcb0fda5413735bc071b0e7bd..c4c9f9398829af4cffd1e9055ba78b40425b5f4c 100644
+index b41bec72c015d95bcb0fda5413735bc071b0e7bd..e20310379130581494188c0bb8da5299514db99a 100644
 --- a/source/ai/path_structure_bsp.c
 +++ b/source/ai/path_structure_bsp.c
-@@ -75,7 +75,7 @@ boolean structure_test_ray2d(
+@@ -12,2 +12,8 @@ PATH_STRUCTURE_BSP.C
+ #include "render.h"
++#include "port/system/port.h"
++
++#ifndef FLAT_RAYS
++#define FLAT_RAYS port_opt[O_flat_rays]
++#endif
++boolean port_flat_ray(struct structure_bsp const *structure, boolean ignore_broken_surfaces, real_point2d const *point, long surface_index, real_vector2d const *direction, real distance, struct structure_test_ray2d_result *result);
+ 
+@@ -63,2 +69,3 @@ boolean structure_test_ray2d(
+ 
++	if (FLAT_RAYS) return port_flat_ray(structure, ignore_broken_surfaces, point, surface_index, direction, distance, result);		/* port/collision/flat_rays.h */
+ 	collision_surface_test_line2d(bsp, surface_index, _z, TRUE, point, direction, &surface_result);
+@@ -75,7 +82,7 @@ boolean structure_test_ray2d(
  			{
 -				struct collision_surface const *collision_surface = TAG_BLOCK_GET_ELEMENT(&bsp->surfaces, surface_result.enter_surface_index, struct collision_surface);
 +				struct collision_surface const *collision_surface = COL_SURF(&bsp->surfaces, surface_result.enter_surface_index);
@@ -892,7 +905,7 @@ index b41bec72c015d95bcb0fda5413735bc071b0e7bd..c4c9f9398829af4cffd1e9055ba78b40
 -				walkable = BIT_VECTOR_TEST_FLAG((long *)breakable_surface_flags, collision_surface->breakable_surface_index);
 +				walkable = BIT_VECTOR_TEST_FLAG((long *)breakable_surface_flags, COL_SURF_BREAK(collision_surface));
  			}
-@@ -94,7 +94,7 @@ boolean structure_test_ray2d(
+@@ -94,7 +101,7 @@ boolean structure_test_ray2d(
  			{
 -				struct collision_surface const *collision_surface = TAG_BLOCK_GET_ELEMENT(&bsp->surfaces, surface_result.exit_surface_index, struct collision_surface);
 +				struct collision_surface const *collision_surface = COL_SURF(&bsp->surfaces, surface_result.exit_surface_index);
@@ -903,14 +916,14 @@ index b41bec72c015d95bcb0fda5413735bc071b0e7bd..c4c9f9398829af4cffd1e9055ba78b40
 -				walkable = BIT_VECTOR_TEST_FLAG((long *)breakable_surface_flags, collision_surface->breakable_surface_index);
 +				walkable = BIT_VECTOR_TEST_FLAG((long *)breakable_surface_flags, COL_SURF_BREAK(collision_surface));
  			}
-@@ -185,4 +185,4 @@ boolean structure_test_line2d(
+@@ -185,4 +192,4 @@ boolean structure_test_line2d(
  	{
 -		struct collision_surface const *surface = TAG_BLOCK_GET_ELEMENT(&bsp->surfaces, surface_index, struct collision_surface);
 -		long edge_index = surface->first_edge_index;
 +		struct collision_surface const *surface = COL_SURF(&bsp->surfaces, surface_index);
 +		long edge_index = COL_SURF_EDGE(surface);
  		real_point3d point_in_surface = *global_origin3d;
-@@ -198,6 +198,6 @@ boolean structure_test_line2d(
+@@ -198,6 +205,6 @@ boolean structure_test_line2d(
  			real_vector2d p0e1;
 -			struct collision_edge const *edge = TAG_BLOCK_GET_ELEMENT(&bsp->edges, edge_index, struct collision_edge);
 -			boolean reversed = surface_index == edge->surface_indices[1];
@@ -921,17 +934,17 @@ index b41bec72c015d95bcb0fda5413735bc071b0e7bd..c4c9f9398829af4cffd1e9055ba78b40
 +			struct collision_vertex const *vertex0 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, !reversed), struct collision_vertex);
 +			struct collision_vertex const *vertex1 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, reversed), struct collision_vertex);
  
-@@ -208,3 +208,3 @@ boolean structure_test_line2d(
+@@ -208,3 +215,3 @@ boolean structure_test_line2d(
  
 -			if (edge->surface_indices[!reversed] == p1_surface_index)
 +			if (COL_EDGE_SURFACE(edge, !reversed) == p1_surface_index)
  			{
-@@ -224,3 +224,3 @@ boolean structure_test_line2d(
+@@ -224,3 +231,3 @@ boolean structure_test_line2d(
  				{
 -					long adjacent_surface_index = edge->surface_indices[!reversed];
 +					long adjacent_surface_index = COL_EDGE_SURFACE_OR_NONE(edge, !reversed);
  					boolean walkable = TEST_FLAG(pathfinding_surfaces[adjacent_surface_index], PATHFINDING_SURFACE_WALKABLE_BIT);
-@@ -229,7 +229,7 @@ boolean structure_test_line2d(
+@@ -229,7 +236,7 @@ boolean structure_test_line2d(
  					{
 -						struct collision_surface const *collision_surface = TAG_BLOCK_GET_ELEMENT(&bsp->surfaces, adjacent_surface_index, struct collision_surface);
 +						struct collision_surface const *collision_surface = COL_SURF(&bsp->surfaces, adjacent_surface_index);
@@ -942,7 +955,7 @@ index b41bec72c015d95bcb0fda5413735bc071b0e7bd..c4c9f9398829af4cffd1e9055ba78b40
 -						walkable = BIT_VECTOR_TEST_FLAG((long *)breakable_surface_flags, collision_surface->breakable_surface_index);
 +						walkable = BIT_VECTOR_TEST_FLAG((long *)breakable_surface_flags, COL_SURF_BREAK(collision_surface));
  					}
-@@ -258,5 +258,5 @@ boolean structure_test_line2d(
+@@ -258,5 +265,5 @@ boolean structure_test_line2d(
  
 -			edge_index = edge->edge_indices[reversed];
 +			edge_index = COL_EDGE_EDGE(edge, reversed);

@@ -8,7 +8,8 @@
 #include "port/system/library.h"
 #define LENT_AT 0x84400000u
 #define LENT_WINDOW (PAGE_DIRECTORY[LENT_AT >> 22])
-#define LENT_FLUSH() __asm__ volatile("wbinvd; movl %%cr3, %%eax; movl %%eax, %%cr3" : : : "eax", "memory")
+/* in one piece: another thread may change the directory (large_pages_guard.h) */
+#define LENT_FLUSH() __asm__ volatile("wbinvd; pushfl; cli; movl %%cr3, %%eax; movl %%eax, %%cr3; popfl" : : : "eax", "memory")
 unsigned char port_sound_cache_move(void *base, long size);
 void port_sound_pages_use(void *base, long size);
 extern unsigned long port_slim_at, port_slim_size;

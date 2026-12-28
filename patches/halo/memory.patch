@@ -23,10 +23,78 @@ index f4fd8367a21f48893461dfd139a7c11d64292c38..177ba568946a198f3334252d306110b9
 +		__builtin_prefetch((byte *)header+data->size*3);	/* six places are looked at for each new thing, each in memory of its own */
  		if (!header->identifier)
 diff --git a/source/memory/lruv_cache.c b/source/memory/lruv_cache.c
-index e7c9b621abb992dcb37f47587fc2c18e6a0f3f78..e8e07834d4c18e2dec5777f77d6046d4eca44067 100644
+index e7c9b621abb992dcb37f47587fc2c18e6a0f3f78..bdb5b27ec760d5fb379a221bccb8ee18fbc50ca1 100644
 --- a/source/memory/lruv_cache.c
 +++ b/source/memory/lruv_cache.c
-@@ -187,2 +187,96 @@ void lruv_flush(
+@@ -8,2 +8,5 @@ LRUV_CACHE.C
+ #include "lruv_cache.h"
++#include "port/system/port.h"
++
++#define DECAL_ROOM port_opt[O_decal_room]
+ 
+@@ -68,2 +71,61 @@ static void lruv_cache_verify(struct lruv_cache *cache, boolean verify_blocks);
+ 
++/* The search in lruv_block_new wants the place that was not used for the longest time, and of those the smallest, and of those the first. Pages that belong to no block count as never used: if there is
++   a gap that is large enough, the smallest such gap is the answer and nothing has to be asked about the blocks. FALSE: search as before */
++static boolean lruv_cache_smallest_gap(
++	struct lruv_cache *cache,
++	long desired_page_count,
++	struct lruv_cache_hole *best_hole)
++{
++	long block_index, previous_block_index = NONE, page_index = 0, best_page_count = LONG_MAX;
++
++	/* with all places for blocks taken the oldest block has to go: that needs the whole search. No room behind the last block: rarely a gap elsewhere */
++	if (cache->blocks->actual_count==cache->blocks->maximum_count || cache->last_block_index==NONE)
++	{
++		return FALSE;
++	}
++	else
++	{
++		struct lruv_cache_block const *last_block = lruv_cache_block_get(cache, cache->last_block_index);
++
++		if (cache->page_count - (last_block->first_page_index + last_block->page_count)<desired_page_count)
++		{
++			return FALSE;
++		}
++	}
++
++	for (block_index = cache->first_block_index; ; )
++	{
++		struct lruv_cache_block const *block = block_index==NONE ? NULL : lruv_cache_block_get(cache, block_index);
++		long page_count = (block ? block->first_page_index : cache->page_count) - page_index;
++
++		if (page_count>=desired_page_count && page_count<best_page_count)
++		{
++			best_page_count = page_count;
++			best_hole->previous_block_index = previous_block_index;
++			best_hole->last_used_frame_index = 0;
++			best_hole->first_page_index = page_index;
++			best_hole->page_count = page_count;
++		}
++
++		/* no smaller one can follow */
++		if (!block || best_page_count==desired_page_count)
++		{
++			return TRUE;
++		}
++
++		/* a block that counts as never used itself */
++		if (!block->last_used_frame_index)
++		{
++			return FALSE;
++		}
++
++		/* mostly the blocks follow each other in memory as well */
++		__builtin_prefetch((byte const *)block + 5 * sizeof(struct lruv_cache_block));
++
++		page_index = block->first_page_index + block->page_count;
++		previous_block_index = block_index;
++		block_index = block->next_block_index;
++	}
++}
++
+ /* ---------- public code */
+@@ -187,2 +249,96 @@ void lruv_flush(
  
 +/* the hole lruv_block_new would choose: for how many frames nothing in it was used (0: there is none) */
 +unsigned long port_lruv_hole_age(
@@ -123,7 +191,16 @@ index e7c9b621abb992dcb37f47587fc2c18e6a0f3f78..e8e07834d4c18e2dec5777f77d6046d4
 +}
 +
  long lruv_block_new(
-@@ -242,11 +336,12 @@ long lruv_block_new(
+@@ -212,2 +368,8 @@ long lruv_block_new(
+ 
++	if (DECAL_ROOM && lruv_cache_smallest_gap(cache, desired_page_count, &best_hole))
++	{
++		found_hole = TRUE;
++		page_index = cache->page_count;
++	}
++
+ 	while (page_index<cache->page_count)
+@@ -242,11 +404,12 @@ long lruv_block_new(
  			{
 -				last_used_frame_index = block->last_used_frame_index;
 -				page_count = block->page_count;
@@ -142,7 +219,7 @@ index e7c9b621abb992dcb37f47587fc2c18e6a0f3f78..e8e07834d4c18e2dec5777f77d6046d4
 +				locked = block->last_used_frame_index==cache->frame_index || cache->locked_block_proc && cache->locked_block_proc(next_block_index) ? TRUE : FALSE;
 +
  				if (!locked && (oldest_unlocked_block_index==NONE || block->last_used_frame_index<oldest_block_last_used_frame_index))
-@@ -312,3 +407,42 @@ long lruv_block_new(
+@@ -312,3 +475,42 @@ long lruv_block_new(
  
 -		data_iterator_new(&iterator, cache->blocks);
 +		/* the list is in the order of the pages: the blocks in the hole are the ones behind it. Deleted in the order of their places, as the search through all blocks did */
@@ -186,7 +263,7 @@ index e7c9b621abb992dcb37f47587fc2c18e6a0f3f78..e8e07834d4c18e2dec5777f77d6046d4
 +			}
 +		}
  
-@@ -463,2 +597,12 @@ void lruv_block_touch(
+@@ -463,2 +665,12 @@ void lruv_block_touch(
  
 +/* as good as empty from now on: the next one that needs room takes this first (while the owner has it locked, nobody does) */
 +void port_lruv_block_old(

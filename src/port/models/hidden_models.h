@@ -23,6 +23,32 @@ enum { HIDDEN_TABLE = 256, HIDDEN_BAD = 64, HIDDEN_SIDES = 8, HIDDEN_WORK = HIDD
 #define HIDDEN_BALL 0.25f	/* around the eye */
 struct hidden_proof { long object; float eye[3], centre[3], radius, share, spare; long again, wait; };	/* radius 0: not hidden, or not known; share: how far along the way the disc was; again: not to be tried before this picture */
 static struct hidden_proof hidden_proofs[HIDDEN_TABLE];
+/* O_hidden_search, bit 1. Without it an object's entry is its number modulo 256. A map has up to 2048 objects, and two that share an entry throw each other out in every picture: both are searched
+   anew each time, which takes most of a picture's share of work. With it the entries are given out one by one, the one that was not asked for the longest first */
+#ifndef HIDDEN_SEARCH
+#define HIDDEN_SEARCH port_opt[O_hidden_search]
+#endif
+static unsigned char hidden_entry[MAXIMUM_OBJECTS_PER_MAP]; static unsigned short hidden_asked[HIDDEN_TABLE]; static int hidden_given;	/* object -> entry; when it was last asked for (picture); are they in use? */
+static __attribute__((noinline)) void hidden_give(void)
+{
+	int k;
+
+	for (k = 0; k<HIDDEN_TABLE; k++) { long object = hidden_proofs[k].object; hidden_asked[k] = (unsigned short)render.frame_index; if (object!=NONE) hidden_entry[object & (MAXIMUM_OBJECTS_PER_MAP - 1)] = k; }
+	hidden_given = TRUE;
+}
+static __attribute__((noinline)) struct hidden_proof *hidden_new_entry(long object_index)
+{
+	int k, best = 0, oldest = -1;
+
+	for (k = 0; k<HIDDEN_TABLE; k++)
+	{
+		int age = hidden_proofs[k].object==NONE ? 0x10000 : (unsigned short)(render.frame_index - hidden_asked[k]);
+
+		if (age>oldest) { oldest = age; best = k; }
+	}
+	hidden_entry[object_index & (MAXIMUM_OBJECTS_PER_MAP - 1)] = best;
+	return &hidden_proofs[best];
+}
 static struct hidden_bad { float plane[4], centre[3], radius; } hidden_bad[HIDDEN_BAD];
 static struct collision_bsp const *hidden_bsp; static int hidden_tags, hidden_bads, hidden_usable;
 static struct { long frame; float eye[3]; int open, work, corners; } hidden_view;
@@ -294,8 +320,14 @@ static int hidden_hidden(long object_index, struct port_parts const *parts, stru
 	hidden_stats[0]++;
 	if (hidden_view.frame!=render.frame_index || hidden_bsp!=global_collision_bsp_get() || hidden_tags!=port_tags_changed || hidden_far(hidden_view.eye, &global_window_parameters.camera.position.x)!=0.f) hidden_look();
 	if (!hidden_view.open) return FALSE;
-	p = &hidden_proofs[object_index & (HIDDEN_TABLE - 1)];
-	if (p->object!=object_index) { if (hidden_view.work<=0) { hidden_stats[5]++; return FALSE; } p->object = object_index; p->radius = 0.f; p->share = 0.f; p->spare = .02f; p->again = render.frame_index; p->wait = 12; }
+	if (HIDDEN_SEARCH & 1)
+	{
+		if (!hidden_given) hidden_give();
+		p = &hidden_proofs[hidden_entry[object_index & (MAXIMUM_OBJECTS_PER_MAP - 1)]];
+	}
+	else { hidden_given = FALSE; p = &hidden_proofs[object_index & (HIDDEN_TABLE - 1)]; }
+	if (p->object!=object_index) { if (hidden_view.work<=0) { hidden_stats[5]++; return FALSE; } if (hidden_given) p = hidden_new_entry(object_index); p->object = object_index; p->radius = 0.f; p->share = 0.f; p->spare = .02f; p->again = render.frame_index; p->wait = 12; }
+	if (hidden_given) hidden_asked[p - hidden_proofs] = (unsigned short)render.frame_index;
 	far_ = p->radius>0.f ? hidden_far(p->eye, hidden_view.eye) : 1e30f;
 	if (!(far_<HIDDEN_BALL*HIDDEN_BALL*.99f) && (render.frame_index - p->again<0 || hidden_view.work<=0)) return FALSE;
 	reach = hidden_reach[list];

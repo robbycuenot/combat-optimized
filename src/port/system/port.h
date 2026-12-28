@@ -192,6 +192,30 @@ enum port_option {
 	O_early_level_copy, /* a level that is not in the cache is copied behind the menu: 1 from the choice of the level on, 2 while the menu
 	                       fades out: main_copy_early */
 	O_level_cache, /* levels of the campaign are kept in D:\\cache: port/disk/level_cache.h */
+	O_cloud_layers, /* clouds of dust and smoke gathered in a small picture: port/effects/cloud_layers.h. How many pixels a point of
+	                   theirs covers at least */
+	O_covered_effects, /* squares of soft smoke that one triangle of the level hides are left out: port/effects/smoke_depth.h */
+	O_idle_pages, /* tables that lie idle give their memory back: 1 our menus, 2 limp bodies, 4 the textures get it:
+	                 port/memory/idle_pages.h */
+	O_hidden_search, /* hidden_models.h: 1 every object has an entry of its own */
+	O_point_starts, /* looking up where a point is starts further down in the level's tree. Bits: 1 particles, 2 single points, 4 more room
+	                   for kinds of particles, 8 particle systems ask for the next one early: port/collision/point_starts.h */
+	O_decal_room, /* a new decal takes the smallest free gap without asking about every decal there is: lruv_block_new */
+	O_flat_rays, /* rays along the ground for ways around things, four edges at once: port/collision/flat_rays.h */
+	O_lean_ground, /* the small trees of the ground under characters packed closer and made with less work:
+	                  port/collision/kept_ground_tree.h */
+	O_black_dots, /* added effects: dots that add nothing are dropped: port/effects/black_dots.h */
+	O_contrails_out_of_view, /* trails out of the picture get no triangles: render_contrails.c */
+	O_list_rings, /* the copy of a corner list that was used longest ago is tried first: port/chip/corner_lists.c */
+	O_model_groups, /* models are looked up in groups, then drawn: port/models/model_groups.h */
+	O_kept_view, /* the view is compared when it changes, not for each model: port_planes_choose */
+	O_few_part_looks, /* the reading ahead for parts of models is left out: port_part_ahead */
+	O_unread_scenery, /* scenery at rest is not read in a step: port/simulation/still_scenery.h */
+	O_unit_spots, /* heads and middles of units without a search by name: port/simulation/unit_spots.h */
+	O_sound_own_random, /* chance in the sound code has numbers of its own: port/sound/sound_random.h */
+	O_sound_turns, /* the sound manager works in every second picture: sound_manager.c. 1 in the step's, 2 in the one after it */
+	O_sound_list_turns, /* if the sound manager works in turns: the list of playing sounds too */
+	O_new_sound_lines, /* walls between a new sound and the player. Bits: 1 the short test, 2 none if it is too far away */
 	NUMBER_OF_PORT_OPTIONS
 };
 #ifndef KEPT_GROUND
@@ -302,6 +326,7 @@ extern void port_unset_vector(float *v); /* a variable the original game never s
 #define SOUND_PAGES_BIG (port_opt[O_sound_split_size] ? port_opt[O_sound_split_size] : port_sound_cache_bytes < 0x400000 ? 32 : 0)
 #define SOUND_PAGES_WAIT (port_opt[O_sound_read_wait] ? port_opt[O_sound_read_wait] : port_sound_cache_bytes < 0x400000 ? 60 : 0)
 extern long port_sound_cache_bytes;
+extern int port_view_changed; /* counts: global_window_parameters is new */
 #ifndef COLD_ON
 #define COLD_ON __builtin_expect(port_opt[O_test_probe], 0)
 #endif

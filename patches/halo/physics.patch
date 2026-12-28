@@ -161,7 +161,7 @@ index 232c76f6b4e23fa04cb361335b1a611d05af1d02..ba95bb7ac51e26fcf82d074dd48df800
 +#include "port/collision/packed_bsp_nodes.h"	/* struct bsp3d_node: 12 bytes, or 8 */
  
 diff --git a/source/physics/collision_bsp.c b/source/physics/collision_bsp.c
-index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5ab40816aa 100644
+index 9ee13378729cd805243393966b8b5d7f3c6e328a..2939df02e3cab5a8414141108ff0c8dc742a3df2 100644
 --- a/source/physics/collision_bsp.c
 +++ b/source/physics/collision_bsp.c
 @@ -88,2 +88,6 @@ struct test_sphere_data
@@ -171,10 +171,11 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +	long plane_designator;		/* of the surfaces being tested */
 +	struct port_surface const *spheres;	/* of all surfaces of the level (fast_walk.h), or 0 */
  };
-@@ -108,2 +112,24 @@ static boolean collision_bsp_test_pill_new_recursive(struct test_pill_new_data *
+@@ -108,2 +112,26 @@ static boolean collision_bsp_test_pill_new_recursive(struct test_pill_new_data *
  
 +#include <xmmintrin.h>
 +#include "port/collision/start_node.h"
++#include "port/collision/point_starts.h"
 +#include "port/collision/surface_spheres.h"
 +/* ahead of the walk down the tree: the plane of a child in the same line of memory, else the child itself */
 +static __forceinline void port_fetch_child(struct collision_bsp const *bsp, struct bsp3d_node const *node, long child)
@@ -195,8 +196,9 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +static int nearby_checked;
 +#endif
 +#include "port/collision/kept_ground_tree.h"
++#include "port/collision/flat_rays.h"
  static __int64 vector_start_time = 0;
-@@ -117,5 +143,5 @@ real collision_edge_length(
+@@ -117,5 +145,5 @@ real collision_edge_length(
  {
 -	struct collision_edge *edge = TAG_BLOCK_GET_ELEMENT(&bsp->edges, edge_index, struct collision_edge);
 -	struct collision_vertex *v0 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, edge->vertex_indices[0], struct collision_vertex);
@@ -205,33 +207,33 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +	struct collision_vertex *v0 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, 0), struct collision_vertex);
 +	struct collision_vertex *v1 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, 1), struct collision_vertex);
  
-@@ -129,4 +155,4 @@ short collision_surface_edge_count(
+@@ -129,4 +157,4 @@ short collision_surface_edge_count(
  	short edge_count = 0;
 -	struct collision_surface *surface = TAG_BLOCK_GET_ELEMENT(&bsp->surfaces, surface_index, struct collision_surface);
 -	long first_edge_index = surface->first_edge_index;
 +	struct collision_surface *surface = COL_SURF(&bsp->surfaces, surface_index);
 +	long first_edge_index = COL_SURF_EDGE(surface);
  
-@@ -136,4 +162,4 @@ short collision_surface_edge_count(
+@@ -136,4 +164,4 @@ short collision_surface_edge_count(
  	{
 -		struct collision_edge *edge = TAG_BLOCK_GET_ELEMENT(&bsp->edges, edge_index, struct collision_edge);
 -		boolean side = edge->surface_indices[1] == surface_index;
 +		struct collision_edge *edge = COL_EDGE(&bsp->edges, edge_index);
 +		boolean side = COL_EDGE_SURFACE(edge, 1) == surface_index;
  
-@@ -141,3 +167,3 @@ short collision_surface_edge_count(
+@@ -141,3 +169,3 @@ short collision_surface_edge_count(
  
 -		edge_index = edge->edge_indices[side];
 +		edge_index = COL_EDGE_EDGE(edge, side);
  	}
-@@ -153,4 +179,4 @@ real collision_surface_perimeter(
+@@ -153,4 +181,4 @@ real collision_surface_perimeter(
  	real perimeter = 0.f;
 -	struct collision_surface *surface = TAG_BLOCK_GET_ELEMENT(&bsp->surfaces, surface_index, struct collision_surface);
 -	long first_edge_index = surface->first_edge_index;
 +	struct collision_surface *surface = COL_SURF(&bsp->surfaces, surface_index);
 +	long first_edge_index = COL_SURF_EDGE(surface);
  
-@@ -160,6 +186,6 @@ real collision_surface_perimeter(
+@@ -160,6 +188,6 @@ real collision_surface_perimeter(
  	{
 -		struct collision_edge *edge = TAG_BLOCK_GET_ELEMENT(&bsp->edges, edge_index, struct collision_edge);
 -		boolean side = edge->surface_indices[1] == surface_index;
@@ -242,12 +244,12 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +		struct collision_vertex *v0 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, side), struct collision_vertex);
 +		struct collision_vertex *v1 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, !side), struct collision_vertex);
  
-@@ -167,3 +193,3 @@ real collision_surface_perimeter(
+@@ -167,3 +195,3 @@ real collision_surface_perimeter(
  
 -		edge_index = edge->edge_indices[side];
 +		edge_index = COL_EDGE_EDGE(edge, side);
  	}
-@@ -179,18 +205,18 @@ real collision_surface_area(
+@@ -179,18 +207,18 @@ real collision_surface_area(
  	real area = 0.f;
 -	struct collision_surface *surface = TAG_BLOCK_GET_ELEMENT(&bsp->surfaces, surface_index, struct collision_surface);
 -	struct collision_edge *edge = TAG_BLOCK_GET_ELEMENT(&bsp->edges, surface->first_edge_index, struct collision_edge);
@@ -277,19 +279,19 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +		struct collision_vertex *vertex0 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, side), struct collision_vertex);
 +		struct collision_vertex *vertex1 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, !side), struct collision_vertex);
  		real_vector3d v0;
-@@ -203,3 +229,3 @@ real collision_surface_area(
+@@ -203,3 +231,3 @@ real collision_surface_area(
  
 -		edge = TAG_BLOCK_GET_ELEMENT(&bsp->edges, edge->edge_indices[side], struct collision_edge);
 +		edge = COL_EDGE(&bsp->edges, COL_EDGE_EDGE(edge, side));
  	}
-@@ -215,4 +241,4 @@ short collision_surface_polygon(
+@@ -215,4 +243,4 @@ short collision_surface_polygon(
  	short point_count = 0;
 -	struct collision_surface *surface = TAG_BLOCK_GET_ELEMENT(&bsp->surfaces, surface_index, struct collision_surface);
 -	long first_edge_index = surface->first_edge_index;
 +	struct collision_surface *surface = COL_SURF(&bsp->surfaces, surface_index);
 +	long first_edge_index = COL_SURF_EDGE(surface);
  	long edge_index = first_edge_index;
-@@ -221,5 +247,5 @@ short collision_surface_polygon(
+@@ -221,5 +249,5 @@ short collision_surface_polygon(
  	{
 -		struct collision_edge *edge = TAG_BLOCK_GET_ELEMENT(&bsp->edges, edge_index, struct collision_edge);
 -		boolean side = edge->surface_indices[1] == surface_index;
@@ -298,26 +300,26 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +		boolean side = COL_EDGE_SURFACE(edge, 1) == surface_index;
 +		struct collision_vertex *vertex = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, side), struct collision_vertex);
  
-@@ -227,3 +253,3 @@ short collision_surface_polygon(
+@@ -227,3 +255,3 @@ short collision_surface_polygon(
  		points[point_count++] = vertex->point;
 -		edge_index = edge->edge_indices[side];
 +		edge_index = COL_EDGE_EDGE(edge, side);
  	}
-@@ -244,4 +270,4 @@ real_point3d *collision_surface_project_point2d(
+@@ -244,4 +272,4 @@ real_point3d *collision_surface_project_point2d(
  {
 -	struct collision_surface *surface = TAG_BLOCK_GET_ELEMENT(&bsp->surfaces, surface_index, struct collision_surface);
 -	real_plane3d *plane = TAG_BLOCK_GET_ELEMENT(&bsp->bsp3d.planes, surface->plane_designator & LONG_MAX, real_plane3d);
 +	struct collision_surface *surface = COL_SURF(&bsp->surfaces, surface_index);
 +	real_plane3d *plane = TAG_BLOCK_GET_ELEMENT(&bsp->bsp3d.planes, COL_SURF_PLANE(surface) & LONG_MAX, real_plane3d);
  
-@@ -259,4 +285,4 @@ boolean collision_surface_test_point2d(
+@@ -259,4 +287,4 @@ boolean collision_surface_test_point2d(
  {
 -	struct collision_surface *surface = TAG_BLOCK_GET_ELEMENT(&bsp->surfaces, surface_index, struct collision_surface);
 -	long first_edge_index = surface->first_edge_index;
 +	struct collision_surface *surface = COL_SURF(&bsp->surfaces, surface_index);
 +	long first_edge_index = COL_SURF_EDGE(surface);
  	long edge_index = first_edge_index;
-@@ -266,6 +292,6 @@ boolean collision_surface_test_point2d(
+@@ -266,6 +294,6 @@ boolean collision_surface_test_point2d(
  	{
 -		struct collision_edge *edge = TAG_BLOCK_GET_ELEMENT(&bsp->edges, edge_index, struct collision_edge);
 -		boolean side = (edge->surface_indices[1] == surface_index);
@@ -328,19 +330,19 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +		struct collision_vertex *vertex0 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, side), struct collision_vertex);
 +		struct collision_vertex *vertex1 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, !side), struct collision_vertex);
  		real_point2d point0;
-@@ -285,3 +311,3 @@ boolean collision_surface_test_point2d(
+@@ -285,3 +313,3 @@ boolean collision_surface_test_point2d(
  
 -		edge_index = edge->edge_indices[side];
 +		edge_index = COL_EDGE_EDGE(edge, side);
  	}
-@@ -300,4 +326,4 @@ boolean collision_surface_find_closest_point2d(
+@@ -300,4 +328,4 @@ boolean collision_surface_find_closest_point2d(
  {
 -	struct collision_surface *surface = TAG_BLOCK_GET_ELEMENT(&bsp->surfaces, surface_index, struct collision_surface);
 -	long first_edge_index = surface->first_edge_index;
 +	struct collision_surface *surface = COL_SURF(&bsp->surfaces, surface_index);
 +	long first_edge_index = COL_SURF_EDGE(surface);
  	long edge_index = first_edge_index;
-@@ -310,6 +336,6 @@ boolean collision_surface_find_closest_point2d(
+@@ -310,6 +338,6 @@ boolean collision_surface_find_closest_point2d(
  	{
 -		struct collision_edge *edge = TAG_BLOCK_GET_ELEMENT(&bsp->edges, edge_index, struct collision_edge);
 -		boolean side = edge->surface_indices[1] == surface_index;
@@ -351,12 +353,12 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +		struct collision_vertex *vertex0 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, side), struct collision_vertex);
 +		struct collision_vertex *vertex1 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, !side), struct collision_vertex);
  		real_point2d q0;
-@@ -369,3 +395,3 @@ boolean collision_surface_find_closest_point2d(
+@@ -369,3 +397,3 @@ boolean collision_surface_find_closest_point2d(
  
 -		edge_index = edge->edge_indices[side];
 +		edge_index = COL_EDGE_EDGE(edge, side);
  	}
-@@ -376,5 +402,5 @@ boolean collision_surface_find_closest_point2d(
+@@ -376,5 +404,5 @@ boolean collision_surface_find_closest_point2d(
  	{
 -		struct collision_edge *edge = TAG_BLOCK_GET_ELEMENT(&bsp->edges, edge_index, struct collision_edge);
 -		boolean side = edge->surface_indices[1] == surface_index;
@@ -365,7 +367,7 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +		boolean side = COL_EDGE_SURFACE(edge, 1) == surface_index;
 +		struct collision_vertex *vertex = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, side), struct collision_vertex);
  
-@@ -408,5 +434,5 @@ boolean collision_surface_test_line2d(
+@@ -408,5 +436,5 @@ boolean collision_surface_test_line2d(
  	real_vector2d edge_vector, point_vector;
 -	struct collision_surface *surface = TAG_BLOCK_GET_ELEMENT(&bsp->surfaces, surface_index, struct collision_surface);
 +	struct collision_surface *surface = COL_SURF(&bsp->surfaces, surface_index);
@@ -373,7 +375,7 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 -	first_edge_index = surface->first_edge_index;
 +	first_edge_index = COL_SURF_EDGE(surface);
  	edge_index = first_edge_index;
-@@ -422,7 +448,7 @@ boolean collision_surface_test_line2d(
+@@ -422,7 +450,7 @@ boolean collision_surface_test_line2d(
  	{
 -		edge = TAG_BLOCK_GET_ELEMENT(&bsp->edges, edge_index, struct collision_edge);
 -		side = edge->surface_indices[1] == surface_index;
@@ -385,17 +387,17 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +		v0 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, 0), struct collision_vertex);
 +		v1 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, 1), struct collision_vertex);
  
-@@ -442,3 +468,3 @@ boolean collision_surface_test_line2d(
+@@ -442,3 +470,3 @@ boolean collision_surface_test_line2d(
  					result->enter_edge_index = edge_index;
 -					result->enter_surface_index = edge->surface_indices[!side];
 +					result->enter_surface_index = COL_EDGE_SURFACE_OR_NONE(edge, !side);
  				}
-@@ -449,3 +475,3 @@ boolean collision_surface_test_line2d(
+@@ -449,3 +477,3 @@ boolean collision_surface_test_line2d(
  				result->exit_edge_index = edge_index;
 -				result->exit_surface_index = edge->surface_indices[!side];
 +				result->exit_surface_index = COL_EDGE_SURFACE_OR_NONE(edge, !side);
  			}
-@@ -456,8 +482,8 @@ boolean collision_surface_test_line2d(
+@@ -456,8 +484,8 @@ boolean collision_surface_test_line2d(
  			result->enter_edge_index = edge_index;
 -			result->enter_surface_index = edge->surface_indices[!side];
 +			result->enter_surface_index = COL_EDGE_SURFACE_OR_NONE(edge, !side);
@@ -407,7 +409,7 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 -		edge_index = edge->edge_indices[side];
 +		edge_index = COL_EDGE_EDGE(edge, side);
  	}
-@@ -493,2 +519,8 @@ boolean collision_bsp_test_sphere(
+@@ -493,2 +521,8 @@ boolean collision_bsp_test_sphere(
  	data.stack_depth = 0;
 +	data.spheres = 0;
 +	data.level = bsp == global_collision_bsp && port_opt[O_surface_spheres];
@@ -416,7 +418,7 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +		port_surfaces_check(bsp);
 +	}
  
-@@ -499,3 +531,19 @@ boolean collision_bsp_test_sphere(
+@@ -499,3 +533,19 @@ boolean collision_bsp_test_sphere(
  
 -	bsp3d_test_sphere_recursive(&data, BSP3D_ROOT_NODE_INDEX);
 +	{
@@ -437,7 +439,7 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +		}
 +	}
  
-@@ -512,9 +560,19 @@ static void bsp3d_test_sphere_recursive(
+@@ -512,9 +562,19 @@ static void bsp3d_test_sphere_recursive(
  {
 -	if (!(child_index & LONG_MIN))
 +	long stack_depth = data->stack_depth;
@@ -463,12 +465,12 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +		back = distance < radius;
 +		front = distance > -radius;
  
-@@ -524,3 +582,3 @@ static void bsp3d_test_sphere_recursive(
+@@ -524,3 +584,3 @@ static void bsp3d_test_sphere_recursive(
  
 -			data->plane_stack[data->stack_depth++] = node->plane | LONG_MIN;
 +			data->plane_stack[data->stack_depth++] = COL_NODE_PLANE(node) | LONG_MIN;
  
-@@ -528,15 +586,8 @@ static void bsp3d_test_sphere_recursive(
+@@ -528,15 +588,8 @@ static void bsp3d_test_sphere_recursive(
  				data,
 -				node->child_indices[0]);
 -
@@ -488,7 +490,7 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +			data->plane_stack[data->stack_depth - 1] = COL_NODE_PLANE(node) & LONG_MAX;
 +			child_index = COL_NODE_CHILD(node, 1);
  		}
-@@ -544,9 +595,10 @@ static void bsp3d_test_sphere_recursive(
+@@ -544,9 +597,10 @@ static void bsp3d_test_sphere_recursive(
  		{
 -			bsp3d_test_sphere_recursive(data, node->child_indices[front]);
 +			child_index = COL_NODE_CHILD(node, front);
@@ -502,7 +504,7 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 -		struct collision_leaf *leaf = TAG_BLOCK_GET_ELEMENT(&data->bsp->leaves, leaf_index, struct collision_leaf);
 +		struct collision_leaf *leaf = COL_LEAF(&data->bsp->leaves, leaf_index);
  		long i;
-@@ -558,7 +610,17 @@ static void bsp3d_test_sphere_recursive(
+@@ -558,7 +612,17 @@ static void bsp3d_test_sphere_recursive(
  
 -		for (i = leaf->first_bsp2d_reference_index;
 -			i < leaf->first_bsp2d_reference_index + leaf->bsp2d_reference_count;
@@ -523,7 +525,7 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 -			struct bsp2d_reference *reference = TAG_BLOCK_GET_ELEMENT(&data->bsp->bsp2d_references, i, struct bsp2d_reference);
 +			struct bsp2d_reference *reference = COL_REF(&data->bsp->bsp2d_references, i);
  			short j;
-@@ -567,10 +629,19 @@ static void bsp3d_test_sphere_recursive(
+@@ -567,10 +631,19 @@ static void bsp3d_test_sphere_recursive(
  			{
 -				if (data->plane_stack[j] == reference->plane_designator)
 +				if (data->plane_stack[j] == COL_REF_PLANE(reference))
@@ -548,22 +550,22 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +					distance = plane3d_distance_to_point(plane, data->center);
 +					data->plane_designator = COL_REF_PLANE(reference);
  
-@@ -583,3 +654,3 @@ static void bsp3d_test_sphere_recursive(
+@@ -583,3 +656,3 @@ static void bsp3d_test_sphere_recursive(
  						projection_sign_from_vector3d(&plane->n, data->projection_axis) !=
 -						((reference->plane_designator & LONG_MIN) != 0);
 +						((COL_REF_PLANE(reference) & LONG_MIN) != 0);
  					project_point3d(&center_projected_on_plane,
-@@ -587,3 +658,3 @@ static void bsp3d_test_sphere_recursive(
+@@ -587,3 +660,3 @@ static void bsp3d_test_sphere_recursive(
  
 -					bsp2d_test_sphere_recursive(data, reference->root_index);
 +					bsp2d_test_sphere_recursive(data, COL_REF_ROOT(reference));
  
-@@ -595,2 +666,4 @@ static void bsp3d_test_sphere_recursive(
+@@ -595,2 +668,4 @@ static void bsp3d_test_sphere_recursive(
  
 +	data->stack_depth = stack_depth;
 +
  	return;
-@@ -604,2 +677,7 @@ static void bsp2d_test_sphere_recursive(
+@@ -604,2 +679,7 @@ static void bsp2d_test_sphere_recursive(
  	{
 +		if (data->spheres ? port_surface_far_from(data, &data->spheres[child_index & LONG_MAX]) : data->level && port_surface_far(data, child_index & LONG_MAX, data->plane_designator))
 +		{
@@ -571,24 +573,24 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +		}
 +
  		collision_surface_test_sphere(data, child_index & LONG_MAX);
-@@ -608,4 +686,4 @@ static void bsp2d_test_sphere_recursive(
+@@ -608,4 +688,4 @@ static void bsp2d_test_sphere_recursive(
  	{
 -		struct bsp2d_node *node = TAG_BLOCK_GET_ELEMENT(&data->bsp->bsp2d.nodes, child_index, struct bsp2d_node);
 -		real distance = plane2d_distance_to_point(&node->plane, &data->center2d);
 +		struct bsp2d_node *node = COL_NODE2D(&data->bsp->bsp2d.nodes, child_index);
 +		real distance = plane2d_distance_to_point(COL_NODE2D_PLANE(node), &data->center2d);
  		boolean back = distance <= data->radius;
-@@ -615,3 +693,3 @@ static void bsp2d_test_sphere_recursive(
+@@ -615,3 +695,3 @@ static void bsp2d_test_sphere_recursive(
  		{
 -			bsp2d_test_sphere_recursive(data, node->child_indices[0]);
 +			bsp2d_test_sphere_recursive(data, COL_NODE2D_CHILD(node, 0));
  		}
-@@ -620,3 +698,3 @@ static void bsp2d_test_sphere_recursive(
+@@ -620,3 +700,3 @@ static void bsp2d_test_sphere_recursive(
  		{
 -			bsp2d_test_sphere_recursive(data, node->child_indices[1]);
 +			bsp2d_test_sphere_recursive(data, COL_NODE2D_CHILD(node, 1));
  		}
-@@ -627,11 +705,12 @@ static void bsp2d_test_sphere_recursive(
+@@ -627,11 +707,12 @@ static void bsp2d_test_sphere_recursive(
  
 -static void collision_surface_test_sphere(
 +static __forceinline void collision_surface_test_sphere_in(
@@ -607,7 +609,7 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +		COL_SURF_BREAK(surface) >= data->breakable_surface_count ||
 +		BIT_VECTOR_TEST_FLAG((unsigned long const *)data->breakable_surface_flags, COL_SURF_BREAK(surface)))
  	{
-@@ -639,6 +718,7 @@ static void collision_surface_test_sphere(
+@@ -639,6 +720,7 @@ static void collision_surface_test_sphere(
  
 +		/* corners and edges in one pass: they go to lists of their own */
  		{
@@ -617,7 +619,7 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
  			real radius_squared = data->radius * data->radius;
 -			real distance_squared;
  
-@@ -646,8 +726,21 @@ static void collision_surface_test_sphere(
+@@ -646,8 +728,21 @@ static void collision_surface_test_sphere(
  			{
 -				struct collision_edge *edge = TAG_BLOCK_GET_ELEMENT(&data->bsp->edges, edge_index, struct collision_edge);
 -				boolean side = edge->surface_indices[1] == surface_index;
@@ -645,7 +647,7 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +				c = distance_squared - radius_squared;
 +				intersects = c < 0.f;
  
-@@ -659,21 +752,24 @@ static void collision_surface_test_sphere(
+@@ -659,21 +754,24 @@ static void collision_surface_test_sphere(
  
 -				edge_index = edge->edge_indices[side];
 -			}
@@ -685,7 +687,7 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 -				if (fast_vector_intersects_sphere(&vertex0->point, &v, data->center, data->radius))
 +				if (intersects)
  				{
-@@ -683,5 +779,5 @@ static void collision_surface_test_sphere(
+@@ -683,5 +781,5 @@ static void collision_surface_test_sphere(
  
 -				edge_index = edge->edge_indices[side];
 +				edge_index = COL_EDGE_EDGE(edge, side);
@@ -693,12 +695,12 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 -			while (edge_index != surface->first_edge_index);
 +			while (edge_index != COL_SURF_EDGE(surface));
  		}
-@@ -693,3 +789,3 @@ static void collision_surface_test_sphere(
+@@ -693,3 +791,3 @@ static void collision_surface_test_sphere(
  			{
 -				long edge_index = surface->first_edge_index;
 +				long edge_index = COL_SURF_EDGE(surface);
  
-@@ -697,6 +793,6 @@ static void collision_surface_test_sphere(
+@@ -697,6 +795,6 @@ static void collision_surface_test_sphere(
  				{
 -					struct collision_edge *edge = TAG_BLOCK_GET_ELEMENT(&data->bsp->edges, edge_index, struct collision_edge);
 -					boolean side = edge->surface_indices[1] == surface_index;
@@ -709,7 +711,7 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +					struct collision_vertex *vertex0 = TAG_BLOCK_GET_ELEMENT(&data->bsp->vertices, COL_EDGE_VERTEX(edge, side), struct collision_vertex);
 +					struct collision_vertex *vertex1 = TAG_BLOCK_GET_ELEMENT(&data->bsp->vertices, COL_EDGE_VERTEX(edge, !side), struct collision_vertex);
  					real_point2d p0;
-@@ -718,5 +814,5 @@ static void collision_surface_test_sphere(
+@@ -718,5 +816,5 @@ static void collision_surface_test_sphere(
  
 -					edge_index = edge->edge_indices[side];
 +					edge_index = COL_EDGE_EDGE(edge, side);
@@ -717,7 +719,7 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 -				while (edge_index != surface->first_edge_index);
 +				while (edge_index != COL_SURF_EDGE(surface));
  			}
-@@ -733,2 +829,8 @@ static void collision_surface_test_sphere(
+@@ -733,2 +831,8 @@ static void collision_surface_test_sphere(
  
 +static __attribute__((noinline)) void collision_surface_test_sphere_narrow(struct test_sphere_data *data, long surface_index) { collision_surface_test_sphere_in(data, surface_index, 1); }
 +static void collision_surface_test_sphere(struct test_sphere_data *data, long surface_index)
@@ -726,7 +728,7 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +}
 +
  #ifdef DEBUG
-@@ -761,6 +863,6 @@ void render_debug_collision_edge(
+@@ -761,6 +865,6 @@ void render_debug_collision_edge(
  {
 -	struct collision_edge *edge = TAG_BLOCK_GET_ELEMENT(&bsp->edges, edge_index, struct collision_edge);
 -	struct collision_vertex *v0 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, edge->vertex_indices[0], struct collision_vertex);
@@ -736,14 +738,14 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 -	struct collision_vertex *v1 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, edge->vertex_indices[1], struct collision_vertex);
 +	struct collision_vertex *v1 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, 1), struct collision_vertex);
  	real_point3d *point1 = &v1->point;
-@@ -784,4 +886,4 @@ void render_debug_collision_surface(
+@@ -784,4 +888,4 @@ void render_debug_collision_surface(
  {
 -	struct collision_surface *surface = TAG_BLOCK_GET_ELEMENT(&bsp->surfaces, surface_index, struct collision_surface);
 -	long first_edge_index = surface->first_edge_index;
 +	struct collision_surface *surface = COL_SURF(&bsp->surfaces, surface_index);
 +	long first_edge_index = COL_SURF_EDGE(surface);
  	long edge_index = first_edge_index;
-@@ -790,7 +892,7 @@ void render_debug_collision_surface(
+@@ -790,7 +894,7 @@ void render_debug_collision_surface(
  	{
 -		struct collision_edge *edge = TAG_BLOCK_GET_ELEMENT(&bsp->edges, edge_index, struct collision_edge);
 -		boolean side = edge->surface_indices[1] == surface_index;
@@ -754,7 +756,7 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 -		edge_index = edge->edge_indices[side];
 +		edge_index = COL_EDGE_EDGE(edge, side);
  	}
-@@ -875,7 +977,19 @@ boolean collision_bsp_test_vector(
+@@ -875,7 +979,19 @@ boolean collision_bsp_test_vector(
  
 -	collision = collision_bsp_test_vector_recursive(
 -		&data,
@@ -779,7 +781,7 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +		collision = FAST_WALK ? packed_bsp_n ? port_walk_line_half(&data, start, t) : port_walk_line_own(&data, start, t) : collision_bsp_test_vector_recursive(&data, start, 0.f, t);
 +	}
  
-@@ -888,2 +1002,72 @@ boolean collision_bsp_test_vector(
+@@ -888,2 +1004,72 @@ boolean collision_bsp_test_vector(
  
 +/* the end of a walk: a leaf, or solid ground (NONE) */
 +static __attribute__((noinline)) boolean port_walk_leaf(struct test_vector_data *data, long leaf_index, byte contents, real t0)
@@ -852,7 +854,7 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +}
 +
  static boolean collision_bsp_test_vector_recursive(
-@@ -894,12 +1078,18 @@ static boolean collision_bsp_test_vector_recursive(
+@@ -894,12 +1080,18 @@ static boolean collision_bsp_test_vector_recursive(
  {
 -	if (!(child_index & LONG_MIN))
 +	while (!(child_index & LONG_MIN))
@@ -880,12 +882,12 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +		back = distance0 < 0.f || distance1 < 0.f;
 +		front = distance0 >= 0.f || distance1 >= 0.f;
  
-@@ -910,3 +1100,3 @@ static boolean collision_bsp_test_vector_recursive(
+@@ -910,3 +1102,3 @@ static boolean collision_bsp_test_vector_recursive(
  
 -			if (collision_bsp_test_vector_recursive(data, node->child_indices[!entering_positive], t0, t))
 +			if (collision_bsp_test_vector_recursive(data, COL_NODE_CHILD(node, !entering_positive), t0, t))
  			{
-@@ -920,14 +1110,12 @@ static boolean collision_bsp_test_vector_recursive(
+@@ -920,14 +1112,12 @@ static boolean collision_bsp_test_vector_recursive(
  
 -			data->last_plane_index = node->plane;
 -			if (collision_bsp_test_vector_recursive(data, node->child_indices[entering_positive], t, t1))
@@ -906,12 +908,12 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 -	else
 +
  	{
-@@ -941,3 +1129,3 @@ static boolean collision_bsp_test_vector_recursive(
+@@ -941,3 +1131,3 @@ static boolean collision_bsp_test_vector_recursive(
  			leaf_index = child_index & LONG_MAX;
 -			contents = TEST_FLAG(TAG_BLOCK_GET_ELEMENT(&data->bsp->leaves, leaf_index, struct collision_leaf)->flags, _collision_leaf_contains_two_sided_bit) ?
 +			contents = TEST_FLAG(COL_LEAF_FLAGS(COL_LEAF(&data->bsp->leaves, leaf_index)), _collision_leaf_contains_two_sided_bit) ?
  				_contents_semi_empty : _contents_empty;
-@@ -971,6 +1159,6 @@ static boolean collision_bsp_test_vector_recursive(
+@@ -971,6 +1161,6 @@ static boolean collision_bsp_test_vector_recursive(
  			{
 -				struct collision_surface *surface = TAG_BLOCK_GET_ELEMENT(&data->bsp->surfaces, surface_index, struct collision_surface);
 +				struct collision_surface *surface = COL_SURF(&data->bsp->surfaces, surface_index);
@@ -921,7 +923,7 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +				if ((!TEST_FLAG(COL_SURF_FLAGS(surface), _collision_surface_invisible_bit) || !TEST_FLAG(data->flags, _collision_bsp_test_ignore_invisible_surfaces_bit)) &&
 +					(!TEST_FLAG(COL_SURF_FLAGS(surface), _collision_surface_breakable_bit) || !TEST_FLAG(data->flags, _collision_bsp_test_ignore_breakable_surfaces_bit)))
  				{
-@@ -979,6 +1167,6 @@ static boolean collision_bsp_test_vector_recursive(
+@@ -979,6 +1169,6 @@ static boolean collision_bsp_test_vector_recursive(
  					data->result->surface_index = surface_index;
 -					data->result->plane_designator = surface->plane_designator;
 -					data->result->flags = surface->flags;
@@ -932,7 +934,7 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +					data->result->breakable_surface_index = COL_SURF_BREAK(surface);
 +					data->result->material_index = COL_SURF_MATERIAL(surface);
  
-@@ -1019,10 +1207,10 @@ static long collision_leaf_test_vector(
+@@ -1019,10 +1209,10 @@ static long collision_leaf_test_vector(
  {
 -	struct collision_leaf *leaf = TAG_BLOCK_GET_ELEMENT(&bsp->leaves, leaf_index, struct collision_leaf);
 +	struct collision_leaf *leaf = COL_LEAF(&bsp->leaves, leaf_index);
@@ -947,17 +949,17 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 -		if ((reference->plane_designator & LONG_MAX) == plane_index)
 +		if ((COL_REF_PLANE(reference) & LONG_MAX) == plane_index)
  		{
-@@ -1030,3 +1218,3 @@ static long collision_leaf_test_vector(
+@@ -1030,3 +1220,3 @@ static long collision_leaf_test_vector(
  			short projection_axis = projection_from_vector3d(&plane->n);
 -			boolean projection_sign = projection_sign_from_vector3d(&plane->n, projection_axis) != ((reference->plane_designator & LONG_MIN) != 0);
 +			boolean projection_sign = projection_sign_from_vector3d(&plane->n, projection_axis) != ((COL_REF_PLANE(reference) & LONG_MIN) != 0);
  			real_point2d p2d;
-@@ -1038,3 +1226,3 @@ static long collision_leaf_test_vector(
+@@ -1038,3 +1228,3 @@ static long collision_leaf_test_vector(
  
 -			surface_index = bsp2d_test_point(&bsp->bsp2d, &p2d, reference->root_index);
 +			surface_index = bsp2d_test_point(&bsp->bsp2d, &p2d, COL_REF_ROOT(reference));
  
-@@ -1061,9 +1249,9 @@ static boolean collision_surface_test_point(
+@@ -1061,9 +1251,9 @@ static boolean collision_surface_test_point(
  {
 -	struct collision_surface *surface = TAG_BLOCK_GET_ELEMENT(&bsp->surfaces, surface_index, struct collision_surface);
 +	struct collision_surface *surface = COL_SURF(&bsp->surfaces, surface_index);
@@ -972,7 +974,7 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 -		long edge_index = surface->first_edge_index;
 +		long edge_index = COL_SURF_EDGE(surface);
  
-@@ -1071,6 +1259,6 @@ static boolean collision_surface_test_point(
+@@ -1071,6 +1261,6 @@ static boolean collision_surface_test_point(
  		{
 -			struct collision_edge *edge = TAG_BLOCK_GET_ELEMENT(&bsp->edges, edge_index, struct collision_edge);
 -			boolean side = edge->surface_indices[1] == surface_index;
@@ -983,21 +985,21 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +			struct collision_vertex *vertex0 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, side), struct collision_vertex);
 +			struct collision_vertex *vertex1 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, !side), struct collision_vertex);
  			real_point2d p0;
-@@ -1090,4 +1278,4 @@ static boolean collision_surface_test_point(
+@@ -1090,4 +1280,4 @@ static boolean collision_surface_test_point(
  
 -			edge_index = edge->edge_indices[side];
 -			if (edge_index == surface->first_edge_index)
 +			edge_index = COL_EDGE_EDGE(edge, side);
 +			if (edge_index == COL_SURF_EDGE(surface))
  			{
-@@ -1132,4 +1320,4 @@ static boolean bsp3d_test_pill_recursive(
+@@ -1132,4 +1322,4 @@ static boolean bsp3d_test_pill_recursive(
  	{
 -		struct bsp3d_node *node = TAG_BLOCK_GET_ELEMENT(&data->bsp->bsp3d.nodes, child_index, struct bsp3d_node);
 -		real_plane3d *plane = TAG_BLOCK_GET_ELEMENT(&data->bsp->bsp3d.planes, node->plane, real_plane3d);
 +		struct bsp3d_node *node = COL_NODE(&data->bsp->bsp3d.nodes, child_index);
 +		real_plane3d *plane = TAG_BLOCK_GET_ELEMENT(&data->bsp->bsp3d.planes, COL_NODE_PLANE(node), real_plane3d);
  
-@@ -1154,5 +1342,5 @@ static boolean bsp3d_test_pill_recursive(
+@@ -1154,5 +1344,5 @@ static boolean bsp3d_test_pill_recursive(
  			data->plane_stack[data->stack_depth++] =
 -				entering_positive ? node->plane | LONG_MIN : node->plane & LONG_MAX;
 +				entering_positive ? COL_NODE_PLANE(node) | LONG_MIN : COL_NODE_PLANE(node) & LONG_MAX;
@@ -1005,17 +1007,17 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 -			if (bsp3d_test_pill_recursive(data, node->child_indices[!entering_positive]))
 +			if (bsp3d_test_pill_recursive(data, COL_NODE_CHILD(node, !entering_positive)))
  			{
-@@ -1163,3 +1351,3 @@ static boolean bsp3d_test_pill_recursive(
+@@ -1163,3 +1353,3 @@ static boolean bsp3d_test_pill_recursive(
  
 -			if (bsp3d_test_pill_recursive(data, node->child_indices[entering_positive]))
 +			if (bsp3d_test_pill_recursive(data, COL_NODE_CHILD(node, entering_positive)))
  			{
-@@ -1168,3 +1356,3 @@ static boolean bsp3d_test_pill_recursive(
+@@ -1168,3 +1358,3 @@ static boolean bsp3d_test_pill_recursive(
  		}
 -		else if (bsp3d_test_pill_recursive(data, node->child_indices[front]))
 +		else if (bsp3d_test_pill_recursive(data, COL_NODE_CHILD(node, front)))
  		{
-@@ -1178,10 +1366,10 @@ static boolean bsp3d_test_pill_recursive(
+@@ -1178,10 +1368,10 @@ static boolean bsp3d_test_pill_recursive(
  			long leaf_index = child_index & LONG_MAX;
 -			struct collision_leaf *leaf = TAG_BLOCK_GET_ELEMENT(&data->bsp->leaves, leaf_index, struct collision_leaf);
 +			struct collision_leaf *leaf = COL_LEAF(&data->bsp->leaves, leaf_index);
@@ -1030,7 +1032,7 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 -				struct bsp2d_reference *reference = TAG_BLOCK_GET_ELEMENT(&data->bsp->bsp2d_references, i, struct bsp2d_reference);
 +				struct bsp2d_reference *reference = COL_REF(&data->bsp->bsp2d_references, i);
  				short j;
-@@ -1190,5 +1378,5 @@ static boolean bsp3d_test_pill_recursive(
+@@ -1190,5 +1380,5 @@ static boolean bsp3d_test_pill_recursive(
  				{
 -					if (data->plane_stack[j] == reference->plane_designator)
 +					if (data->plane_stack[j] == COL_REF_PLANE(reference))
@@ -1038,37 +1040,37 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 -						real_plane3d *plane = TAG_BLOCK_GET_ELEMENT(&data->bsp->bsp3d.planes, reference->plane_designator & LONG_MAX, real_plane3d);
 +						real_plane3d *plane = TAG_BLOCK_GET_ELEMENT(&data->bsp->bsp3d.planes, COL_REF_PLANE(reference) & LONG_MAX, real_plane3d);
  						real distance = plane3d_distance_to_point(plane, data->point);
-@@ -1215,3 +1403,3 @@ static boolean bsp3d_test_pill_recursive(
+@@ -1215,3 +1405,3 @@ static boolean bsp3d_test_pill_recursive(
  								projection_sign_from_vector3d(&plane->n, data->projection_axis) !=
 -								((reference->plane_designator & LONG_MIN) != 0);
 +								((COL_REF_PLANE(reference) & LONG_MIN) != 0);
  
-@@ -1222,3 +1410,3 @@ static boolean bsp3d_test_pill_recursive(
+@@ -1222,3 +1412,3 @@ static boolean bsp3d_test_pill_recursive(
  
 -							surface_index = bsp2d_test_point(&data->bsp->bsp2d, &p2d, reference->root_index);
 +							surface_index = bsp2d_test_point(&data->bsp->bsp2d, &p2d, COL_REF_ROOT(reference));
  
-@@ -1227,3 +1415,3 @@ static boolean bsp3d_test_pill_recursive(
+@@ -1227,3 +1417,3 @@ static boolean bsp3d_test_pill_recursive(
  							{
 -								struct collision_surface *surface = TAG_BLOCK_GET_ELEMENT(&data->bsp->surfaces, surface_index, struct collision_surface);
 +								struct collision_surface *surface = COL_SURF(&data->bsp->surfaces, surface_index);
  
-@@ -1231,3 +1419,3 @@ static boolean bsp3d_test_pill_recursive(
+@@ -1231,3 +1421,3 @@ static boolean bsp3d_test_pill_recursive(
  
 -								if (reference->plane_designator & LONG_MIN)
 +								if (COL_REF_PLANE(reference) & LONG_MIN)
  								{
-@@ -1241,3 +1429,3 @@ static boolean bsp3d_test_pill_recursive(
+@@ -1241,3 +1431,3 @@ static boolean bsp3d_test_pill_recursive(
  								data->result->surface_index = surface_index;
 -								data->result->material_index = surface->material_index;
 +								data->result->material_index = COL_SURF_MATERIAL(surface);
  
-@@ -1260,3 +1448,3 @@ static boolean bsp3d_test_pill_recursive(
+@@ -1260,3 +1450,3 @@ static boolean bsp3d_test_pill_recursive(
  
 -							if (bsp2d_test_pill_recursive(data, reference->root_index))
 +							if (bsp2d_test_pill_recursive(data, COL_REF_ROOT(reference)))
  							{
-@@ -1293,5 +1481,5 @@ static boolean bsp2d_test_pill_recursive(
+@@ -1293,5 +1483,5 @@ static boolean bsp2d_test_pill_recursive(
  	{
 -		struct bsp2d_node *node = TAG_BLOCK_GET_ELEMENT(&data->bsp->bsp2d.nodes, child_index, struct bsp2d_node);
 -		real distance0 = plane2d_distance_to_point(&node->plane, &data->p2d);
@@ -1077,21 +1079,21 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +		real distance0 = plane2d_distance_to_point(COL_NODE2D_PLANE(node), &data->p2d);
 +		real direction = dot_product2d(&data->v2d, &COL_NODE2D_PLANE(node)->n);
  		real distance1 = distance0 + direction;
-@@ -1300,4 +1488,4 @@ static boolean bsp2d_test_pill_recursive(
+@@ -1300,4 +1490,4 @@ static boolean bsp2d_test_pill_recursive(
  
 -		if ((back && bsp2d_test_pill_recursive(data, node->child_indices[0])) ||
 -			(front && bsp2d_test_pill_recursive(data, node->child_indices[1])))
 +		if ((back && bsp2d_test_pill_recursive(data, COL_NODE2D_CHILD(node, 0))) ||
 +			(front && bsp2d_test_pill_recursive(data, COL_NODE2D_CHILD(node, 1))))
  		{
-@@ -1322,4 +1510,4 @@ static boolean collision_surface_test_pill(
+@@ -1322,4 +1512,4 @@ static boolean collision_surface_test_pill(
  	boolean result = FALSE;
 -	struct collision_surface *surface = TAG_BLOCK_GET_ELEMENT(&data->bsp->surfaces, surface_index, struct collision_surface);
 -	long edge_index = surface->first_edge_index;
 +	struct collision_surface *surface = COL_SURF(&data->bsp->surfaces, surface_index);
 +	long edge_index = COL_SURF_EDGE(surface);
  
-@@ -1327,6 +1515,6 @@ static boolean collision_surface_test_pill(
+@@ -1327,6 +1517,6 @@ static boolean collision_surface_test_pill(
  	{
 -		struct collision_edge *edge = TAG_BLOCK_GET_ELEMENT(&data->bsp->edges, edge_index, struct collision_edge);
 -		boolean side = edge->surface_indices[1] == surface_index;
@@ -1102,12 +1104,12 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 +		struct collision_vertex *vertex0 = TAG_BLOCK_GET_ELEMENT(&data->bsp->vertices, COL_EDGE_VERTEX(edge, side), struct collision_vertex);
 +		struct collision_vertex *vertex1 = TAG_BLOCK_GET_ELEMENT(&data->bsp->vertices, COL_EDGE_VERTEX(edge, !side), struct collision_vertex);
  		real_vector3d v;
-@@ -1354,3 +1542,3 @@ static boolean collision_surface_test_pill(
+@@ -1354,3 +1544,3 @@ static boolean collision_surface_test_pill(
  			data->result->surface_index = surface_index;
 -			data->result->material_index = surface->material_index;
 +			data->result->material_index = COL_SURF_MATERIAL(surface);
  
-@@ -1359,5 +1547,5 @@ static boolean collision_surface_test_pill(
+@@ -1359,5 +1549,5 @@ static boolean collision_surface_test_pill(
  
 -		edge_index = edge->edge_indices[side];
 +		edge_index = COL_EDGE_EDGE(edge, side);
@@ -1115,26 +1117,26 @@ index 9ee13378729cd805243393966b8b5d7f3c6e328a..0d69daecc990adb2c973432f2e942c5a
 -	while (edge_index != surface->first_edge_index);
 +	while (edge_index != COL_SURF_EDGE(surface));
  
-@@ -1543,4 +1731,4 @@ static boolean collision_bsp_test_pill_new_recursive(
+@@ -1543,4 +1733,4 @@ static boolean collision_bsp_test_pill_new_recursive(
  	{
 -		struct bsp3d_node *node = TAG_BLOCK_GET_ELEMENT(&data->bsp->bsp3d.nodes, child_index, struct bsp3d_node);
 -		real_plane3d *plane = TAG_BLOCK_GET_ELEMENT(&data->bsp->bsp3d.planes, node->plane, real_plane3d);
 +		struct bsp3d_node *node = COL_NODE(&data->bsp->bsp3d.nodes, child_index);
 +		real_plane3d *plane = TAG_BLOCK_GET_ELEMENT(&data->bsp->bsp3d.planes, COL_NODE_PLANE(node), real_plane3d);
  		real distance = plane3d_distance_to_point(plane, data->point);
-@@ -1577,3 +1765,3 @@ static boolean collision_bsp_test_pill_new_recursive(
+@@ -1577,3 +1767,3 @@ static boolean collision_bsp_test_pill_new_recursive(
  
 -			result = collision_bsp_test_pill_new_recursive(data, node->child_indices[!entering_positive], t0, maximum);
 +			result = collision_bsp_test_pill_new_recursive(data, COL_NODE_CHILD(node, !entering_positive), t0, maximum);
  
-@@ -1589,4 +1777,4 @@ static boolean collision_bsp_test_pill_new_recursive(
+@@ -1589,4 +1779,4 @@ static boolean collision_bsp_test_pill_new_recursive(
  
 -			data->last_plane_designator = entering_positive ? node->plane | LONG_MIN : node->plane & LONG_MAX;
 -			result |= collision_bsp_test_pill_new_recursive(data, node->child_indices[entering_positive], minimum, t1);
 +			data->last_plane_designator = entering_positive ? COL_NODE_PLANE(node) | LONG_MIN : COL_NODE_PLANE(node) & LONG_MAX;
 +			result |= collision_bsp_test_pill_new_recursive(data, COL_NODE_CHILD(node, entering_positive), minimum, t1);
  
-@@ -1595,3 +1783,3 @@ static boolean collision_bsp_test_pill_new_recursive(
+@@ -1595,3 +1785,3 @@ static boolean collision_bsp_test_pill_new_recursive(
  
 -		return collision_bsp_test_pill_new_recursive(data, node->child_indices[front], t0, t1);
 +		return collision_bsp_test_pill_new_recursive(data, COL_NODE_CHILD(node, front), t0, t1);

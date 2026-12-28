@@ -21,8 +21,8 @@ static int smoke_flips = SMOKE_FLIP;
 #define SMOKE_ON PORT_TIGHT(O_smoke_depth)
 #endif
 /* The switch is read once, at the start of a window (build_sprite_prepare_for_window): smoke_on holds for everything recorded and drawn in it, whatever the switch does meanwhile */
-struct smoke_sprite { short buffer; signed char x0, y0, x1, y1; float w; };	/* squares, both ends included */
-extern struct smoke_sprite smoke_sprites[SMOKE_SPRITES]; extern int smoke_count, smoke_ready, smoke_new_map, smoke_on; extern struct smoke_run { short first, last, count, squares; } smoke_runs[SMOKE_BUFFERS];	/* of each vertex buffer: where its sprites are among the others */
+struct smoke_sprite { short buffer; signed char x0, y0, x1, y1; signed char pixel; unsigned char near; float w; };	/* squares, both ends included; near: its nearest corner, in 255ths of w, the farthest; pixel: how many pixels a point of its picture covers, -1: too few for cloud_layers.h and of no interest here */
+extern struct smoke_sprite smoke_sprites[SMOKE_SPRITES]; extern int smoke_count, smoke_ready, smoke_new_map, smoke_on; extern struct smoke_run { short first, last, count, squares, small; } smoke_runs[SMOKE_BUFFERS];	/* of each vertex buffer: where its sprites are among the others; squares: together, small: those of sprites with pixel -1 */
 #ifdef SMOKE_DRAW
 #include "structures.h"
 #include "units.h"
@@ -35,7 +35,9 @@ extern long const *smoke_objects(long *count);	/* render_objects.c */
 extern int port_band_on;
 int smoke_said[8];		/* for looking at: groups all plain, in two parts, not at all; surfaces, objects, grids, no grid; draws of those in two parts */
 static float smoke_near[SMOKE_H][SMOKE_W] __attribute__((aligned(32)));		/* 1 / depth of the nearest thing that may be in a square, 0: nothing */
-static float smoke_reach; static int smoke_nx, smoke_ny, smoke_tile; static float smoke_per_tile;
+static float smoke_solid[SMOKE_H][SMOKE_W] __attribute__((aligned(32)));		/* 1 / depth of the farthest point of a wall or floor that fills the square, 0: none known. Sprites behind it cannot be seen */
+static float smoke_near_most[SMOKE_H], smoke_solid_most[SMOKE_H];		/* the largest number of each row */
+static float smoke_reach, smoke_far; static int smoke_nx, smoke_ny, smoke_tile; static float smoke_per_tile;
 /* What is looked for: things nearer than these sprites, where these sprites are. Of all sprites worth it, in cells of 4 x 4 squares: how far the farthest is, and the part of the picture they are in.
    A thing that is farther than all of them in its cells, or beside them, cannot change anything: most of the level and of the objects goes here, before it is looked at closely. */
 static struct { __m128 m[4], a[3], n[4], b[3], ball[2]; float deep[SMOKE_H / 4][SMOKE_W / 4]; float mx, my, row[4]; } smoke_want __attribute__((aligned(32)));
@@ -81,7 +83,7 @@ static void smoke_mark(int x0, int y0, int x1, int y1, float q)
 	for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) if (smoke_near[y][x] < q) smoke_near[y][x] = q;
 }
 /* one triangle of the level: x, y, w of its corners. Cut off just in front of the eye; then every square, two pixels larger on each side, that lies on the inner side of all its edges */
-static void smoke_triangle(float const v[3][3])
+static void smoke_triangle(float const v[3][3], int solid)
 {
 	float p[4][3], a, b, c, qmin = 1e9f, qmax = 0.f, top = 1e9f, bottom = -1e9f, left = 1e9f, right = -1e9f, det; int i, n = 0, x, y, x0, x1, y0, y1; float const near_w = .05f, w2 = PORT_OUT_W * .5f, h2 = PORT_OUT_H * .5f, tile = smoke_tile;
 
@@ -132,7 +134,43 @@ static void smoke_triangle(float const v[3][3])
 			for (i = 0; i < 4; i++) edge[i] = _mm_add_ps(edge[i], down[i]);
 			q = _mm_add_ps(q, q_down);
 		}
+		if (!solid || !port_opt[O_covered_effects] || det < 0.f || right - left < tile || bottom - top < tile) return;		/* seen from behind it is not drawn */
+		for (i = 0; i < n; i++)		/* once more for the squares that lie inside with all of their corners */
+		{
+			float const *s = p[i], *e = p[i + 1 == n ? 0 : i + 1]; float ea = (s[1] - e[1]) * side, eb = (e[0] - s[0]) * side, ec = ea * (at_x - s[0]) + eb * (at_y - s[1]);
+			ec += MIN(-ea, ea * (tile + 1.f)) + MIN(-eb, eb * (tile + 1.f)) - .01f;
+			edge[i] = _mm_add_ps(_mm_set1_ps(ec), _mm_mul_ps(_mm_set1_ps(ea * tile), up));
+		}
+		q = _mm_add_ps(_mm_set1_ps(c + a * at_x + b * at_y + MIN(-a, a * (tile + 1.f)) + MIN(-b, b * (tile + 1.f))), _mm_mul_ps(_mm_set1_ps(a * tile), up));
+		for (y = y0; y <= y1; y++)
+		{
+			__m128 e0 = edge[0], e1 = edge[1], e2 = edge[2], e3 = edge[3], k = q; float *to = smoke_solid[y];
+			for (x = x0; x <= x1; x += 4)
+			{
+				__m128 in = _mm_min_ps(_mm_min_ps(e0, e1), _mm_min_ps(e2, e3));
+				_mm_store_ps(to + x, _mm_max_ps(_mm_load_ps(to + x), _mm_min_ps(k, _mm_mul_ps(in, much))));
+				e0 = _mm_add_ps(e0, step[0]); e1 = _mm_add_ps(e1, step[1]); e2 = _mm_add_ps(e2, step[2]); e3 = _mm_add_ps(e3, step[3]); k = _mm_add_ps(k, q_step);
+			}
+			for (i = 0; i < n; i++) edge[i] = _mm_add_ps(edge[i], down[i]);
+			q = _mm_add_ps(q, q_down);
+		}
 	}
+}
+/* bits of row y where the sprite cannot be seen; from smoke_covers */
+static __inline unsigned long smoke_hidden(struct smoke_sprite const *s, int y, float w)
+{
+	__m128 const near_w = _mm_set1_ps(w), one = _mm_set1_ps(1.f); unsigned long bits = 0; int x;
+	for (x = s->x0 >> 2; x <= s->x1 >> 2; x++) bits |= (unsigned long)_mm_movemask_ps(_mm_sub_ps(one, _mm_mul_ps(_mm_load_ps(smoke_solid[y] + x * 4), near_w))) << x * 4;
+	return bits;
+}
+/* how near the sprite can come at most, less a little; 0 or less: it is not worth looking */
+static __inline float smoke_covers(struct smoke_sprite const *s, struct transparent_geometry_group const *g)
+{
+	struct shader_effect const *e = (struct shader_effect const *)g->shader; float w;
+	if (!port_opt[O_covered_effects] || !(s->w < 1e8f)) return 0.f;
+	w = s->w * s->near * (.99f / 255.f) - .02f;
+	if (e->effect.secondary_map.index != NONE) w -= fabsf((e->effect.zsprite_radius_scale != 0.f ? e->effect.zsprite_radius_scale : 1.f) * e->effect.secondary_map_radius);		/* the replaced depth */
+	return w;
 }
 /* Large things (ships, vehicles, weapons with their generous spheres) by a box around what hangs on each of their bones. The boxes are found out from the model's corners the first
    time one is near, a few hundred corners per picture; until then the sphere counts. */
@@ -249,7 +287,7 @@ static void smoke_bone(struct smoke_box const *b, real_matrix4x3 const *bone, fl
 	}
 	for (i = 0; i < 6; i++)
 	{
-		float t[3][3]; memcpy(t[0], v[side[i][0]], 12); memcpy(t[1], v[side[i][1]], 12); memcpy(t[2], v[side[i][2]], 12); smoke_triangle(t); memcpy(t[1], v[side[i][3]], 12); smoke_triangle(t);
+		float t[3][3]; memcpy(t[0], v[side[i][0]], 12); memcpy(t[1], v[side[i][1]], 12); memcpy(t[2], v[side[i][2]], 12); smoke_triangle(t, 0); memcpy(t[1], v[side[i][3]], 12); smoke_triangle(t, 0);
 	}
 }
 /* flags and antennas are solid; lightning, glows and beams leave no depth */
@@ -313,6 +351,13 @@ static void smoke_object(long index, float const m[3][4], float sx, float sy, lo
    matter are opened. Which vertices a surface uses: from the materials, which are in the order of the surfaces; where each begins is kept here. */
 enum { SMOKE_MATERIALS = 512 };
 static struct smoke_material { long first; unsigned long vertices; } smoke_materials[SMOKE_MATERIALS + 2]; static int smoke_material_count; static struct structure_bsp const *smoke_bsp; static long smoke_bsp_mark;
+static int smoke_opaque(struct structure_material const *m)		/* a wall without holes that is always there */
+{
+	struct shader_environment const *s;
+	if (m->shader.index == NONE || m->breakable_surface_index != NONE) return 0;
+	s = (struct shader_environment const *)shader_definition_get(m->shader.index);
+	return ((struct shader const *)s)->base.type == _shader_type_environment && !TEST_FLAG(s->environment.flags, _shader_environment_alpha_tested_bit);
+}
 static int smoke_materials_get(struct structure_bsp *bsp)
 {
 	static long marks; long l, i; int n = 0;
@@ -324,10 +369,10 @@ static int smoke_materials_get(struct structure_bsp *bsp)
 		for (i = 0; i < map->materials.count; i++, material++)
 		{
 			if (n + 2 > SMOKE_MATERIALS || (n && material->first_surface_index < smoke_materials[n - 1].first)) return 0;
-			smoke_materials[n].first = material->first_surface_index;		/* the lowest bit: vertices of 56 bytes, not 32 */
+			smoke_materials[n].first = material->first_surface_index;		/* the lowest bit: vertices of 56 bytes, not 32; the next: opaque */
 			if (material->vertices.type != _rasterizer_vertex_type_environment_compressed && material->vertices.type != _rasterizer_vertex_type_environment_uncompressed) return 0;
 			if (!material->vertices.hardware_format) return 0;
-			smoke_materials[n++].vertices = (unsigned long)material->vertices.hardware_format | (material->vertices.type != _rasterizer_vertex_type_environment_compressed);
+			smoke_materials[n++].vertices = (unsigned long)material->vertices.hardware_format | (material->vertices.type != _rasterizer_vertex_type_environment_compressed) | (smoke_opaque(material) ? 2 : 0);
 			smoke_materials[n].first = material->first_surface_index + material->surface_count; smoke_materials[n].vertices = 0;		/* none: not drawn. The next one takes its place if it follows at once */
 			if (i + 1 < map->materials.count ? material[1].first_surface_index != smoke_materials[n].first : 1) n++;
 		}
@@ -339,7 +384,7 @@ static __inline __m128 smoke_corner(float const *p)
 {
 	return _mm_add_ps(_mm_add_ps(_mm_mul_ps(smoke_want.m[0], _mm_set1_ps(p[0])), _mm_mul_ps(smoke_want.m[1], _mm_set1_ps(p[1]))), _mm_add_ps(_mm_mul_ps(smoke_want.m[2], _mm_set1_ps(p[2])), smoke_want.m[3]));
 }
-static void smoke_surface(float const *const *p)
+static void smoke_surface(float const *const *p, int solid)
 {
 	__m128 v[3], low, high; float t[3][3], l[4], h[4], n, f; int i;
 	{	/* how far first: most are farther than all of it */
@@ -354,11 +399,11 @@ static void smoke_surface(float const *const *p)
 		if (!smoke_matters(l[0] * (l[0] < 0.f ? n : f), l[1] * (l[1] < 0.f ? n : f), h[0] * (h[0] > 0.f ? n : f), h[1] * (h[1] > 0.f ? n : f), l[2] * .999f)) return;
 	}
 	for (i = 0; i < 3; i++) { _mm_storeu_ps(l, v[i]); t[i][0] = l[0]; t[i][1] = l[1]; t[i][2] = l[2]; }
-	smoke_triangle(t);
+	smoke_triangle(t, solid);
 }
 static int smoke_level(void)
 {
-	static unsigned short list[SMOKE_SURFACES + 16]; enum { AHEAD = 6 }; float const *corner[8][3]; unsigned short const (*surfaces)[3]; long base = 0;
+	static unsigned short list[SMOKE_SURFACES + 16]; enum { AHEAD = 6 }; float const *corner[8][3]; int solid[8]; unsigned short const (*surfaces)[3]; long base = 0;
 	struct structure_bsp *bsp = global_structure_bsp_get(); unsigned short const *flags = (unsigned short const *)render.environment_surface_flags; int c, count = 0, i, k = 0; long last[64]; short near_clusters[MAXIMUM_CLUSTERS_PER_STRUCTURE], near_count; struct render_frustum const *f = &render.frustum;
 	struct smoke_material const *material = smoke_materials;
 
@@ -401,7 +446,7 @@ static int smoke_level(void)
 	/* the corners of a surface are asked for AHEAD surfaces early */
 	for (i = 0; i < count + AHEAD; i++)
 	{
-		if (i >= AHEAD && corner[(i - AHEAD) & 7][0]) smoke_surface(corner[(i - AHEAD) & 7]);
+		if (i >= AHEAD && corner[(i - AHEAD) & 7][0]) smoke_surface(corner[(i - AHEAD) & 7], solid[(i - AHEAD) & 7]);
 		if (i < count)
 		{
 			long s = list[i]; unsigned long size, vertices;
@@ -413,7 +458,7 @@ static int smoke_level(void)
 				material = smoke_materials + low;
 			}
 			if (!material->vertices) { corner[i & 7][0] = 0; continue; }
-			vertices = 0x80000000 | ((unsigned long const *)(material->vertices & ~1))[1]; size = material->vertices & 1 ? 56 : 32;
+			vertices = 0x80000000 | ((unsigned long const *)(material->vertices & ~3))[1]; solid[i & 7] = material->vertices & 2; size = material->vertices & 1 ? 56 : 32;
 			for (k = 0; k < 3; k++) { corner[i & 7][k] = (float const *)(vertices + surfaces[s][k] * size); _mm_prefetch((char const *)corner[i & 7][k], _MM_HINT_T0); }
 		}
 	}
@@ -437,6 +482,7 @@ static void smoke_look(void)
 		for (i = 0; i < smoke_count; i++)
 		{
 			struct smoke_sprite const *p = &smoke_sprites[i]; int area = (p->x1 - p->x0) * (p->y1 - p->y0);		/* one less each way: about what is covered */
+			if (p->pixel < 0) continue;
 			if (p->x1 > p->x0 && p->y1 > p->y0 && p->w < 24.f && smoke_runs[p->buffer].squares >= SMOKE_SQUARES) { bin[(int)p->w] += area; all += area; }
 		}
 		if (all < SMOKE_WORTH) return;
@@ -444,7 +490,7 @@ static void smoke_look(void)
 		if (smoke_rest) { smoke_rest--; return; }		/* the last time it brought nothing: not in every picture then */
 #endif
 		for (i = 0; i < 24 && sum * 100 < all * SMOKE_FAR; i++) sum += bin[i];
-		for (n = 0; n < smoke_count; n++) if (smoke_sprites[n].w < i) far_w = MAX(far_w, smoke_sprites[n].w);
+		for (n = 0; n < smoke_count; n++) if (smoke_sprites[n].w < i && smoke_sprites[n].pixel >= 0) far_w = MAX(far_w, smoke_sprites[n].w);
 	}
 	if (smoke_new_map) { smoke_new_map = 0; smoke_model_count = smoke_box_count = 0; memset(smoke_kinds, 0, sizeof smoke_kinds); }
 	for (j = 0; j < 3; j++) for (i = 0; i < 4; i++)
@@ -454,15 +500,19 @@ static void smoke_look(void)
 	}
 	for (k = 0; ; k++)
 	{
-		smoke_reach = far_w * 1.02f + .05f; memset(smoke_near, 0, smoke_ny * sizeof *smoke_near);
+		smoke_far = far_w; smoke_reach = far_w * 1.02f + .05f; memset(smoke_near, 0, smoke_ny * sizeof *smoke_near); memset(smoke_solid, 0, smoke_ny * sizeof *smoke_solid);
 		/* where they are */
 		memset(smoke_want.deep, 0, sizeof smoke_want.deep);
 		for (n = 0; n < smoke_count; n++)
 		{
-			struct smoke_sprite const *p = &smoke_sprites[n]; float w = p->w * 1.02f + .04f; int x, y;
-			if (!(p->w <= far_w) || smoke_runs[p->buffer].squares < SMOKE_SQUARES) continue;
+			struct smoke_sprite const *p = &smoke_sprites[n]; int y; static int const ones[24] = { 0, 0, 0, 0, 0, 0, 0, 0, -1, -1, -1, -1, -1, -1, -1, -1 }; float const *a = (float const *)ones + 8 - (p->x0 >> 2), *b = (float const *)ones + 15 - (p->x1 >> 2); __m128 const w = _mm_set1_ps(p->w * 1.02f + .04f); typedef char eight_cells[SMOKE_W == 32 ? 1 : -1];
+			if (p->pixel < 0 || !(p->w <= far_w) || smoke_runs[p->buffer].squares < SMOKE_SQUARES) continue;
 			x0 = MIN(x0, p->x0); x1 = MAX(x1, p->x1); y0 = MIN(y0, p->y0); y1 = MAX(y1, p->y1);
-			for (y = p->y0 >> 2; y <= p->y1 >> 2; y++) for (x = p->x0 >> 2; x <= p->x1 >> 2; x++) if (smoke_want.deep[y][x] < w) smoke_want.deep[y][x] = w;
+			if (p->x1 < p->x0 || p->y1 < p->y0) continue;
+			{	/* a row of cells at once: w from x0 to x1, 0 beside it */
+				__m128 const left = _mm_and_ps(w, _mm_and_ps(_mm_loadu_ps(a), _mm_loadu_ps(b))), right = _mm_and_ps(w, _mm_and_ps(_mm_loadu_ps(a + 4), _mm_loadu_ps(b + 4)));
+				for (y = p->y0 >> 2; y <= p->y1 >> 2; y++) { float *to = smoke_want.deep[y]; _mm_store_ps(to, _mm_max_ps(_mm_load_ps(to), left)); _mm_store_ps(to + 4, _mm_max_ps(_mm_load_ps(to + 4), right)); }
+			}
 		}
 		if (x1 < x0) return;
 		smoke_want.mx = PORT_OUT_W * .125f * smoke_per_tile; smoke_want.my = PORT_OUT_H * .125f * smoke_per_tile;
@@ -496,24 +546,33 @@ static void smoke_look(void)
 		if (i + 3 < n) { struct object_datum const *o = object_get(objects[i + 3]); _mm_prefetch((char const *)o, _MM_HINT_T0); _mm_prefetch((char const *)&o->object.bounding_sphere_center, _MM_HINT_T0); _mm_prefetch((char const *)&o->object.first_child_object_index, _MM_HINT_T0); }
 		smoke_object(objects[i], m, fabsf(f->projection_matrix[0][0]), fabsf(f->projection_matrix[1][1]), skip);
 	}
+	for (k = 0; k < smoke_ny; k++)
+	{
+		__m128 a = _mm_load_ps(smoke_near[k]), b = _mm_load_ps(smoke_solid[k]);
+		for (j = 4; j < SMOKE_W; j += 4) { a = _mm_max_ps(a, _mm_load_ps(smoke_near[k] + j)); b = _mm_max_ps(b, _mm_load_ps(smoke_solid[k] + j)); }
+		a = _mm_max_ps(a, _mm_movehl_ps(a, a)); b = _mm_max_ps(b, _mm_movehl_ps(b, b)); smoke_near_most[k] = _mm_cvtss_f32(_mm_max_ss(a, _mm_shuffle_ps(a, a, 1))); smoke_solid_most[k] = _mm_cvtss_f32(_mm_max_ss(b, _mm_shuffle_ps(b, b, 1)));
+	}
 	smoke_said[5]++; smoke_ready = smoke_tried = 1;
 #ifdef SMOKE_AT_ONCE
 	smoke_dbg[31].i = smoke_count;
 #endif
 }
 enum { SMOKE_RECTS = 32 };
-static long smoke_rect[2][SMOKE_RECTS][4]; static int smoke_rects[2];		/* [0] with the depth replaced, [1] plainly */
+static long smoke_rect[3][SMOKE_RECTS][4]; static int smoke_rects[3];		/* [0] with the depth replaced, [1] plainly, [2] cloud_layers.h */
 static void smoke_add(int kind, int x0, int y0, int x1, int y1)		/* squares, both ends included */
 {
 	long *r = smoke_rect[kind][smoke_rects[kind]++];
 	r[0] = x0 * smoke_tile; r[1] = y0 * smoke_tile; r[2] = MIN((x1 + 1) * smoke_tile, PORT_OUT_W) - 1; r[3] = MIN((y1 + 1) * smoke_tile, PORT_OUT_H) - 1;
 }
-/* 0: as ever, 1: all of it plainly, 2: in two parts */
+#ifndef PORT_PLAYER
+__attribute__((used)) volatile short smoke_shares[1024][4];
+#endif
+/* 0: as ever, 1: all of it plainly, 2: in two parts, 3: nothing of it can be seen */
 static int smoke_plan(struct transparent_geometry_group const *group)
 {
 	struct smoke_run const *run; unsigned long plain[SMOKE_H], deep[SMOKE_H], rest = 0; int i, k, x, y, n = 0, some = 0, y0 = SMOKE_H, y1 = -1; __m128 const one = _mm_set1_ps(1.f);
 
-	if (!smoke_on || !smoke_count || smoke_ready < 0 || !port_full_window() || port_block || port_band_on || port_opt[O_test_effect_groups] || group->triangle_buffer || group->vertex_buffers || group->dynamic_triangle_buffer_index != -4) return 0;
+	if (!smoke_on || !smoke_count || smoke_ready < 0 || !port_full_window() || port_block || port_band_on || group->triangle_buffer || group->vertex_buffers || group->dynamic_triangle_buffer_index != -4) return 0;
 	if (TEST_FLAG(group->geometry_flags, _rasterizer_geometry_first_person_bit) || TEST_FLAG(group->geometry_flags, _rasterizer_geometry_no_zbuffer_bit)) return 0;
 	if ((unsigned long)group->dynamic_vertex_buffer_index >= SMOKE_BUFFERS) return 0;
 	run = &smoke_runs[group->dynamic_vertex_buffer_index];
@@ -523,27 +582,32 @@ static int smoke_plan(struct transparent_geometry_group const *group)
 	/* one bit per square: under a sprite where the scene is behind, and where perhaps it is not */
 	for (i = run->first; i <= run->last; i++) if (smoke_sprites[i].buffer == group->dynamic_vertex_buffer_index)
 	{
-		struct smoke_sprite const *s = &smoke_sprites[i]; float w = s->w * 1.01f + .02f; __m128 far_w = _mm_set1_ps(w); unsigned long under;
+		struct smoke_sprite const *s = &smoke_sprites[i]; float w = s->w * 1.01f + .02f, hide = smoke_covers(s, group); __m128 far_w = _mm_set1_ps(w); unsigned long under, all;
 		n++; if (s->x1 < s->x0 || s->y1 < s->y0) continue;
-		under = (0xffffffff >> (31 - s->x1)) & (0xffffffff << s->x0);
+		all = under = (0xffffffff >> (31 - s->x1)) & (0xffffffff << s->x0);
 		if (y1 < 0) { y0 = y1 = s->y0; plain[y0] = deep[y0] = 0; }
 		while (y0 > s->y0) { y0--; plain[y0] = deep[y0] = 0; }
 		while (y1 < s->y1) { y1++; plain[y1] = deep[y1] = 0; }
-		if (!(w < smoke_reach)) { for (y = s->y0; y <= s->y1; y++) deep[y] |= under; continue; }
+		if (!(w < smoke_reach)) { for (y = s->y0; y <= s->y1; y++) deep[y] |= hide > 0.f && smoke_solid_most[y] * hide > 1.f ? all & ~smoke_hidden(s, y, hide) : all; continue; }
 		for (y = s->y0; y <= s->y1; y++)
 		{
 			unsigned long behind = 0;
-			plain[y] |= under; if (!(under & ~deep[y])) continue;		/* nothing left to find out here */
+			under = hide > 0.f && smoke_solid_most[y] * hide > 1.f ? all & ~smoke_hidden(s, y, hide) : all;
+			plain[y] |= under; if (!(under & ~deep[y]) || smoke_near_most[y] * w < 1.f) continue;		/* nothing left to find out here */
 			for (x = s->x0 >> 2; x <= s->x1 >> 2; x++) behind |= (unsigned long)_mm_movemask_ps(_mm_sub_ps(_mm_mul_ps(_mm_load_ps(smoke_near[y] + x * 4), far_w), one)) << x * 4;
 			deep[y] |= under & ~behind;
 		}
 	}
 	if (n * 2 != group->triangle_count || y1 < 0) return 0;
+#ifndef PORT_PLAYER
+	{ extern volatile short smoke_shares[1024][4]; volatile short *t = smoke_shares[group->dynamic_vertex_buffer_index]; int j; t[0] = run->squares; t[1] = t[2] = 0; t[3] = n; for (j = y0; j <= y1; j++) { t[1] += __builtin_popcountl(plain[j] & ~deep[j]); t[2] += __builtin_popcountl(deep[j]); } }
+#endif
 	for (y = y0; y <= y1; y++) { plain[y] &= ~deep[y]; rest |= deep[y]; some |= plain[y] != 0; }
+	if (!rest && !some) { smoke_said[0]++; smoke_saved += run->squares; return 3; }
 	if (!rest) { smoke_said[0]++; smoke_saved += run->squares; return 1; }
 	for (y = y0, k = i = 0; y <= y1 && some; y++) { unsigned long bits; for (bits = plain[y]; bits; bits &= bits - 1) k++; for (bits = deep[y]; bits; bits &= bits - 1) i++; }
-	if (k < 4) return 0;
-	smoke_saved += run->squares * k / (k + i);
+	if (k < 4 && !port_opt[O_covered_effects]) return 0;
+	if (k) smoke_saved += run->squares * k / (k + i);
 	/* rectangles: from the first square that is left as far right, then as far down as it goes, over squares without any sprite too */
 	smoke_rects[0] = smoke_rects[1] = 0;
 	for (k = 0; k < 2; k++)
@@ -571,6 +635,14 @@ static void smoke_windows(long const (*r)[4], int count, unsigned long modes)
 	*p++ = 0x2002e0; for (k = 0; k < 8; k++) *p++ = r[k < count ? k : 0][1] | r[k < count ? k : 0][3] << 16;
 	*d = (unsigned long)p;
 }
+/* the whole picture again */
+static void smoke_windows_whole(void)
+{
+	unsigned long *d = *(unsigned long **)0x192390, *p = ((unsigned long *(__stdcall *)(void *))0x188660)(d); int i;
+	*p++ = 0x2002c0; *p++ = (PORT_OUT_W - 1) << 16; for (i = 0; i < 7; i++) *p++ = 0;
+	*p++ = 0x2002e0; *p++ = (PORT_OUT_H - 1) << 16; for (i = 0; i < 7; i++) *p++ = 0;
+	*d = (unsigned long)p;
+}
 /* Direct3D has the pixel program with the replaced depth: it sends that with the first draw and nothing more with the ones after */
 static void smoke_draw(struct transparent_geometry_group const *group)
 {
@@ -581,9 +653,7 @@ static void smoke_draw(struct transparent_geometry_group const *group)
 		rasterizer_transparent_geometry_group_draw__internal(group, FALSE);
 	}
 	d = *(unsigned long **)0x192390; p = ((unsigned long *(__stdcall *)(void *))0x188660)(d);
-	*p++ = 0x41e70; *p++ = 0x54421;
-	*p++ = 0x2002c0; *p++ = (PORT_OUT_W - 1) << 16; for (i = 0; i < 7; i++) *p++ = 0;
-	*p++ = 0x2002e0; *p++ = (PORT_OUT_H - 1) << 16; for (i = 0; i < 7; i++) *p++ = 0;
-	*d = (unsigned long)p;
+	*p++ = 0x41e70; *p++ = 0x54421; *d = (unsigned long)p;
+	smoke_windows_whole();
 }
 #endif

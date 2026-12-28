@@ -184,16 +184,55 @@ static __forceinline long port_tree_start(float x, float y, float z, float reach
 /* bsp3d_test_point from the root of the level's tree */
 long port_tree_point(real_point3d const *point)
 {
-	unsigned long child = 0; float const x = point->x, y = point->y, z = point->z;
+	unsigned long child = POINT_STARTS(2) ? port_tree_start(point->x, point->y, point->z, 0.f) : 0; float const x = point->x, y = point->y, z = point->z;
 
-	do
+	while (!(child & PORT_TREE_LEAF))
 	{
 		struct port_tree_node const *n = (struct port_tree_node const *)((char const *)port_tree + child * 8);
 
 		_mm_prefetch((char const *)n + 32, _MM_HINT_T0);
 		child = n->child[n->i * x + n->j * y + n->k * z - n->d >= 0.f] & PORT_TREE_CHILD;
 	}
-	while (!(child & PORT_TREE_LEAF));
+	return child == PORT_TREE_SOLID ? NONE : (long)(child & 0xffff);
+}
+/* a plane whose number does not fit: only the leaf, nothing is noted */
+static __attribute__((noinline)) long port_tree_point_far(real_point3d const *point, float sizes[3], long noted[2])
+{
+	sizes[0] = sizes[1] = sizes[2] = 0.f; noted[0] = noted[1] = -1;
+	return port_tree_point(point);
+}
+/* see point_starts.h */
+long port_tree_point_near(real_point3d const *point, float sizes[3], long noted[2])
+{
+	float const x = point->x, y = point->y, z = point->z; float nearest = 60.f, second = 60.f, third = 60.f, skipped; long plane0 = -1, plane1 = -1; unsigned long child = port_tree_start(x, y, z, 0.f);
+
+	if (child)
+	{	/* from the middle of the cube to the planes above it: more than 1.5 (port_tree_start_new) */
+		float dx = x - _mm_cvtss_si32(_mm_set_ss(x)), dy = y - _mm_cvtss_si32(_mm_set_ss(y)), dz = z - _mm_cvtss_si32(_mm_set_ss(z));
+		skipped = 1.5f - __builtin_sqrtf(dx * dx + dy * dy + dz * dz);
+	}
+	else skipped = 60.f;
+
+	while (!(child & PORT_TREE_LEAF))
+	{
+		struct port_tree_node const *n = (struct port_tree_node const *)((char const *)port_tree + child * 8); float d, size; int front;
+
+		_mm_prefetch((char const *)n + 32, _MM_HINT_T0);
+		d = n->i * x + n->j * y + n->k * z - n->d; size = __builtin_fabsf(d); front = d >= 0.f;
+		child = n->child[front] & PORT_TREE_CHILD;
+		if (size < third)
+		{
+			long plane = n->child[0] >> 24 | n->child[1] >> 24 << 8;
+
+			if (plane > 0x7fff) return port_tree_point_far(point, sizes, noted);
+			plane |= (long)front << 15;
+			if (size < nearest) { third = second; second = nearest; plane1 = plane0; nearest = size; plane0 = plane; }
+			else if (size < second) { third = second; second = size; plane1 = plane; }
+			else third = size;
+		}
+	}
+	sizes[0] = nearest < skipped ? nearest : skipped; sizes[1] = second; sizes[2] = third < skipped ? third : skipped;
+	noted[0] = plane0; noted[1] = plane1 < 0 ? plane0 : plane1;
 	return child == PORT_TREE_SOLID ? NONE : (long)(child & 0xffff);
 }
 int port_tree_there(void) { return FAST_WALK && FAST_WALK_TABLE && port_tree_use(global_collision_bsp); }

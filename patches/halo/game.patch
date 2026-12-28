@@ -201,9 +201,14 @@ index 7edc7cb34d458855b7d03c0491cb75e734e1a171..2a678dadce6336b9e978e94554b26d9e
 +}
 +#endif
 diff --git a/source/game/game.c b/source/game/game.c
-index 5640df257ee2b4963b0dd9d3224a1e36cf1eb27e..08455d1158e51b0603ed45dc4a219a84a9e6afe8 100644
+index 5640df257ee2b4963b0dd9d3224a1e36cf1eb27e..9378d42205e810ba88f7c010cb145fbd337deb72 100644
 --- a/source/game/game.c
 +++ b/source/game/game.c
+@@ -469,3 +469,3 @@ void game_frame(
+ 	widgets_update(game_dt);
+-	game_sound_update(game_dt);
++	if (port_sound_manager_turn()) game_sound_update(game_dt);
+ 	scenario_frame_update(game_dt);
 @@ -528,9 +528,10 @@ void game_tick(
  	game_allegiance_update();
 -	units_update();

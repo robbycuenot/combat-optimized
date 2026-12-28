@@ -198,15 +198,79 @@ index a5bdc99fef155a183fa72800cfe1e97c4b6ee8e7..04b6a8e8b2007f3038afc3ebe6aaa4e6
 +	half_width = viewport_width / viewport_height * PORT_WIDE * half_width;
  	x_scale = 1.f / (half_width * tangent_value);
 diff --git a/source/render/render_contrails.c b/source/render/render_contrails.c
-index c0421b700dc5f89bff027af315a095b45c886b37..ccb563fa1b332703c9974cd5d9e88e98d126da8e 100644
+index c0421b700dc5f89bff027af315a095b45c886b37..e90126d36c98f70614a5f07384c980259082f919 100644
 --- a/source/render/render_contrails.c
 +++ b/source/render/render_contrails.c
-@@ -172,2 +172,4 @@ static void render_contrail(
+@@ -116,2 +116,51 @@ __inline real contrail_fade(
+ 
++/* the trail is out of the picture: a box around its points, widened by half of the largest width that any of its states can have. And the middle of its points, as below */
++static boolean render_contrail_out_of_view(
++	struct contrail_datum const *contrail,
++	struct contrail_definition const *definition,
++	short instance_index,
++	real_point3d *centroid)
++{
++	real_rectangle3d box = {1e30f, -1e30f, 1e30f, -1e30f, 1e30f, -1e30f};
++	real width = 0.f, density = 1.f;
++	long point_index;
++	short state_index;
++
++	/* most trails are in the picture, and so is their first point: that is soon known */
++	if (render_frustum_sphere_visible(&render.frustum, &contrail_point_get(contrail->first_contrail_point_indices[instance_index])->position, 0.f)) return FALSE;
++
++	for (state_index = 0; state_index < definition->states.count; state_index++)
++	{
++		real state_width = (real)fabs(TAG_BLOCK_GET_ELEMENT(&definition->states, state_index, struct contrail_point_state)->width);
++
++		if (state_width > width) width = state_width;
++	}
++
++	*centroid = *global_origin3d;
++	for (point_index = contrail->first_contrail_point_indices[instance_index]; point_index != NONE;)
++	{
++		struct contrail_point_datum const *point = contrail_point_get(point_index);
++		real point_density = (real)fabs(point->density);
++
++		centroid->x += point->position.x;
++		centroid->y += point->position.y;
++		centroid->z += point->position.z;
++		if (!(point->position.x >= box.x0)) box.x0 = point->position.x;
++		if (!(point->position.x <= box.x1)) box.x1 = point->position.x;
++		if (!(point->position.y >= box.y0)) box.y0 = point->position.y;
++		if (!(point->position.y <= box.y1)) box.y1 = point->position.y;
++		if (!(point->position.z >= box.z0)) box.z0 = point->position.z;
++		if (!(point->position.z <= box.z1)) box.z1 = point->position.z;
++		if (point_density > density) density = point_density;
++		point_index = point->next_contrail_point_index;
++	}
++
++	scale_vector3d((real_vector3d *)centroid, 1.f / contrail->contrail_point_counts[instance_index], (real_vector3d *)centroid);
++	width = 0.51f * width * density + 0.02f;
++	box.x0 -= width; box.y0 -= width; box.z0 -= width;
++	box.x1 += width; box.y1 += width; box.z1 += width;
++
++	return !render_frustum_cube_visible(&render.frustum, &box, FALSE);
++}
++
+ static void render_contrail(
+@@ -130,2 +179,11 @@ static void render_contrail(
+ 	{
++		real_point3d middle;
++
++		if (port_opt[O_contrails_out_of_view] && render_contrail_out_of_view(contrail, contrail_definition, instance_index, &middle))
++		{	/* its place among the see-through things is still taken (the order of others equally far away depends on it), but there is nothing in it: rasterizer_transparent_geometry_draw passes it over */
++			rasterizer_dynamic_unlit_geometry_draw((struct shader const *)&contrail_definition->shader, bitmap, NULL, NONE, NONE, 0, &middle, 0);
++			rasterizer_globals.current_lock_operation = _rasterizer_lock_none;
++			return;
++		}
++
+ 		short segment_count = contrail->contrail_point_counts[instance_index] - 1;
+@@ -172,2 +230,4 @@ static void render_contrail(
  				real_vector3d normal;
 +				real_point3d corners[2];
 +				pixel32 color;
  				struct contrail_point_datum *point = contrail_point_get(point_index);
-@@ -188,2 +190,10 @@ static void render_contrail(
+@@ -188,2 +248,10 @@ static void render_contrail(
  
 +				if (point->next_contrail_point_index != NONE)
 +				{
@@ -217,14 +281,14 @@ index c0421b700dc5f89bff027af315a095b45c886b37..ccb563fa1b332703c9974cd5d9e88e98
 +				}
 +
  				rgbcolor.alpha = (state->color_upper_bound.alpha - state->color_lower_bound.alpha) * color_scale + state->color_lower_bound.alpha;
-@@ -244,6 +254,2 @@ static void render_contrail(
+@@ -244,6 +312,2 @@ static void render_contrail(
  				width *= 0.5f;
 -				vertices[0].texcoord.x = texture_u;
 -				vertices[0].texcoord.y = texture_v1;
 -				vertices[1].texcoord.x = texture_u;
 -				vertices[1].texcoord.y = texture_v0;
  				centroid.x += point->position.x;
-@@ -255,8 +261,8 @@ static void render_contrail(
+@@ -255,8 +319,8 @@ static void render_contrail(
  				case _contrail_render_type_vertical:
 -					vertices[0].position.x = point->position.x;
 -					vertices[0].position.y = point->position.y;
@@ -239,7 +303,7 @@ index c0421b700dc5f89bff027af315a095b45c886b37..ccb563fa1b332703c9974cd5d9e88e98
 +					corners[1].y = point->position.y;
 +					corners[1].z = point->position.z + width;
  
-@@ -300,8 +306,8 @@ static void render_contrail(
+@@ -300,8 +364,8 @@ static void render_contrail(
  					normalize2d(&vector);
 -					vertices[0].position.x = point->position.x - vector.i * width;
 -					vertices[0].position.y = point->position.y - vector.j * width;
@@ -254,7 +318,7 @@ index c0421b700dc5f89bff027af315a095b45c886b37..ccb563fa1b332703c9974cd5d9e88e98
 +					corners[1].y = vector.j * width + point->position.y;
 +					corners[1].z = point->position.z;
  
-@@ -342,8 +348,8 @@ static void render_contrail(
+@@ -342,8 +406,8 @@ static void render_contrail(
  					normalize3d(&vector);
 -					vertices[0].position.x = point->position.x - vector.i * width;
 -					vertices[0].position.y = point->position.y - vector.j * width;
@@ -269,7 +333,7 @@ index c0421b700dc5f89bff027af315a095b45c886b37..ccb563fa1b332703c9974cd5d9e88e98
 +					corners[1].y = vector.j * width + point->position.y;
 +					corners[1].z = vector.k * width + point->position.z;
  
-@@ -366,4 +372,19 @@ static void render_contrail(
+@@ -366,4 +430,19 @@ static void render_contrail(
  				rgbcolor.alpha = PIN(rgbcolor.alpha, 0.f, 1.f);
 -				vertices[1].color = real_argb_color_to_pixel32(&rgbcolor);
 -				vertices[0].color = vertices[1].color;
@@ -291,7 +355,7 @@ index c0421b700dc5f89bff027af315a095b45c886b37..ccb563fa1b332703c9974cd5d9e88e98
 +				vertices[1].texcoord.y = texture_v0;
 +				vertices[1].color = color;
  				texture_u += texture_u_delta;
-@@ -374,16 +395,2 @@ static void render_contrail(
+@@ -374,16 +453,2 @@ static void render_contrail(
  
 -			vertices -= vertex_count;
 -
@@ -344,7 +408,7 @@ index a113c41caaec569d9b39246a4fad0c5c82cd9a39..67ff628d1d1ac123279b4c03796e572c
 +			node_index = COL_NODE_CHILD(node, front);
  		}
 diff --git a/source/render/render_objects.c b/source/render/render_objects.c
-index 24d24f4989524c3ab2eed35f94618f6f0acdbc4f..ff5b8227c371aca91f27eae455eeab27737bb425 100644
+index 24d24f4989524c3ab2eed35f94618f6f0acdbc4f..96c25e29d67f8675103c18b22b5eab0aade98503 100644
 --- a/source/render/render_objects.c
 +++ b/source/render/render_objects.c
 @@ -30,2 +30,4 @@ RENDER_OBJECTS.C
@@ -357,11 +421,16 @@ index 24d24f4989524c3ab2eed35f94618f6f0acdbc4f..ff5b8227c371aca91f27eae455eeab27
 -#define OBJECT_SHADOW_MINIMUM_PIXELS 30.f					/* fake name */
 +#define OBJECT_SHADOW_MINIMUM_PIXELS (float)(port_opt[O_shadow_least_pixels] << port_level)					/* fake name */
  #define OBJECT_SHADOW_FADE_PIXELS 15.f						/* fake name */
-@@ -103,2 +105,3 @@ static real object_get_level_of_detail_pixels(long object_index);
+@@ -57,2 +59,4 @@ enum
+ 
++#include "port/models/model_groups.h"
++
+ /* ---------- structures */
+@@ -103,2 +107,3 @@ static real object_get_level_of_detail_pixels(long object_index);
  static boolean render_object_shadow_begin(struct object_render_data *data, real lod);
 +extern boolean lamp_shadow_of(long object, real_matrix4x3 const *matrix, real radius), lamp_shadow_listed(void); extern void lamp_shadow_over(void); extern int lamp_shade; extern boolean lamp_shadow_seen(real_point3d const *centre, real radius, real_rectangle3d const *box, short plane_count, real_plane3d const *planes); extern int port_full_window(void);		/* structure_render.c, output.h */
  static void bounding_planes_from_point_and_normal(real_vector3d const *n, real_point3d const *p, real_plane3d *lb, real_plane3d *ub);
-@@ -128,2 +131,10 @@ static struct render_object_globals render_object_globals;
+@@ -128,2 +133,10 @@ static struct render_object_globals render_object_globals;
  
 +static long port_camera_unit;		/* the unit of this window's player, looked up once for all objects */
 +static long port_known_object;		/* the object whose size on the screen was worked out last, for this very drawing */
@@ -372,7 +441,7 @@ index 24d24f4989524c3ab2eed35f94618f6f0acdbc4f..ff5b8227c371aca91f27eae455eeab27
 +static long port_shadowed_objects[MAXIMUM_RENDERED_OBJECTS]; static short port_shadowed_count = NONE;	/* NONE: not known, look at them all */
 +
  boolean debug_inactive_objects = FALSE;
-@@ -132,2 +143,69 @@ boolean debug_inactive_objects = FALSE;
+@@ -132,2 +145,69 @@ boolean debug_inactive_objects = FALSE;
  
 +/* reading ahead for an object that is drawn soon, in three steps because each needs what the one before brought in */
 +static inline void object_ahead_first(long object_index)
@@ -442,17 +511,17 @@ index 24d24f4989524c3ab2eed35f94618f6f0acdbc4f..ff5b8227c371aca91f27eae455eeab27
 +}
 +
  void render_objects_initialize(
-@@ -251,3 +329,3 @@ static boolean object_is_first_person_camera(
+@@ -251,3 +331,3 @@ static boolean object_is_first_person_camera(
  	return
 -		((local_player_get_player_index(render.local_player_index) == NONE ? NONE : player_get(local_player_get_player_index(render.local_player_index))->unit_index) == object_index &&
 +		(port_camera_unit == object_index &&
  		director_get_perspective(render.local_player_index) == _director_perspective_first_person) ||
-@@ -289,2 +367,4 @@ static void find_rendered_objects(
+@@ -289,2 +369,4 @@ static void find_rendered_objects(
  
 +long const *smoke_objects(long *count) { *count = render_object_globals.rendered_object_count; return render_object_globals.rendered_object_indices; }
 +
  static void process_rendered_objects(
-@@ -293,6 +373,25 @@ static void process_rendered_objects(
+@@ -293,8 +375,30 @@ static void process_rendered_objects(
  	short rendered_object_index;
 -
 -	for (rendered_object_index = 0; rendered_object_index < render_object_globals.rendered_object_count; rendered_object_index++)
@@ -464,6 +533,7 @@ index 24d24f4989524c3ab2eed35f94618f6f0acdbc4f..ff5b8227c371aca91f27eae455eeab27
 +	port_shadowed_count = data->shadow || port_opt[O_test_models_off] & 1 ? NONE : 0;
 +	port_camera_unit = player_index == NONE ? NONE : player_get(player_index)->unit_index;
 +
++	model_groups_open = !data->shadow && (MODEL_GROUPS & 1);
 +	if (count>0) object_ahead_first(next[0]);
 +	if (count>1) object_ahead_first(next[1]);
 +	if (count>2) object_ahead_first(next[2]);
@@ -481,7 +551,11 @@ index 24d24f4989524c3ab2eed35f94618f6f0acdbc4f..ff5b8227c371aca91f27eae455eeab27
 +		if (rendered_object_index+1<count) object_ahead_third(next[1], data->shadow);
 +		data->object_index = next[0];
  		render_object(data);
-@@ -317,6 +416,6 @@ static void render_object(
+ 	}
++	model_groups_draw();
++	model_groups_open = FALSE;
+ 
+@@ -317,6 +421,6 @@ static void render_object(
  
 -			data->lighting = object_get_cached_render_lighting(
 -				data->object_index,
@@ -491,7 +565,7 @@ index 24d24f4989524c3ab2eed35f94618f6f0acdbc4f..ff5b8227c371aca91f27eae455eeab27
 +			port_known_pixels = level_of_detail_pixels;
 +			data->lighting = object_get_cached_render_lighting(data->object_index, level_of_detail_pixels);
  			darkness = 1.f - real_rgb_color_brightness(&data->lighting->shadow_color);
-@@ -353,5 +452,10 @@ static void render_object(
+@@ -353,5 +457,10 @@ static void render_object(
  			{
 -				data->lighting = object_get_cached_render_lighting(
 -					data->object_index,
@@ -505,11 +579,11 @@ index 24d24f4989524c3ab2eed35f94618f6f0acdbc4f..ff5b8227c371aca91f27eae455eeab27
 +					port_shadowed_objects[port_shadowed_count++] = data->object_index;
 +				}
  			}
-@@ -359,2 +463,3 @@ static void render_object(
+@@ -359,2 +468,3 @@ static void render_object(
  			{
 +				port_known_object = NONE;
  				data->lighting = NULL;
-@@ -379,2 +484,17 @@ static void render_object(
+@@ -379,2 +489,17 @@ static void render_object(
  
 +/* option rider_shadow_detail (INEXACT): somebody riding in a vehicle is a few points of the vehicle's shadow map (128 across), however close to the eye. No finer model than for this many times the points it covers there */
 +static real lamp_rider_pixels(
@@ -527,30 +601,42 @@ index 24d24f4989524c3ab2eed35f94618f6f0acdbc4f..ff5b8227c371aca91f27eae455eeab27
 +}
 +
  static void render_object_list(
-@@ -388,2 +508,5 @@ static void render_object_list(
+@@ -388,2 +513,5 @@ static void render_object_list(
  
 +		if (object->object.first_child_object_index!=NONE) object_ahead_second(object->object.first_child_object_index, data->shadow);
 +		if (object->object.next_object_index!=NONE && object->object.parent_object_index!=NONE) object_ahead_second(object->object.next_object_index, data->shadow);
 +
  		if (!object_is_first_person_camera(object_index) || render.camera.mirrored)
-@@ -405,6 +528,2 @@ static void render_object_list(
+@@ -405,6 +533,2 @@ static void render_object_list(
  				}
 -				else
 -				{
 -					model_effect = *parent_model_effect;
 -				}
  			}
-@@ -414,3 +533,3 @@ static void render_object_list(
+@@ -414,3 +538,3 @@ static void render_object_list(
  				struct object_definition *definition = object_definition_get(object->definition_index);
 -				real level_of_detail_pixels = object_get_level_of_detail_pixels(object_index);
 +				real level_of_detail_pixels = object_index == port_known_object ? port_known_pixels : object_get_level_of_detail_pixels(object_index);
  
-@@ -509,3 +628,3 @@ static void render_object_list(
+@@ -502,2 +626,3 @@ static void render_object_list(
+ 					{
++						model_groups_draw();
+ 						object_type_render_debug(object_index);
+@@ -509,3 +634,3 @@ static void render_object_list(
  						definition->object.model.index,
 -						level_of_detail_pixels * OBJECT_SHADOW_LEVEL_OF_DETAIL_SCALE,
 +						lamp_rider_pixels(data, object, level_of_detail_pixels) * OBJECT_SHADOW_LEVEL_OF_DETAIL_SCALE,
  						object_get_node_matrices(object_index),
-@@ -810,2 +929,62 @@ static real object_get_level_of_detail_pixels(
+@@ -530,2 +655,3 @@ static void render_object_list(
+ 				animation.values = object->object.outgoing_function_values;
++				model_groups_draw();
+ 				widgets_render(object_index, data->lighting, &animation);
+@@ -564,2 +690,3 @@ static long object_get_cached_render_state(
+ 	{
++		model_groups_draw();
+ 		cache_index = datum_new(cached_object_render_states);
+@@ -810,2 +937,62 @@ static real object_get_level_of_detail_pixels(
  
 +/* is anything in view that this shadow could fall on? (before its object is drawn) */
 +static boolean lamp_shadow_visible(
@@ -613,7 +699,7 @@ index 24d24f4989524c3ab2eed35f94618f6f0acdbc4f..ff5b8227c371aca91f27eae455eeab27
 +}
 +
  static boolean render_object_shadow_begin(
-@@ -841,2 +1020,10 @@ static boolean render_object_shadow_begin(
+@@ -841,2 +1028,10 @@ static boolean render_object_shadow_begin(
  
 +	lamp_shade = (port_opt[O_shadow_model_detail] & 16) | (PORT_TIGHT(O_shadow_model_detail) & ~16);		/* the only place that reads the option: it stays the same until the shadow is done */
 +	if (lamp_shade & 21)
@@ -624,19 +710,19 @@ index 24d24f4989524c3ab2eed35f94618f6f0acdbc4f..ff5b8227c371aca91f27eae455eeab27
 +	}
 +
  	inverse_shadow_scale = 1.f - shadow_scale;
-@@ -846,3 +1033,3 @@ static boolean render_object_shadow_begin(
+@@ -846,3 +1041,3 @@ static boolean render_object_shadow_begin(
  
 -	return rasterizer_environment_shadow_begin(
 +	if (rasterizer_environment_shadow_begin(
  		data->object_index,
-@@ -851,3 +1038,5 @@ static boolean render_object_shadow_begin(
+@@ -851,3 +1046,5 @@ static boolean render_object_shadow_begin(
  		bounding_sphere_radius,
 -		&data->shadow_bounding_radius);
 +		&data->shadow_bounding_radius)) return TRUE;
 +	lamp_shadow_over();
 +	return FALSE;
  }
-@@ -877,2 +1066,10 @@ static void render_object_shadow_end(
+@@ -877,2 +1074,10 @@ static void render_object_shadow_end(
  
 +	if (lamp_shadow_listed())		/* the surfaces are known already, so nobody asks for the box */
 +	{
@@ -647,7 +733,7 @@ index 24d24f4989524c3ab2eed35f94618f6f0acdbc4f..ff5b8227c371aca91f27eae455eeab27
 +	}
 +
  	bounding_planes_from_point_and_normal(
-@@ -933,2 +1130,3 @@ static void render_object_shadow_end(
+@@ -933,2 +1138,3 @@ static void render_object_shadow_end(
  	rasterizer_environment_shadow_end();
 +	lamp_shadow_over();
  
@@ -1003,7 +1089,7 @@ index 5fc1457600ba0ee84de557c7a3e2e0dc30dcc3bd..adda15f7869f9bdbc368822575d2a68f
 +		if (port_opt[O_sky_last] && port_full_window()) { port_sky_model = sky->model.index; port_sky_matrices = node_matrices; port_sky_values = shader_values; return; }
  		rasterizer_models_begin(TRUE);
 diff --git a/source/render/render_sprite.c b/source/render/render_sprite.c
-index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..81987ba21fdec18f5b9be3e34a5cd732628ec5c6 100644
+index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..bd634fa2640337eebfbc86f16b9e6f0e23903904 100644
 --- a/source/render/render_sprite.c
 +++ b/source/render/render_sprite.c
 @@ -14,2 +14,7 @@ RENDER_SPRITE.C
@@ -1014,7 +1100,7 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..81987ba21fdec18f5b9be3e34a5cd732
 +#include "particle_definitions.h"
 +#include "first_person_weapons.h"
  
-@@ -40,2 +45,27 @@ enum
+@@ -40,2 +45,38 @@ enum
  
 +struct smoke_sprite smoke_sprites[SMOKE_SPRITES]; int smoke_count, smoke_ready, smoke_new_map, smoke_on; struct smoke_run smoke_runs[SMOKE_BUFFERS];
 +static __inline boolean smoke_wanted(struct build_sprite_data const *data)
@@ -1024,34 +1110,45 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..81987ba21fdec18f5b9be3e34a5cd732
 +}
 +/* which squares of the picture a sprite touches and how far away it is. sides: what port_view_fraction found, x0 y0 x1 y1 of the box around it, from -1 to 1; low: its farthest corner */
 +static struct { __m128 scale, shift, low, high; int nx, ny; } smoke_grid;
-+static __inline __attribute__((always_inline)) void smoke_record(long buffer, short sprite, __m128 low, __m128 high, __m128 sides)
++/* cloud_layers.h: effects that can be gathered in a small picture */
++static __inline boolean cloud_wanted(struct build_sprite_data const *data)
++{
++	int blend;
++	if (!port_opt[O_cloud_layers] || !smoke_on || !data->shader || data->shader->effect.secondary_map.index != NONE || (data->flags & (FLAG(_build_sprites_first_person_bit) | FLAG(_build_sprites_screen_space_bit)))) return FALSE;
++	blend = data->shader->effect.framebuffer_blend_function;
++	return blend == _shader_framebuffer_blend_function_alpha_blend || blend == _shader_framebuffer_blend_function_add || blend == _shader_framebuffer_blend_function_alpha_multiply_add;
++}
++/* pixel: how many pixels a point of its picture covers. quads: it is drawn as so many */
++static __inline __attribute__((always_inline)) void smoke_record(long buffer, short sprite, short quads, real pixel, __m128 low, __m128 high, __m128 sides)
 +{
 +	struct smoke_run *r; int n = smoke_count; struct smoke_sprite *s = &smoke_sprites[n]; union { __m128 v; signed char c[16]; } b; real w = -_mm_cvtss_f32(_mm_movehl_ps(low, low));
 +	if ((unsigned long)buffer >= SMOKE_BUFFERS) return;
-+	r = &smoke_runs[buffer]; if (!sprite) { r->first = n; r->count = r->squares = 0; }
-+	if (n >= SMOKE_SPRITES || r->count != sprite) { r->count = -1; return; }		/* one is missing: this group is drawn as ever */
-+	r->last = n; r->count = sprite + 1; smoke_count = n + 1; s->buffer = buffer;
++	r = &smoke_runs[buffer]; if (!sprite) { r->first = n; r->count = r->squares = r->small = 0; }
++	if (n >= (pixel < 0.f ? SMOKE_SPRITES * 3 / 4 : SMOKE_SPRITES) || r->count != sprite) { r->count = -1; return; }		/* one is missing: this group is drawn as ever */
++	r->last = n; r->count = sprite + quads; smoke_count = n + 1; s->buffer = buffer; s->pixel = pixel < 127.f ? (signed char)pixel : 127; s->near = 0;
 +	if (_mm_cvtss_f32(_mm_movehl_ps(high, high)) < -.08f && w < 1000.f)
 +	{	/* two pixels larger on every side. The whole numbers are in the lowest bytes: x0 y1 x1 y0; out of view it ends before it begins */
-+		int x, y;
-+		b.v = _mm_add_ps(_mm_min_ps(_mm_max_ps(_mm_add_ps(_mm_mul_ps(sides, smoke_grid.scale), smoke_grid.shift), smoke_grid.low), smoke_grid.high), _mm_set1_ps(12582912.f));
-+		s->x0 = b.c[0]; s->y0 = b.c[12]; s->x1 = b.c[8]; s->y1 = b.c[4]; s->w = w; x = b.c[8] - b.c[0] + 1; y = b.c[4] - b.c[12] + 1;
-+		if (x > 0 && y > 0 && r->squares < 30000) r->squares += x * y;
++		int x, y; __m128 const at = _mm_add_ps(_mm_mul_ps(sides, smoke_grid.scale), smoke_grid.shift), size = _mm_sub_ps(_mm_shuffle_ps(at, at, _MM_SHUFFLE(1, 2, 1, 2)), _mm_shuffle_ps(at, at, _MM_SHUFFLE(3, 0, 3, 0)));
++		b.v = _mm_add_ps(_mm_min_ps(_mm_max_ps(at, smoke_grid.low), smoke_grid.high), _mm_set1_ps(12582912.f));
++		s->x0 = b.c[0]; s->y0 = b.c[12]; s->x1 = b.c[8]; s->y1 = b.c[4]; s->w = w; w = -_mm_cvtss_f32(_mm_movehl_ps(high, high)) * 254.f / w; s->near = w > 0.f ? w < 254.f ? (unsigned char)w : 254 : 0;
++		if (_mm_movemask_ps(_mm_cmplt_ps(size, _mm_set1_ps(12.f / SMOKE_TILE + .14f))) || pixel >= 0.f && pixel < .25f) s->near = 0;		/* under 12 pixels: the smallest mipmaps of a height map are 0, which moves it nearer than it says. Never taken for hidden */
++		x = b.c[8] - b.c[0] + 1; y = b.c[4] - b.c[12] + 1;
++		if (x > 0 && y > 0) { short *const sum = pixel < 0.f ? &r->small : &r->squares; if (*sum < 30000) *sum += x * y; }
 +	}
 +	else { s->x0 = s->y0 = 0; s->x1 = smoke_grid.nx - 1; s->y1 = smoke_grid.ny - 1; s->w = 1e9f; }		/* reaches the eye, or nothing is known about it */
 +}
 +
  static void build_sprite_transform_origin_and_direction(struct build_sprite_data const *data, unsigned long flags, real_point3d const *untransformed_origin, real_vector3d const *untransformed_direction, real_point3d *transformed_origin, real_vector3d *transformed_direction);
-@@ -60,2 +90,3 @@ struct
+@@ -60,2 +101,3 @@ struct
  } build_sprite_globals;
 +static struct build_sprite_data const *port_room_data; static short port_room[MAXIMUM_NUMBER_OF_BUILD_SPRITE_BITMAPS];
  
-@@ -76,2 +107,4 @@ real const one_over_full_circle = 1.f / (2.f * _pi);
+@@ -76,2 +118,4 @@ real const one_over_full_circle = 1.f / (2.f * _pi);
  
 +static signed char port_usual;	/* port_usual_projection */
 +
  /* ---------- public code */
-@@ -226,2 +259,16 @@ __inline real build_sprite_compute_vertex_fade(
+@@ -226,2 +270,16 @@ __inline real build_sprite_compute_vertex_fade(
  
 +/* groups.py: this picture's sprites by how opaque they are (0, 1, 2-3, 4-7, ... 128-255): how many, and how many screens they cover */
 +__attribute__((used)) struct { long count; real area, largest; } port_sprites[9], port_sprites_last[9];
@@ -1068,7 +1165,7 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..81987ba21fdec18f5b9be3e34a5cd732
 +
 +static void port_trims_forget(void);
  void build_sprite_prepare_for_window(
-@@ -243,2 +290,15 @@ void build_sprite_prepare_for_window(
+@@ -243,2 +301,15 @@ void build_sprite_prepare_for_window(
  
 +	if (port_opt[O_test_effect_groups]) { memcpy(port_sprites_last, port_sprites, sizeof port_sprites); memset(port_sprites, 0, sizeof port_sprites); }
 +	{	/* late: on for the next two seconds, then slowly back to all of the smoke for as long as pictures stay on time */
@@ -1084,17 +1181,17 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..81987ba21fdec18f5b9be3e34a5cd732
 +	}
 +	smoke_on = SMOKE_ON && smoke_grid.nx <= SMOKE_W && smoke_grid.ny <= SMOKE_H;
  	build_sprite_globals.screen_coverage = 0.f;
-@@ -248,2 +308,4 @@ void build_sprite_prepare_for_window(
+@@ -248,2 +319,4 @@ void build_sprite_prepare_for_window(
  
 +	port_trims_forget();
 +
  	return;
-@@ -273,2 +335,4 @@ static short build_sprite_get_group(
+@@ -273,2 +346,4 @@ static short build_sprite_get_group(
  			struct build_sprite_group *group = &data->groups[group_index];
 +			extern long port_dynamic_vertices_spare(short type);
 +			short port_more = 0;
  
-@@ -279,2 +343,8 @@ static short build_sprite_get_group(
+@@ -279,2 +354,8 @@ static short build_sprite_get_group(
  			{
 +				if (port_opt[O_sprite_outlines] && port_opt[O_trimmed_sprites] && data->shader && data->shader->effect.framebuffer_blend_function == _shader_framebuffer_blend_function_alpha_blend && !TEST_FLAG(data->flags, _build_sprites_screen_space_bit))
 +				{
@@ -1103,25 +1200,25 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..81987ba21fdec18f5b9be3e34a5cd732
 +				}
 +
  				rasterizer_globals.current_lock_operation = _rasterizer_lock_sprite;
-@@ -284,3 +354,3 @@ static short build_sprite_get_group(
+@@ -284,3 +365,3 @@ static short build_sprite_get_group(
  						_rasterizer_vertex_type_dynamic_unlit,
 -					NUMBER_OF_VERTICES_PER_SPRITE * data->maximum_sprite_count);
 +					NUMBER_OF_VERTICES_PER_SPRITE * (data->maximum_sprite_count + port_more));
  
-@@ -288,2 +358,3 @@ static short build_sprite_get_group(
+@@ -288,2 +369,3 @@ static short build_sprite_get_group(
  				{
 +					if ((unsigned long)group->vertex_buffer_index < SMOKE_BUFFERS) smoke_runs[group->vertex_buffer_index].count = 0;		/* the number may have been used before */
  					group->vertices = rasterizer_dynamic_vertices_lock(group->vertex_buffer_index);
-@@ -310,2 +381,4 @@ static short build_sprite_get_group(
+@@ -310,2 +392,4 @@ static short build_sprite_get_group(
  			group->sprite_count = 0;
 +			if (port_room_data != data || !group_index) { port_room_data = data; memset(port_room, 0, sizeof port_room); }
 +			if (group->vertices) port_room[group_index] = port_more;
  		}
-@@ -342,2 +415,3 @@ void build_sprites_begin(
+@@ -342,2 +426,3 @@ void build_sprites_begin(
  	data->centroid = *global_origin3d;
 +	port_usual = NONE;
  	SET_FLAG(data->flags, _build_sprites_valid_bit, TRUE);
-@@ -395,2 +469,7 @@ void build_sprites_end(
+@@ -395,2 +480,7 @@ void build_sprites_end(
  		}
 +		else if (port_opt[O_sprites_out_of_view] && group->vertices)
 +		{
@@ -1129,7 +1226,7 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..81987ba21fdec18f5b9be3e34a5cd732
 +			rasterizer_dynamic_vertices_delete(group->vertex_buffer_index);
 +		}
  	}
-@@ -402,2 +481,231 @@ void build_sprites_end(
+@@ -402,2 +492,231 @@ void build_sprites_end(
  
 +/* Most smoke and dirt pictures are half empty, and an empty pixel costs the graphics chip as much as a full one. This finds, once per sprite, the
 +   smallest box that holds everything with any opacity; build_sprite then draws only that part. Only for alpha blending (additive effects ignore opacity). */
@@ -1361,17 +1458,17 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..81987ba21fdec18f5b9be3e34a5cd732
 +}
 +
  void build_sprite(
-@@ -452,3 +760,3 @@ void build_sprite(
+@@ -452,3 +771,3 @@ void build_sprite(
  
 -					if (group->sprite_count < data->maximum_sprite_count)
 +					if (group->sprite_count < data->maximum_sprite_count + PORT_ROOM(data, group_index))
  					{
-@@ -460,2 +768,4 @@ void build_sprite(
+@@ -460,2 +779,4 @@ void build_sprite(
  						byte alpha;
 +						boolean port_trimmed;
 +						real_rectangle2d port_box;
  						short vertex;
-@@ -464,4 +774,6 @@ void build_sprite(
+@@ -464,4 +785,6 @@ void build_sprite(
  						real rotation_cosine = 1.f;
 -
 -						bounding_rectangle = *global_null_rectangle3d;
@@ -1380,13 +1477,21 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..81987ba21fdec18f5b9be3e34a5cd732
 +						real unscaled;
 +						__m128 origin4;
  
-@@ -469,16 +781,39 @@ void build_sprite(
+@@ -469,16 +792,39 @@ void build_sprite(
  						{
 -							rotation_sine = sine(rotation);
 -							rotation_cosine = cosine(rotation);
 +							port_sine_cosine(rotation, &rotation_sine, &rotation_cosine);
-+						}
-+
+ 						}
+ 
+-						build_sprite_transform_origin_and_direction(
+-							data,
+-							flags,
+-							untransformed_origin,
+-							untransformed_direction,
+-							&origin,
+-							&direction);
+-						build_sprite_compute_basis(data, mode, flags, &origin, &direction, &basis);
 +						if (fast && mode == _build_sprite_normal)
 +						{
 +							if (TEST_FLAG(flags, _build_sprite_viewer_space_bit))
@@ -1411,16 +1516,8 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..81987ba21fdec18f5b9be3e34a5cd732
 +								&direction);
 +							build_sprite_compute_basis(data, mode, flags, &origin, &direction, &basis);
 +							origin4 = _mm_movelh_ps(_mm_unpacklo_ps(_mm_load_ss(&origin.x), _mm_load_ss(&origin.y)), _mm_load_ss(&origin.z));
- 						}
- 
--						build_sprite_transform_origin_and_direction(
--							data,
--							flags,
--							untransformed_origin,
--							untransformed_direction,
--							&origin,
--							&direction);
--						build_sprite_compute_basis(data, mode, flags, &origin, &direction, &basis);
++						}
++
 +						unscaled = scale;
  						build_sprite_compute_scale(data, mode, flags, &origin, bitmap, &scale);
  
@@ -1430,7 +1527,7 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..81987ba21fdec18f5b9be3e34a5cd732
 +						}
 +
  						if (data->shader &&
-@@ -494,3 +829,8 @@ void build_sprite(
+@@ -494,3 +840,8 @@ void build_sprite(
  
 -						color_pixel = real_argb_color_to_pixel32(color);
 +						port_trimmed = port_opt[O_trimmed_sprites] && data->shader && data->shader->effect.framebuffer_blend_function == _shader_framebuffer_blend_function_alpha_blend &&
@@ -1440,7 +1537,7 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..81987ba21fdec18f5b9be3e34a5cd732
 +
 +						color_pixel = port_color(color, &color_alpha);
  
-@@ -504,5 +844,7 @@ void build_sprite(
+@@ -504,5 +855,7 @@ void build_sprite(
  						{
 -							alpha = (byte)(PIXEL32_ALPHA(color_pixel) * fade);
 +							alpha = (byte)(color_alpha * fade);
@@ -1449,7 +1546,7 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..81987ba21fdec18f5b9be3e34a5cd732
 +						if (port_trimmed && !alpha && port_opt[O_test_faded_sprites]) { port_box.x1 = port_box.x0; port_box.y1 = port_box.y0; }     /* faded out: draws nothing */
 +
  						color_pixel = PIXEL32_FROM_ARGB(
-@@ -513,2 +855,116 @@ void build_sprite(
+@@ -513,2 +866,134 @@ void build_sprite(
  
 +						if (fast)
 +						{
@@ -1545,7 +1642,25 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..81987ba21fdec18f5b9be3e34a5cd732
 +							}
 +
 +							int smoke_before = smoke_count;
-+							if (port_quads && smoke_wanted(data)) smoke_record(group->vertex_buffer_index, group->sprite_count, low, high, sides);
++							if (port_quads)
++							{
++								boolean const soft = smoke_wanted(data);
++
++								if (soft || cloud_wanted(data))
++								{
++									real pixel = unscaled * render.frustum.projection_world_to_screen.i * PORT_OUT_H / (-480.f * _mm_cvtss_f32(_mm_movehl_ps(low, low)));
++
++									if (mode != _build_sprite_normal)		/* seen from the side its picture is narrower */
++									{
++										real across = basis.forward.k * basis.forward.k + basis.left.k * basis.left.k;
++
++										pixel = across < 1.f ? pixel * sqrtf(1.f - across) : 0.f;
++									}
++
++									if (!soft && !(pixel >= port_opt[O_cloud_layers] % 100)) pixel = -1.f;
++									smoke_record(group->vertex_buffer_index, group->sprite_count, port_quads, pixel, low, high, sides);
++								}
++							}
 +							group->sprite_count += port_quads;
 +
 +							_mm_store_ss(&data->centroid.x, _mm_add_ss(_mm_load_ss(&data->centroid.x), origin4));
@@ -1556,7 +1671,7 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..81987ba21fdec18f5b9be3e34a5cd732
 +
 +							if (coverage > BIG_SPRITE_SCREEN_COVERAGE && build_sprite_globals.big_sprite_count++ > MAXIMUM_BIG_SPRITES)
 +							{
-+								group->sprite_count -= port_quads; if (smoke_count > smoke_before) { smoke_runs[group->vertex_buffer_index].count--; smoke_count = smoke_before; smoke_runs[group->vertex_buffer_index].last = smoke_before - 1; }
++								group->sprite_count -= port_quads; if (smoke_count > smoke_before) { smoke_runs[group->vertex_buffer_index].count -= port_quads; smoke_count = smoke_before; smoke_runs[group->vertex_buffer_index].last = smoke_before - 1; }
 +								data->sprite_count--;
 +							}
 +
@@ -1566,7 +1681,7 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..81987ba21fdec18f5b9be3e34a5cd732
 +						bounding_rectangle = *global_null_rectangle3d;
 +
  						for (vertex = 0; vertex < NUMBER_OF_VERTICES_PER_SPRITE; vertex++)
-@@ -583,2 +1039,18 @@ void build_sprite(
+@@ -583,2 +1068,18 @@ void build_sprite(
  
 +								if (port_trimmed)	/* the size checks above still see the whole sprite */
 +								{
@@ -1585,11 +1700,11 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..81987ba21fdec18f5b9be3e34a5cd732
 +								}
 +
  								unlit_vertex->position = point;
-@@ -603,2 +1075,3 @@ void build_sprite(
+@@ -603,2 +1104,3 @@ void build_sprite(
  							build_sprite_globals.screen_coverage += coverage;
 +							if (port_opt[O_test_effect_groups]) { int k = 0; while (k < 8 && alpha >> k) k++; port_sprites[k].count++; port_sprites[k].area += coverage; port_sprites[k].largest = MAX(port_sprites[k].largest, coverage); }
  
-@@ -754,2 +1227,4 @@ void build_sprite_rotational(
+@@ -754,2 +1256,4 @@ void build_sprite_rotational(
  
 +#include "port/effects/batched_particles.h"
 +
