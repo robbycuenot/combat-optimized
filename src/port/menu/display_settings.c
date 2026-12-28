@@ -71,9 +71,11 @@ void port_settings_load(void)
 	{
 		if (NtReadFile(h, 0, 0, 0, io, &f, sizeof f, 0) >= 0 && io[1] >= 8 + 4 * OLD_SETTINGS && f.mark == 0x4F4C4148 &&
 			f.count == OLD_SETTINGS)
+		{
 			if (f.set[S_film] == 2) f.set[S_film] = 1; /* up to r79: with 60 pictures a second */
-		for (i = 0; i < (int)(io[1] - 8) / 4; i++)
-			if (f.set[i] >= 0 && f.set[i] < g_choices[i]) port_set[i] = f.set[i];
+			for (i = 0; i < (int)(io[1] - 8) / 4; i++)
+				if (f.set[i] >= 0 && f.set[i] < g_choices[i]) port_set[i] = f.set[i];
+		}
 		NtClose(h);
 	}
 	if (port_set[S_shape] != 2)
