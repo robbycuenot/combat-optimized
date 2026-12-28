@@ -3,8 +3,7 @@
 #define PRS 1.f
 #define PRM 6
 #endif
-// in-between pictures for the intro film. stdin: RGB24 640x480 pictures.
-// i60 go  -> stdout: twice the pictures;  i60 test -> stdout: every odd picture made again from its neighbours
+// How things move from one picture of the film to the next. Used by gen.c, which writes the table; see README.md
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,10 +11,6 @@
 #include <xmmintrin.h>
 #ifndef CLOCK
 #define CLOCK(n)
-#endif
-#if 0
-#include <io.h>
-#include <fcntl.h>
 #endif
 #define W 640
 #ifndef H
