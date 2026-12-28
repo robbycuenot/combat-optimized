@@ -125,7 +125,7 @@ static void cloud_put(struct transparent_geometry_group const *g)
 	unsigned long const kind = blend | (TEST_FLAG(e->effect.flags, _shader_effect_uses_nonlinear_tint_bit) ? 16 : 0) | (soft ? 32 : 0) | (soft && cloud_drawing == 2 ? 64 : 0) | (cloud_drawing == 1 ? 128 : 0) | (g->geometry_flags & FLAG(_rasterizer_geometry_no_fog_bit) ? 256 : 0);
 	int k;
 	for (k = 0; k < cloud_kept.kinds && cloud_kept.kind[k] != kind; k++) ;
-#ifndef CLOUD_LONG_WAY		/* for checks: everything the long way */
+#ifndef CLOUD_LONG_WAY		/* for checks: every state is set for every group */
 	if (cloud_kept.valid && k < cloud_kept.kinds && g->geometry_flags == cloud_kept.flags && g->effect.type == cloud_kept.effect_type && (!second || (soft && cloud_kept.soft)) &&
 		rasterizer_transparent_geometry_get_primary_vertex_type(g) == cloud_kept.vertex_type)
 	{
@@ -178,11 +178,6 @@ static void cloud_put(struct transparent_geometry_group const *g)
 }
 /* another target or other windows: what has been set does not hold any more */
 static void cloud_forget(void) { cloud_kept.valid = 0; cloud_kept.soft = 0; }
-#ifdef CLOUD_CHECK
-#include "cloud_check.h"
-#else
-#define CLOUD_TELL(kind, k, r, n)
-#endif
 /* how many groups from here on have been drawn; 0: this one has to be drawn as ever */
 int cloud_run(struct transparent_geometry_group const *groups, short const *sorted, int from, int count)
 {
@@ -342,13 +337,12 @@ int cloud_run(struct transparent_geometry_group const *groups, short const *sort
 	{
 		struct cloud_group const *c = &cloud_groups[k]; struct cloud_row const *row = cloud_rows + c->row - c->y0;
 		for (y = c->y0; y <= c->y1 && !(row[y].under & gather[y]); y++) ;
-		if (y <= c->y1) { CLOUD_TELL(1, k, 0, 0) cloud_put(&groups[sorted[from + k]]); }
+		if (y <= c->y1) cloud_put(&groups[sorted[from + k]]);
 	}
 	cloud_drawing = 0;
 	smoke_windows_whole();
 	rasterizer_set_target(global_window_parameters.rasterizer_target, 0, 0, FALSE, TRUE);
 	rasterizer_set_stencil_mode(_rasterizer_stencil_mode_reject);
-	CLOUD_TELL(0, 0, smoke_rect[1], smoke_rects[1])
 	if (!(CLOUD_SKIP & 2)) cloud_lay(smoke_rect[1], smoke_rects[1]);
 	cloud_forget(); windows = 0;
 	memset(own, 0, sizeof own); for (i = 8; i < smoke_rects[2]; i++) { long const *r = smoke_rect[2][i]; for (y = r[1] / smoke_tile; y <= r[3] / smoke_tile; y++) own[y] |= (0xffffffff >> (31 - r[2] / smoke_tile)) & (0xffffffff << r[0] / smoke_tile); }		/* what lies in the second eight windows */
@@ -364,7 +358,6 @@ int cloud_run(struct transparent_geometry_group const *groups, short const *sort
 			fits = cloud_rects(0, deep, other, c->y0, c->y1);
 			if (fits && some_plain) { for (y = c->y0; y <= c->y1; y++) other[y] = deep[y] | gather[y]; fits = cloud_rects(1, plain, other, c->y0, c->y1); } else smoke_rects[1] = 0;
 			if (!fits) { memcpy(smoke_rect[0], smoke_rect[2], sizeof smoke_rect[0]); smoke_rects[0] = smoke_rects[2]; smoke_rects[1] = 0; }		/* too many: with the depth replaced in all of them */
-			CLOUD_TELL(2, k, smoke_rect[0], smoke_rects[0]) CLOUD_TELL(3, k, smoke_rect[1], smoke_rects[1])
 			cloud_drawing = 2; cloud_put(g); windows = 0;		/* smoke_draw leaves the whole picture open */
 		}
 		else
@@ -375,7 +368,6 @@ int cloud_run(struct transparent_geometry_group const *groups, short const *sort
 			for (i = 1; i <= 2; i++) if (i == 1 ? first : second)
 			{
 				long const (*r)[4] = smoke_rect[2] + (i - 1) * 8; int const m = MIN(smoke_rects[2] - (i - 1) * 8, 8);
-				CLOUD_TELL(3, k, r, m)
 				if (windows != i) smoke_windows(r, m, 0);
 				windows = i; cloud_put(g);
 			}
@@ -384,7 +376,6 @@ int cloud_run(struct transparent_geometry_group const *groups, short const *sort
 	cloud_drawing = 0;
 	if (windows) smoke_windows_whole();
 	for (k = 0; k < n; k++) rasterizer_transparent_geometry_set_group_pending_status(&groups[sorted[from + k]], FALSE);
-	CLOUD_TELL(-1, n, 0, 0)
 	effect_run_valid = 0;
 	return n;
 }

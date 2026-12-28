@@ -435,7 +435,7 @@ index 447dd293365862bb56411d7c863944cdde6599cc..e3cfc40654cb11d124bdefcb062ba29e
 +	qsort(transparent_geometry_group_sorted_indices, transparent_geometry_group_count, sizeof(short), port_sort_compare);
  
 diff --git a/source/rasterizer/xbox/rasterizer_xbox.c b/source/rasterizer/xbox/rasterizer_xbox.c
-index e160c96fa4e556a3726ee23f94c524ac1202c6ee..4632d6c722b2c7578e8b4a66e50ca5bcab5c2f43 100644
+index e160c96fa4e556a3726ee23f94c524ac1202c6ee..3fd2ed24d1ca251c388f573fff210f2a3f134156 100644
 --- a/source/rasterizer/xbox/rasterizer_xbox.c
 +++ b/source/rasterizer/xbox/rasterizer_xbox.c
 @@ -29,2 +29,3 @@ RASTERIZER_XBOX.C
@@ -616,7 +616,7 @@ index e160c96fa4e556a3726ee23f94c524ac1202c6ee..4632d6c722b2c7578e8b4a66e50ca5bc
 @@ -1411,3 +1474,3 @@ void rasterizer_set_target(
  		match_assert("c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox.c", 2287, mipmap_index==0);
 -		d3d_surface = global_d3d_surface_render_secondary;
-+		d3d_surface = global_d3d_surface_render_secondary; { extern int cloud_secondary_used, cloud_drawing; if (clear) cloud_secondary_used = rasterizer_globals.frame_index; }
++		d3d_surface = global_d3d_surface_render_secondary; { extern int cloud_secondary_used; if (clear) cloud_secondary_used = rasterizer_globals.frame_index; }
  		d3d_surface_z = global_d3d_surface_render_secondary_z ? global_d3d_surface_render_secondary_z : global_d3d_surface_render_primary_z;
 @@ -1451,3 +1514,4 @@ void rasterizer_set_target(
  

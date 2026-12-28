@@ -112,7 +112,7 @@ The saved state has the original's address, size, build number and layout checks
 
 ### Settings file
 
-Display settings are in `E:\halo-display.cfg`, separate from saved games. They are taken over only if the file can be read, carries our mark and has the right number of values. Up to 0.83.1 that check was made but had no effect, so a foreign or unreadable file was used as well. Files of the redrawn logo and film are in `E:\combat-optimized`.
+Display settings are in `E:\halo-display.cfg`, separate from saved games. They are taken over only if the file can be read, carries our mark and has the right number of values. Otherwise the first settings stay. Files of the redrawn logo and film are in `E:\combat-optimized`.
 
 ## Disk
 

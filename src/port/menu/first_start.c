@@ -214,11 +214,11 @@ static struct section *section(char const *name)
 	}
 	return 0;
 }
-static int apart(char const *name, int on)
+static int film_code(int on)
 {
-	struct section *s = section(name);
+	struct section *s = section("Hfilm");
 	int ok = s != 0;
-	for (; s && s->name[0] == name[0] && s->name[1] == name[1] && s->name[2] == name[2]; s++)
+	for (; s && s->name[0] == 'H' && s->name[1] == 'f' && s->name[2] == 'i'; s++)
 		if (on ? XeLoadSection(s) < 0 : s->wanted > 0 && XeUnloadSection(s) < 0)
 		{
 			port_log("setup: section %s: failed", s->name);
@@ -226,7 +226,6 @@ static int apart(char const *name, int on)
 		}
 	return ok;
 }
-static int film_code(int on) { return apart("Hfilm", on); }
 int port_film_table(void *to, u32 room) /* straight from the xbe */
 {
 	struct section *s = section("FILMTAB");

@@ -422,7 +422,7 @@ index 62190297ece152a09cf468763c377f9a222ac0a0..dacee692a95bcdde9b5ee9d05f16b2b5
 +void light_again(long light_index);
  void lights_disconnect_from_structure_bsp(void);
 diff --git a/source/objects/objects.c b/source/objects/objects.c
-index f5ee0c18ec6ddf0d1b6f989f2c0df4241dc53571..ff135c52bc8860b5a58d1895d0675abf1f518626 100644
+index f5ee0c18ec6ddf0d1b6f989f2c0df4241dc53571..3d129a66f21fd8b9843111dd2b3cefdbaa66378d 100644
 --- a/source/objects/objects.c
 +++ b/source/objects/objects.c
 @@ -208,2 +208,69 @@ boolean debug_objects_collision_models = TRUE;
@@ -731,7 +731,7 @@ index f5ee0c18ec6ddf0d1b6f989f2c0df4241dc53571..ff135c52bc8860b5a58d1895d0675abf
  	struct object_header_datum *object_header;
 +	int ahead = 0, ahead_active = 0;
  
-@@ -4117,5 +4212,11 @@ void objects_update(
+@@ -4117,5 +4212,10 @@ void objects_update(
  
 -	object_header = (struct object_header_datum *)object_header_data->data;
 -	for (i = 0; i<object_header_data->count; ++object_header)
@@ -742,17 +742,15 @@ index f5ee0c18ec6ddf0d1b6f989f2c0df4241dc53571..ff135c52bc8860b5a58d1895d0675abf
 +	still_begin();
 +	for (i = objects_first(objects_awake, 0); i >= 0 && i<object_header_data->count; i = objects_first(objects_awake, i + 1))
  	{
-+		if (STILL_HOOKS && STILL_BIT(still_sure, i)) continue;
 +		object_header = (struct object_header_datum *)object_header_data->data + i;
  		if (object_header->identifier)
-@@ -4126,2 +4227,23 @@ void objects_update(
+@@ -4126,2 +4226,22 @@ void objects_update(
  				long object_index = DATUM_INDEX_NEW(i, object_header->identifier);
 +
 +				if (ahead <= i) ahead = i + 1, ahead_active = 0; else ahead_active--;
 +				while (ahead_active < 4 && ahead < object_header_data->count)      /* fetch the next three active ones */
 +				{
 +					struct object_header_datum const *h; if ((ahead = objects_first(objects_awake, ahead)) < 0) { ahead = object_header_data->count; break; }
-+					if (STILL_HOOKS && STILL_BIT(still_sure, ahead)) { ahead++; continue; }
 +					h = (struct object_header_datum const *)object_header_data->data + ahead++;
 +					PORT_FETCH(h + 8);
 +					if (h->identifier && TEST_FLAG(h->flags, _object_header_active_bit) && STILL_BIT(still_sure, ahead - 1)) { char const *c = (char const *)h->datum; PORT_FETCH(c + 0x80); PORT_FETCH(c + 0xac); PORT_FETCH(c + 0xb7); ahead_active++; }
@@ -769,11 +767,11 @@ index f5ee0c18ec6ddf0d1b6f989f2c0df4241dc53571..ff135c52bc8860b5a58d1895d0675abf
 +				if (STILL_BIT(still_sways, i) && !dont_update_object && !TEST_FLAG(object_header->flags, _object_header_do_not_update_bit) && still_swaying(object_header->datum)) { object_compute_node_matrices(object_index); still_sways[i >> 5] |= 1ul << (i & 31); continue; }
 +
  				match_assert("c:\\halo\\SOURCE\\objects\\objects.c", 416, object_get(object_index)->object.parent_object_index==NONE);
-@@ -4134,2 +4256,3 @@ void objects_update(
+@@ -4134,2 +4254,3 @@ void objects_update(
  					object_update(object_index);
 +					if (object_header->type == _object_type_scenery || object_header->type == _object_type_sound_scenery) { port_resting_note(i, object_header); still_note(i, object_header); }
  				}
-@@ -4137,9 +4260,8 @@ void objects_update(
+@@ -4137,9 +4258,8 @@ void objects_update(
  		}
 -		++i;
  	}
@@ -786,7 +784,7 @@ index f5ee0c18ec6ddf0d1b6f989f2c0df4241dc53571..ff135c52bc8860b5a58d1895d0675abf
 +		object_header = (struct object_header_datum *)object_header_data->data + i;
 +		if (object_header->identifier && (object_header->flags & (FLAG(_object_header_do_not_update_bit) | FLAG(_object_header_being_created_bit) | FLAG(_object_header_being_deleted_bit))))
  		{
-@@ -4161,5 +4283,6 @@ void objects_update(
+@@ -4161,5 +4281,6 @@ void objects_update(
  		}
 -		++i;
 +		if (!object_header->identifier || !(object_header->flags & OBJECTS_MARKS)) OBJECTS_CLEAR(marked, i);
@@ -794,7 +792,7 @@ index f5ee0c18ec6ddf0d1b6f989f2c0df4241dc53571..ff135c52bc8860b5a58d1895d0675abf
  
 +	lights_again();
  	objects_garbage_collection();
-@@ -4197,2 +4320,7 @@ static void object_connect_lights(
+@@ -4197,2 +4318,7 @@ static void object_connect_lights(
  			{
 +				if (disconnect && reconnect)
 +				{
@@ -802,7 +800,7 @@ index f5ee0c18ec6ddf0d1b6f989f2c0df4241dc53571..ff135c52bc8860b5a58d1895d0675abf
 +					continue;
 +				}
  				if (disconnect)
-@@ -4864 +4992,3 @@ static void object_compute_change_colors(
+@@ -4864 +4990,3 @@ static void object_compute_change_colors(
  }
 +
 +#include "port/display/interpolation.h"

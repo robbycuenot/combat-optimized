@@ -6,7 +6,6 @@
    Level data does not change while it is loaded; port_tree_forget and the level's addresses and sizes tell when there is another. (Included in collision_bsp.c after fast_walk.h) */
 #include "structure_bsp_definitions.h"
 #include "path.h"
-#define FLAT_RAYS port_opt[O_flat_rays]
 enum { FLAT_SURFACES = 64, FLAT_ANSWERS = 4 };
 /* four edges of a surface. from: + sign bit if the edge is this surface's second side; missing ones repeat the first. tag: surface * 2 + 1, the second four: surface * 2 + 2. more: there are second four */
 struct flat_surface { float x[4], y[4], i[4], j[4]; unsigned long edge[4]; long next[4]; unsigned long tag, more; long spare[2]; };

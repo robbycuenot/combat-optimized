@@ -1,10 +1,7 @@
 /* scenery is not even looked at any more (one or two lines of memory instead of eight): 280 pieces are most of the active objects of an open level. (Included in objects.c after port_resting_note)
    sure: found as it was after its last full update (port_resting_same), and since then nothing in objects.c has changed any of the values that are compared there. Every place that writes one of them clears the bit
-   (still_touch); one bit too few set does no harm. The values other files write - damage.c: the decay timers and damage flags; scenery.c: the animation a script starts - are still read each step; or not at all with O_unread_scenery: those places call still_object_changed.
+   (still_touch); one bit too few set does no harm. The values other files write - damage.c: the decay timers and damage flags; scenery.c: the animation a script starts - are read each step; with O_unread_scenery not even that: those places call still_object_changed.
    sways: trees that move in the wind (an animation that always runs, nothing else): of their update only the bones are needed */
-#ifndef STILL_HOOKS
-#define STILL_HOOKS 0          /* 1: damage.c and scenery.c call still_object_changed where they write those values; then sure ones are not read at all */
-#endif
 enum { OBJECTS_WORDS = (MAXIMUM_OBJECTS_PER_MAP + 31) / 32 };
 static struct { unsigned long active[OBJECTS_WORDS], posed[OBJECTS_WORDS], marked[OBJECTS_WORDS]; } objects_bits;
 #define UNREAD port_opt[O_unread_scenery]
@@ -61,10 +58,8 @@ static void still_check(void)
 	}
 }
 #endif
-/* a test build (-DTAGS4_TEST) stops when a piece of scenery that is passed over is not what it was */
-#if STILL_TEST == 2        /* with the hooks: nothing may have changed without a call */
-#define STILL_CHECK if (!port_resting_same(&port_resting[port_resting_slot[i] - 1], object_header->identifier, object_header->datum)) __builtin_trap();
-#elif STILL_TEST
+/* a test build (-DSTILL_TEST) stops when a piece of scenery that is passed over is not what it was */
+#if STILL_TEST
 #define STILL_CHECK if (port_resting_same(&port_resting[port_resting_slot[i] - 1], object_header->identifier, object_header->datum) != still_still(object_header->datum) || (object_header->type != _object_type_scenery && object_header->type != _object_type_sound_scenery)) __builtin_trap();
 #else
 #define STILL_CHECK

@@ -600,7 +600,7 @@ static int smoke_plan(struct transparent_geometry_group const *group)
 	}
 	if (n * 2 != group->triangle_count || y1 < 0) return 0;
 #ifndef PORT_PLAYER
-	{ extern volatile short smoke_shares[1024][4]; volatile short *t = smoke_shares[group->dynamic_vertex_buffer_index]; int j; t[0] = run->squares; t[1] = t[2] = 0; t[3] = n; for (j = y0; j <= y1; j++) { t[1] += __builtin_popcountl(plain[j] & ~deep[j]); t[2] += __builtin_popcountl(deep[j]); } }
+	{ volatile short *t = smoke_shares[group->dynamic_vertex_buffer_index]; int j; t[0] = run->squares; t[1] = t[2] = 0; t[3] = n; for (j = y0; j <= y1; j++) { t[1] += __builtin_popcountl(plain[j] & ~deep[j]); t[2] += __builtin_popcountl(deep[j]); } }
 #endif
 	for (y = y0; y <= y1; y++) { plain[y] &= ~deep[y]; rest |= deep[y]; some |= plain[y] != 0; }
 	if (!rest && !some) { smoke_said[0]++; smoke_saved += run->squares; return 3; }

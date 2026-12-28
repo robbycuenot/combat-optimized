@@ -180,7 +180,7 @@ A cache miss costs this processor more than a hundred cycles. Most of the change
 
 **Lists of active objects** (`port/simulation/object_bits.h`). The original went through all places of the table of objects several times per step. Sets of bits now tell which ones are active, in the same order.
 
-**Resting scenery** (`port_resting` in `source/objects/objects.c`, `port/simulation/still_scenery.h`; `O_still_objects`). About 280 pieces of scenery are most of the active objects in an open level, and their update changes nothing. If a full update has left a piece exactly as it was, it is passed over from then on. The values that other parts of the game may change, damage and animation, were still read each step. With `O_unread_scenery` they are not: the places that write them (`damage.c`, `scenery.c`) wake the piece up. Trees that sway only get their bones.
+**Resting scenery** (`port_resting` in `source/objects/objects.c`, `port/simulation/still_scenery.h`; `O_still_objects`). About 280 pieces of scenery are most of the active objects in an open level, and their update changes nothing. If a full update has left a piece exactly as it was, it is passed over from then on. The values that other parts of the game may change, damage and animation, are read each step. With `O_unread_scenery` they are not: the places that write them (`damage.c`, `scenery.c`) wake the piece up. Trees that sway only get their bones.
 
 **Things on the ground** (`port/simulation/resting_objects.h`). The bones of a weapon that lies still are not placed again when position and directions have the same bits as before.
 

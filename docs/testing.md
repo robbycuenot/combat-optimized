@@ -71,7 +71,7 @@ Much was checked on a PC. The memory of a running console was saved in the middl
 | `PORT_OFFCHECK`, `LAMP_OFFCHECK` | leave out calls that do not exist in the frozen game |
 | `HIDDEN_CHECK` | hidden models without a limit on the work for each picture |
 | `SMOKE_FLIP` | gives another answer every time, to try both ways of drawing smoke |
-| `STILL_HOOKS` | an unfinished idea; leave it at 0 |
+| `CLOUD_LONG_WAY` | gathered effects (`O_cloud_layers`) set every state for every group |
 | `AIM_TEST` | counts what the aiming help does |
 | `WAIT_LOG_LOANTEST` | how often there is room for a checkpoint's copies |
 | `COLD_PAGES_UNIT`, `STALL_UNIT` | compile only the part that can run alone on a PC |
