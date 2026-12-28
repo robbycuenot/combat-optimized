@@ -30,7 +30,7 @@
 		else if (r.why === 'patched') tell('bad', 'This file is already patched with this version.');
 		else if (r.why === 'not-xbe') tell('bad', 'This is not an Xbox program: choose default.xbe from the game\'s folder.');
 		else if (r.why === 'cut') tell('bad', 'This file is incomplete: copy default.xbe from the Xbox again.');
-		else tell('bad', 'This is not the supported version, or it was already changed: choose your original default.xbe.', '', 'SHA-256 needed: ' + patch.from_sha256, 'Yours: ' + r.sha);
+		else tell('bad', 'This is not the supported version, or it was already changed: choose your original default.xbe.', 'If this is your original, your version of the game is not supported yet.', 'SHA-256 needed: ' + patch.from_sha256, 'Yours: ' + r.sha);
 	}
 
 	$('file').onchange = e => { take(e.target.files[0]); e.target.value = ''; };
