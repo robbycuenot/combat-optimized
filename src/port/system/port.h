@@ -286,6 +286,7 @@ enum {
 extern "C" {
 #endif
 extern int port_refresh;
+extern int port_mhz; /* frame.c: clocks of the processor in a microsecond */
 void port_refresh_measure(long count); /* frame.c: how often a second the screen really takes a picture, 60 or 30 */
 extern int port_set[PORT_SETTINGS], port_running[2], port_out_w, port_out_h, port_screen_w, port_side;
 extern float port_wide;

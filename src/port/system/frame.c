@@ -28,22 +28,40 @@ void *memset(void *, int, unsigned);
 int memcmp(void const *, void const *, unsigned);
 unsigned strlen(char const *);
 void port_log(char const *, ...);
-#define MHZ 733 /* clocks of the processor in a microsecond */
+#define MHZ port_mhz /* clocks of the processor in a microsecond */
 #define tsc processor_clock
+unsigned long EXP GetTickCount(void);
+/* 733 in every console as it was sold; some have a faster processor put in, up to 1400. Measured once at the start, against the kernel's
+   milliseconds, which do not depend on it */
+int port_mhz = 733;
+void port_processor_measure(void)
+{
+	u32 from = GetTickCount(), to, t;
+	int n;
+	while ((to = GetTickCount()) == from);
+	from = to;
+	t = tsc();
+	while ((to = GetTickCount()) - from < 20);
+	n = (tsc() - t) / ((to - from) * 1000);
+	if (n < 700 || n > 770) port_mhz = n < 300 ? 733 : n;
+	port_log("processor: %d MHz", n);
+}
 /* The game keeps its time by counting refreshes of the screen, 60 a second. 1920x1080 progressive has 30. Measured, over half a second to
-   two; changed when two in a row say so */
+   two; changed when two in a row say so. By the kernel's milliseconds: by the processor's clocks one of 1000 MHz or more gave 30 for 60,
+   and the game ran twice as fast */
 int port_refresh = 60;
 void port_refresh_measure(long count)
 {
 	static u32 since;
 	static long from;
 	static int last;
-	u32 now = tsc(), t = now - since;
+	u32 now = GetTickCount(), t = now - since;
 	int n;
-	if (since && t < 500000u * MHZ) return;
-	if (since && t < 2000000u * MHZ)
+	if (since && t < 500) return;
+	if (since && t < 2000)
 	{
-		n = (count - from) * 10 < (long)(t / (100000u * MHZ)) * 45 ? 30 : 60;
+		n = (count - from) * 1000 < (long)t * 45 ? 30 : 60;
+		if (n == last && n != port_refresh) port_log("the screen takes %d pictures a second", n);
 		if (n == last) port_refresh = n;
 		last = n;
 	}

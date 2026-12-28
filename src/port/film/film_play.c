@@ -80,7 +80,7 @@ static u32 EXP reader(void *nothing)
 		}
 		if (best != ~0u && g_t[0].read - g_t[0].used >= g_room / 2 && (g_tracks == 1 || g_t[1].read - g_t[1].used >= g_room / 2))
 		{
-			g_speed = (int)((u32)TIMED * CHUNK / (best / 733 + 1)) + 1;
+			g_speed = (int)((u32)TIMED * CHUNK / (best / port_mhz + 1)) + 1;
 			if (g_speed < SLOW_DRIVE) g_tracks = 1;
 		}
 	}
@@ -153,7 +153,7 @@ void port_film_play_stop(void)
 	port_first_start_idle_end();
 	port_log(
 		"film: up to picture %d, %d + %d times late, %d jumps, at least %d KB ahead, %u refreshes missed, a picture takes %u us, at most %u, drive %d MB/s%s%s",
-		g_pic, g_t[0].late, g_t[1].late, g_jumps, g_low >> 10, g_slow, g_work / (g_pic + 2) * 256 / 733, g_worst / 733, g_speed,
+		g_pic, g_t[0].late, g_t[1].late, g_jumps, g_low >> 10, g_slow, g_work / (g_pic + 2) * 256 / port_mhz, g_worst / port_mhz, g_speed,
 		g_t[1].dxt && g_tracks == 1 ? ", WENT ON WITH 30" : "", g_bad ? ", READING FAILED" : "");
 }
 void *port_film_play_slot(int i) { return g_slot + i * SLOT; }
@@ -217,9 +217,9 @@ int port_film_play_next(int frame)
 	int due, want, n, k, i, id;
 	if (g_pic >= 0)
 	{
-		if (now - g_last > 733333 * 25)
+		if (now - g_last > (port_mhz * 1000) * 25)
 		{
-			g_slow += (now - g_last) / (733333 * 16);
+			g_slow += (now - g_last) / ((port_mhz * 1000) * 16);
 			if (g_long < 4) g_long++;
 		}
 		else
@@ -231,7 +231,7 @@ int port_film_play_next(int frame)
 		g_frame = frame;
 		g_since = now;
 	}
-	due = frame * 2 + ((now - g_since) / 733333 >= 16); /* in 60ths of a second */
+	due = frame * 2 + ((now - g_since) / (port_mhz * 1000) >= 16); /* in 60ths of a second */
 	want = g_pic + (g_long == 4 ? 2 : 1);
 	if (g_pic < 0 || want > due + 2 || want < due - 2)
 	{

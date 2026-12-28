@@ -193,6 +193,10 @@ int __cdecl port_main(int c, char **v)
 	port_log("port_main: recompiled Halo starting");
 	port_mem("at start");
 	{
+		extern void port_processor_measure(void);
+		port_processor_measure();
+	}
+	{
 		extern int port_idle_memory_films(int);
 		port_idle_memory_films(0);
 	}
