@@ -57,6 +57,7 @@ Much was checked on a PC. The memory of a running console was saved in the middl
 |---|---|---|
 | `NEARBY_CHECK` | kept ground and packed balls with a new search | `port/collision/kept_ground_tree.h`, `port/collision/packed_spheres.h`, `source/physics/collision_bsp.c` |
 | `STILL_TEST` | scenery that is passed over must not have changed | `port/simulation/still_scenery.h` |
+| `UNREAD_CHECK` | the same for scenery that is not even read (`O_unread_scenery`) | `port/simulation/still_scenery.h` |
 | `MOVING_TEST` | clusters kept for a moving light with a new look | `port/simulation/moving_relink.h` |
 | `PARTICLE_STEP_CHECK` | particles that skip the collision test are tested after all | `port/effects/particle_update_step.h` |
 | `PORT_SAME` | the short way of the aiming help with the original search | `source/game/aim_assist.c` |

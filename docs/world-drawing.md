@@ -105,6 +105,25 @@ Particles that face the viewer are built together with the same arithmetic as be
 
 If the next transparent group uses the same effect, only what differs is sent. First-person, camouflaged and skinned groups always take the full way. Not measured separately.
 
+### Dots that add nothing
+
+**File:** `port/effects/black_dots.h`. Option `O_black_dots`.
+
+- **Original:** flashes, sparks and fire are added to what is behind them. Around their middle they are black: such a dot is read, added to and written back unchanged.
+- **Change:** a free half of the pixel program makes the sum of the three colours, and the test of the alpha drops the dot if it is 0.
+- **Why the result is the same:** a dot is dropped only if every colour it adds is 0.
+- **Measured** on the console in the dust of a grenade: 2.6 ms less chip time, no dot different.
+
+### Clouds in a small picture (off)
+
+**File:** `port/effects/cloud_layers.h`. Option `O_cloud_layers`, off by default.
+
+Dust close to the player is a few small pictures drawn very large, many on top of each other. With this option they are gathered in a picture of 320x240 and laid over the scene once, but only in squares where the scene lies behind all of them. In dust this saved 5 to 7 ms of chip time on the console. The picture differs by up to about 10 of 255, so it stays off until that has been judged. `O_covered_effects` leaves out squares of soft smoke that the level hides. It is off too.
+
+### Trails out of the picture
+
+**File:** `source/render/render_contrails.c`. Option `O_contrails_out_of_view`. A box around the points of a trail, widened by its largest width, is tested first. Outside the picture the trail keeps its place in the order of see-through things, but no triangles are built.
+
 ## 4. Models
 
 ### Shorter corner programs
@@ -135,6 +154,7 @@ The original tests whole objects. We also keep a small box and ball per part and
 - **Original:** models behind walls are drawn, and the chip rejects their pixels.
 - **Change:** a model is left out if the collision tree proves that solid matter fills the whole way between a small ball around the eye and a ball around the model. Walls that are sky, invisible, breakable or have holes do not count as cover. If a level section has more than 64 such walls that must be watched, nothing is left out there.
 - **Limits:** work per picture is capped, and a model that was not proven hidden is drawn. Shadows, first-person weapons, mirrors, camouflage and other targets are not affected. Transparent parts are still sent, so their order stays the same.
+- **Room for every object** (`O_hidden_search`): the table of kept proofs had 256 places, chosen by object number, and two objects could throw each other out in every picture. Now places are given out one by one. In the battle 3 to 7 times fewer nodes of the tree are searched, and more models are left out.
 - **Risk:** a wall that is solid but has no drawn surface would hide things wrongly. None is known. If a model vanishes near a wall, try this option first.
 - **Measured:** 0.4 ms of chip time in the battle at 480 lines.
 
@@ -145,6 +165,8 @@ The original tests whole objects. We also keep a small box and ball per part and
 - **Corner lists.** The original copies the corner numbers of each part into the push buffer every time. We keep lists of 48 or more numbers in a block of 512 KB and let the chip jump there. The jump back is written just before each use, and a list is reused only after the chip has finished with it. Gain: 35.3 to 36.0 pictures per second at 720 lines, 41.1 to 42.1 at 480.
 - **Corner programs** are kept the same way, up to 540 lines only, because this needs 48 KB more. Not measured separately.
 - **Other tables:** which parts a model has at each distance, material values, bone matrices, and memory read ahead of use. They hold results that depend only on the loaded map and are rebuilt for a new one. The first of these tables, together with related changes, gave 0.8% at 480 lines.
+
+**Models in groups** (`port/models/model_groups.h`, `O_model_groups`). Looking a model up and drawing it needs about 18 KB of code, more than the processor's first cache of 16 KB holds. Up to 16 models are now looked up first and then drawn in the same order. `O_kept_view`, `O_list_rings` and `O_few_part_looks` leave out needless comparing and reading ahead. The commands to the chip are the same. Not measured separately.
 
 **Risk:** use a plain jump. The chip's own "call and return" commands hang it on the second use.
 
@@ -182,7 +204,8 @@ Triangles are grouped by material once per picture, and all passes use the resul
 
 - `O_sky_last` works in a full window only; split screen keeps the original order.
 - `O_no_color_clear` recognizes its sky by name. Skies with gaps, and places without a sky, are cleared as before.
-- `O_merged_wall_passes` and `O_merged_unlit_masks` join more passes. They are not exact to the pixel, so they are off.
+- `O_merged_unlit_masks` joins the reflection mask also on walls that no highlight reaches. About 0.2 ms on the console, and no dot was different where it was compared.
+- `O_merged_wall_passes` joins more passes. It is not exact to the pixel, so it is off.
 
 ### Fog on the level
 
@@ -240,7 +263,7 @@ Surfaces near a moving shadow are kept while its object stays in the same place.
 - **Change:** answers are read one picture later, when they are ready.
 - **What differs:** the visibility of a flare is one picture older.
 - **Memory:** a table of 262 KB became 16 KB. A level that needs more gets the large table. If there is no memory for it, two flares can share an entry.
-- **Room for the answers:** Direct3D fetches a page below 16 MB for every 256 of them when the first is asked for. `port_answers_room` in `source/rasterizer/xbox/rasterizer_xbox_widgets.c` turns [large pages](memory-and-disk.md#large-pages-o_large_pages-default-1) off before that, until the next picture. Without memory the flare counts as hidden.
+- **Room for the answers:** Direct3D fetches a page below 16 MB for every 256 of them when the first is asked for. `port_answers_room` in `source/rasterizer/xbox/rasterizer_xbox_widgets.c` has that done before the flare is drawn. The kernel may move other pages for it, which [large pages](memory-and-disk.md#large-pages-o_large_pages-default-1) allow for. Without memory the flare counts as hidden.
 - **New map:** open answers are dropped, so none of the old level reaches the new one.
 
 ## 7. Talking to Direct3D and the chip

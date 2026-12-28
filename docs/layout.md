@@ -46,6 +46,7 @@ Collision with the level and with objects.
 |---|---|
 | `port/collision/cluster_ways.h` | Which clusters a sphere reaches, from a packed table |
 | `port/collision/fast_walk.h` | The two walks down a collision tree |
+| `port/collision/flat_rays.h` | Rays along the ground for ways around things, four edges at once |
 | `port/collision/kept_ground_answers.h` | The answer kept for bipeds that hardly move |
 | `port/collision/kept_ground_tree.h` | The ground around a biped kept from step to step |
 | `port/collision/model_boxes.h` | Boxes around the solid parts of object models |
@@ -54,6 +55,7 @@ Collision with the level and with objects.
 | `port/collision/packed_bsp_nodes.h` | Collision data with 16-bit numbers: nodes and how to read them |
 | `port/collision/packed_bsp_surfaces.h` | The same: leaves, references, surfaces, edges |
 | `port/collision/packed_spheres.h` | Bounding spheres of each cluster's objects, four at a time |
+| `port/collision/point_starts.h` | The switch for points and particles that start deeper in the tree |
 | `port/collision/start_node.h` | Where to start in the level's tree for a small cube |
 | `port/collision/surface_spheres.h` | Spheres around level surfaces, to pass over far ones |
 
@@ -87,6 +89,8 @@ Particles, smoke and other effects.
 | File | What it does |
 |---|---|
 | `port/effects/batched_particles.h` | All particles of one kind placed in one go |
+| `port/effects/black_dots.h` | Dots of added effects that add nothing are dropped |
+| `port/effects/cloud_layers.h` | Clouds of dust gathered in a small picture (off) |
 | `port/effects/effect_run_options.h` | The switch for effect_runs.h |
 | `port/effects/effect_runs.h` | Small effects that follow one another share what is set for them |
 | `port/effects/particle_update.h` | Moving particles: declarations and switch |
@@ -129,6 +133,8 @@ Saving and sharing memory, the texture cache.
 | `port/memory/cold_pages_code.h` | The code for it (off) |
 | `port/memory/idle_memory.h` | Memory that lies idle most of the time, used twice |
 | `port/memory/idle_memory_code.h` | The code for it |
+| `port/memory/idle_pages.h` | Tables that give their pages back while nobody needs them: interface |
+| `port/memory/idle_pages_code.h` | The code for it |
 | `port/memory/lent_sound_cache.h` | Sound cache in free level memory (off) |
 | `port/memory/softer_textures.h` | Texture memory full: a texture without its finest levels for a while |
 | `port/memory/texture_pieces.h` | The texture cache in several pieces of memory: interface |
@@ -156,6 +162,7 @@ Drawing models.
 |---|---|
 | `port/models/bone_constants.h` | Bones worked out and prepared for the chip in one pass |
 | `port/models/hidden_models.h` | Models wholly behind the level are not drawn |
+| `port/models/model_groups.h` | Models looked up in groups, then drawn |
 | `port/models/model_send_options.h` | The switch for faster sending of a model's constants and texture state |
 | `port/models/part_heads.h` | What never changes about a model's part, in 32 bytes; words for reading ahead |
 | `port/models/part_look.h` | What drawing needs of a shader, in 128 bytes |
@@ -189,6 +196,7 @@ Faster ways through the 30 steps a second.
 | `port/simulation/resting_objects.h` | Bones of things that lie still are not placed again |
 | `port/simulation/scenery_tail.h` | Skips the scenery at the end of a cluster's list when soldiers look around |
 | `port/simulation/still_scenery.h` | Scenery that has not changed is not updated |
+| `port/simulation/unit_spots.h` | Where the head and the middle of a character are |
 | `port/simulation/unpack_rotations.h` | Unpacks whole rotations of animations at once |
 
 ### `port/sound`
@@ -199,6 +207,7 @@ Sound.
 |---|---|
 | `port/sound/ear_filters.h` | Filters for a sound's direction sent only when they change |
 | `port/sound/scattered_sound_cache.h` | The sound cache in scattered pages (off) |
+| `port/sound/sound_random.h` | Random numbers of the sounds' own (off) |
 
 ### `port/system`
 
@@ -211,6 +220,7 @@ What all parts share: options, end of a picture, log, C library.
 | `port/system/frame.c` | End of a picture: time stamps, dynamic detail, large pages, clock of the graphics chip; debug link and benchmark in test builds |
 | `port/system/kernel.h` | Files by their full name, for our `.c` files: the console's own functions |
 | `port/system/kernel_glue.c` | What neither the game's libraries nor the C library supplies |
+| `port/system/large_pages_guard.h` | Loads the kernel's page directory before calls that may move a page table |
 | `port/system/library.h` | Names for addresses in Direct3D and the film and sound libraries, commands and registers of the chip, page tables |
 | `port/system/log_and_crash.c` | Start of the program, log file, crash report |
 | `port/system/port.h` | Phases of a picture, options, settings: what all our files share |
@@ -250,7 +260,7 @@ Drawing the level, lights, shadows and fog.
 
 ## Changed files of the game
 
-151 files below `source/` differ from the decompilation. They are not in the repository; `patches/` holds only the changes.
+155 files below `source/` differ from the decompilation. They are not in the repository; `patches/` holds only the changes.
 
 | Folder | Files |
 |---|---|
@@ -261,7 +271,7 @@ Drawing the level, lights, shadows and fog.
 | `source/cache` | `cache_files.c`, `cache_files_decompress_windows.c`, `cache_files_windows.c`, `physical_memory_map.c`, `xbox_sound_cache.c`, `xbox_texture_cache.c` |
 | `source/cseries` | `cseries.h`, `errors.c` |
 | `source/cutscene` | `cinematics.c` |
-| `source/effects` | `contrails.c`, `decals.c`, `particles.c`, `weather_particle_systems.c` |
+| `source/effects` | `contrails.c`, `decals.c`, `particle_systems.c`, `particles.c`, `weather_particle_systems.c` |
 | `source/game` | `aim_assist.c`, `cheats.c`, `game.c`, `game_time.c`, `player_control.c`, `player_queues_new.c` |
 | `source/hs` | `hs_library_external.c`, `hs_library_internal_runtime.h`, `hs_runtime.c` |
 | `source/input` | `input_abstraction.c`, `input_xbox.c` |
@@ -272,13 +282,13 @@ Drawing the level, lights, shadows and fog.
 | `source/memory` | `crc.c`, `data.c`, `lruv_cache.c`, `lruv_cache.h`, `zlib/infblock.c`, `zlib/infcodes.c`, `zlib/inffast.c`, `zlib/inffast.h`, `zlib/inffixed.h`, `zlib/inftrees.h`, `zlib/infutil.c` |
 | `source/models` | `model_animation_definitions.c`, `model_animations.c`, `models.c` |
 | `source/networking` | `network_messages.c`, `network_messages.h` |
-| `source/objects` | `damage.c`, `object_lights.c`, `object_lights.h`, `objects.c`, `reference_lists.h`, `widgets/glow.c`, `widgets/light_volumes.c` |
+| `source/objects` | `damage.c`, `object_lights.c`, `object_lights.h`, `objects.c`, `reference_lists.h`, `scenery.c`, `widgets/glow.c`, `widgets/light_volumes.c` |
 | `source/physics` | `breakable_surfaces.c`, `bsp2d.c`, `bsp2d.h`, `bsp3d.c`, `bsp3d.h`, `collision_bsp.c`, `collision_bsp_definitions.c`, `collision_bsp_definitions.h`, `collision_debug.c`, `collision_features.c`, `collisions.c` |
 | `source/rasterizer` | `rasterizer_cinematics.c`, `rasterizer_frame_statistics.c`, `rasterizer_lights.c`, `rasterizer_memory_pool.c`, `rasterizer_text.c`, `rasterizer_transparent_geometry.c`, `xbox/rasterizer_xbox.c`, `xbox/rasterizer_xbox.h`, `xbox/rasterizer_xbox_active_camouflage.c`, `xbox/rasterizer_xbox_decals.c`, `xbox/rasterizer_xbox_draw_primitives.c`, `xbox/rasterizer_xbox_dynavobgeom.c`, `xbox/rasterizer_xbox_environment.c`, `xbox/rasterizer_xbox_environment_fog.c`, `xbox/rasterizer_xbox_hardware_bitmaps.c`, `xbox/rasterizer_xbox_lights.c`, `xbox/rasterizer_xbox_models.c`, `xbox/rasterizer_xbox_motion_sensor.c`, `xbox/rasterizer_xbox_plasma_energy.c`, `xbox/rasterizer_xbox_screen_effect.c`, `xbox/rasterizer_xbox_shadows.c`, `xbox/rasterizer_xbox_text.c`, `xbox/rasterizer_xbox_transparent_geometry.c`, `xbox/rasterizer_xbox_vertex_shaders.c`, `xbox/rasterizer_xbox_vertex_shaders.h`, `xbox/rasterizer_xbox_vertex_shaders_initialize.c`, `xbox/rasterizer_xbox_vertex_shaders_runtime.c`, `xbox/rasterizer_xbox_water.c`, `xbox/rasterizer_xbox_widgets.c` |
 | `source/render` | `render.c`, `render.h`, `render_cameras.c`, `render_contrails.c`, `render_debug.c`, `render_objects.c`, `render_particles.c`, `render_sky.c`, `render_sprite.c` |
 | `source/saved games` | `game_state.c`, `game_state_xbox.c` |
 | `source/shell` | `shell_xbox.c` |
-| `source/sound` | `game_sound.c`, `sound_definitions.c`, `sound_dsound_xbox.c`, `sound_manager.c` |
+| `source/sound` | `game_sound.c`, `sound_definitions.c`, `sound_dsound_xbox.c`, `sound_manager.c`, `sound_manager.h` |
 | `source/structures` | `cluster_partitions.c`, `leaf_map.c`, `structure_detail_objects.c`, `structure_render.c`, `structure_visibility.c`, `structures.c` |
 | `source/text` | `text_group.c`, `text_group.h`, `unicode.c` |
-| `source/units` | `biped_limp_noodle.c`, `bipeds.c`, `units.c` |
+| `source/units` | `biped_limp_noodle.c`, `biped_limp_noodle.h`, `bipeds.c`, `units.c` |

@@ -29,6 +29,7 @@ The result is `work/out/combat-optimized.xbe`.
    - Three pieces of data (the sound effects program, the logo and the tone of the loading screen) are read from the player's file into `gen/`. They are not in the repository.
    - Functions of the original libraries are not compiled. Calls to them go to their addresses in the player's file, listed in `libsyms.json`.
    - `halo.profdata` tells the compiler which code is busy. Busy code is made fast, the rest small. This saved about 180 KB of memory.
+   - `-SMALLSTEP`: the folders of the game step are compiled for size. One step runs through about 400 KB of different code, far more than the processor's cache for code, so less code can mean less waiting. The program gets about 210 KB smaller.
    - The `.c` files of `src/port` are compiled apart from the game, without its link-time optimisation. The `.h` files are parts of the game's own source files.
    - The unpacking code (zlib) is compiled for speed, without the profile: no level was copied while the profile was recorded.
    - The old program is deleted before linking. If linking fails, the build stops with an error.

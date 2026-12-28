@@ -80,7 +80,9 @@ A turn of the loop counts as the part of 1/30 s that has gone by, and never as m
 
 ### Sounds
 
-The sound manager can be made to skip a picture without a step (option `O_sound_manager_30`, off by default). The sound code has its own random numbers for effects that only the ear notices, because how many it uses depends on real time.
+The sound manager can be made to skip a picture without a step (option `O_sound_manager_30`, off by default). `O_sound_turns` does it in another way: the manager works in every second picture, as often as the original at 30. At 60, changes of pitch and the fading at a pause run twice as fast as in the original; `O_sound_turns` 2 corrects that. It is off until it has been judged by ear.
+
+Which recording is played, and at which pitch, is chance. These random numbers come from the row that also moves particles, never from the row of the game step. `O_sound_own_random` (off) gives the sounds a row of their own.
 
 ### Known limits
 
@@ -144,9 +146,11 @@ A cache miss costs this processor more than a hundred cycles. Most of the change
 
 **Where to start** (`port/collision/start_node.h`; `O_start_nodes`). Every test began at the root of the tree, though the first ten or twenty planes answer the same for everything in one place. For cubes of 1, 4 and 16 units a table of 1,024 entries remembers the deepest node that everything in the cube reaches without touching a plane. Nothing happens at the nodes that are skipped. The table is keyed on the level's addresses and sizes.
 
+**Points and particles** (`port/collision/point_starts.h`; `O_point_starts`). Where is this point in the level? This question starts at the same kept nodes. There is also room for more kinds of particles, so their data is prepared less often.
+
 **Surfaces that are too far away** (`port/collision/surface_spheres.h`). A sphere was tested with all edges of each surface it came to; nine of ten were nowhere near. Now a sphere around each surface is asked first. It is .05 units larger than needed, so rounding cannot matter. Thin, tiny or oddly shaped surfaces always get the full test.
 
-**The ground under characters** (`port/collision/kept_ground_tree.h`; `O_kept_ground_tree`, `O_surface_spheres`). Each walking character asks for the surfaces around its feet in every step. For 32 characters a small copy of the tree around them is kept, for a sphere .35 units larger. It is used until the character leaves that sphere. Whether a breakable surface is broken is always looked up anew.
+**The ground under characters** (`port/collision/kept_ground_tree.h`; `O_kept_ground_tree`, `O_surface_spheres`). Each walking character asks for the surfaces around its feet in every step. For 32 characters a small copy of the tree around them is kept, for a sphere .35 units larger. It is used until the character leaves that sphere. Whether a breakable surface is broken is always looked up anew. `O_lean_ground` packs these copies closer. Before, a quarter of them did not fit at the first try, and some never did.
 
 **Characters that stand still** (`port/collision/kept_ground_answers.h`; `O_kept_ground_answers`). For them the answer itself is kept, together with the distance the character may move before any of the comparisons could turn out differently. Not used near breakable surfaces.
 
@@ -166,13 +170,17 @@ A cache miss costs this processor more than a hundred cycles. Most of the change
 
 **Finding a way** (`source/ai/path.c`; `O_short_path_search`). A search without a destination visited every surface in reach, about 150, and afterwards was asked for a few distances, mostly near ones. Now it goes on only until the surface asked for has been visited. A visited surface is final, so the answer is the same. Neighbours that are finished already are left out. The original also cleared 57 KB before each search; only what is read is cleared.
 
+**Rays along the ground** (`port/collision/flat_rays.h`; `O_flat_rays`). A search for a way around an obstacle casts up to 2,800 short rays over the same few dozen surfaces, all in one step. What a ray needs of a surface is now kept side by side, and four edges are tested at once with the same sums. Unclear cases go the original way.
+
+**Heads and middles** (`port/simulation/unit_spots.h`; `O_unit_spots`). Every character asks in every step where the others' heads and bodies are. The marker was looked up by its name each time, and whole matrices were multiplied for one position. The place on the bone is now kept for each kind of character.
+
 **Smaller things.** The weapon of a character is looked up once instead of several times. Some cosines are only worked out when they are used.
 
 ### 3.4 Objects
 
 **Lists of active objects** (`port/simulation/object_bits.h`). The original went through all places of the table of objects several times per step. Sets of bits now tell which ones are active, in the same order.
 
-**Resting scenery** (`port_resting` in `source/objects/objects.c`, `port/simulation/still_scenery.h`; `O_still_objects`). About 280 pieces of scenery are most of the active objects in an open level, and their update changes nothing. If a full update has left a piece exactly as it was, it is passed over from then on. The values that other parts of the game may change, damage and animation, are still read each step. Trees that sway only get their bones.
+**Resting scenery** (`port_resting` in `source/objects/objects.c`, `port/simulation/still_scenery.h`; `O_still_objects`). About 280 pieces of scenery are most of the active objects in an open level, and their update changes nothing. If a full update has left a piece exactly as it was, it is passed over from then on. The values that other parts of the game may change, damage and animation, were still read each step. With `O_unread_scenery` they are not: the places that write them (`damage.c`, `scenery.c`) wake the piece up. Trees that sway only get their bones.
 
 **Things on the ground** (`port/simulation/resting_objects.h`). The bones of a weapon that lies still are not placed again when position and directions have the same bits as before.
 
@@ -226,9 +234,9 @@ The code of some options is also in the players' build, but nothing there can tu
 | Subject | Files |
 |---|---|
 | Steps and pictures | `port/display/interpolation.h`, `port/simulation/bones_on_demand.h`, `source/game/game_time.c`, `source/main/main.c`, `source/interface/first_person_weapons.c`, `port/system/frame.c` |
-| Level collision | `port/collision/fast_walk.h`, `port/collision/start_node.h`, `port/collision/surface_spheres.h`, `port/collision/kept_ground_tree.h`, `port/collision/kept_ground_answers.h`, `source/physics/collision_bsp.c` |
+| Level collision | `port/collision/fast_walk.h`, `port/collision/start_node.h`, `port/collision/surface_spheres.h`, `port/collision/kept_ground_tree.h`, `port/collision/kept_ground_answers.h`, `port/collision/point_starts.h`, `port/collision/flat_rays.h`, `source/physics/collision_bsp.c` |
 | Object collision | `port/collision/packed_spheres.h`, `port/collision/near_objects.h`, `source/physics/collisions.c`, `source/structures/cluster_partitions.c` |
-| Minds | `port/simulation/line_of_sight.h`, `port/simulation/scenery_tail.h`, `source/ai/ai.c`, `source/ai/path.c`, `source/ai/actor_perception.c` |
+| Minds | `port/simulation/line_of_sight.h`, `port/simulation/unit_spots.h`, `port/simulation/scenery_tail.h`, `source/ai/ai.c`, `source/ai/path.c`, `source/ai/actor_perception.c` |
 | Objects | `port/simulation/object_bits.h`, `port/simulation/object_bones.h`, `port/simulation/object_list_links.h`, `port/simulation/resting_objects.h`, `port/simulation/moving_relink.h`, `port/simulation/moving_lamps.h`, `port/simulation/still_scenery.h`, `source/objects/objects.c`, `source/objects/object_lights.c` |
 | Bodies | `port/simulation/kept_angles.h`, `port/simulation/unpack_rotations.h`, `source/units/biped_limp_noodle.c`, `source/units/bipeds.c`, `source/models/model_animations.c` |
 | Aiming | `port/simulation/aim_targets.h`, `source/game/aim_assist.c` |

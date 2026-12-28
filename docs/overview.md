@@ -52,10 +52,11 @@ One line for each change. The last column leads to the full description.
 | Two-sided parts | Drawn twice | Once, where the lighting allows it | Exact | 1.3 % at 720 lines | `O_two_sides_at_once` | `source/rasterizer/xbox/rasterizer_xbox_models.c` | [details](world-drawing.md#shorter-corner-programs) |
 | State of parts | Sent again for each part | Only what differs | Exact | 7.2 to 6.0 ms of processor time for objects, 720 lines | `O_same_part_state`, `O_same_model_state` | `source/rasterizer/xbox/rasterizer_xbox_models.c` | [details](world-drawing.md#sending-only-what-changes) |
 | Parts outside the view | Whole objects tested | Parts tested too | Exact | 2.5 % at 720 lines | `O_parts_out_of_view` | `port/models/part_spheres.h` | [details](world-drawing.md#leaving-out-parts-outside-the-view) |
-| Hidden models | Drawn behind walls | Left out when the level proves them hidden | Exact, with one [risk](#known-limits) | .4 ms of chip time | `O_hidden_models` | `port/models/hidden_models.h` | [details](world-drawing.md#leaving-out-hidden-models) |
+| Hidden models | Drawn behind walls | Left out when the level proves them hidden | Exact, with one [risk](#known-limits) | .4 ms of chip time | `O_hidden_models`, `O_hidden_search` | `port/models/hidden_models.h` | [details](world-drawing.md#leaving-out-hidden-models) |
 | Corner lists | Copied into the command list every time | Kept, and the chip jumps there | Exact | 41.1 to 42.1 fps at 480 lines, 35.3 to 36.0 at 720 | `O_corner_lists` | `port/chip/corner_lists.c` | [details](world-drawing.md#kept-lists-and-tables) |
 | Corner programs in memory | Copied each time | Kept up to 540 lines | Exact | – | `O_program_reuse`, `O_program_slots` | `port/chip/kept_programs.h` | [details](world-drawing.md#kept-lists-and-tables) |
 | Material and bone tables | Worked out again | Kept for the loaded map | Exact | .8 % at 480 lines (first tables) | `O_model_sending` | `port/models/part_look.h`, `port/models/bone_constants.h` | [details](world-drawing.md#kept-lists-and-tables) |
+| Models one after another | Each looked up, then drawn | Looked up in groups of 16, then drawn in the same order | Exact | – | `O_model_groups`, `O_kept_view`, `O_list_rings`, `O_few_part_looks` | `port/models/model_groups.h` | [details](world-drawing.md#kept-lists-and-tables) |
 
 ## Effects
 
@@ -65,6 +66,9 @@ One line for each change. The last column leads to the full description.
 | Sprites | Whole squares | Only the visible box, none out of view | Nearly: fog on dust 2 to 4 of 255 | 2.2 % and .5 % at 720 lines | `O_trimmed_sprites`, `O_sprites_out_of_view` | `source/render/render_sprite.c` | [details](world-drawing.md#trimmed-squares) |
 | Building particles | One by one | In batches | Exact | – | `O_batched_particles` | `port/effects/batched_particles.h` | [details](world-drawing.md#building-particles-in-batches) |
 | Effects in a row | All state for each | Only what differs | Exact | – | `O_effect_runs` | `port/effects/effect_runs.h` | [details](world-drawing.md#effect-groups-that-follow-each-other) |
+| Dots that add nothing | Read, added to and written back | Dropped | Exact | 2.6 ms of chip time in the dust of a grenade | `O_black_dots` | `port/effects/black_dots.h` | [details](world-drawing.md#dots-that-add-nothing) |
+| Trails out of the picture | Built and sent | Not built | Exact | – | `O_contrails_out_of_view` | `source/render/render_contrails.c` | [details](world-drawing.md#trails-out-of-the-picture) |
+| New decals | All others asked for their place | The smallest gap taken at once | Exact | – | `O_decal_room` | `source/memory/lruv_cache.c` | – |
 | Moving particles | Collision test for each | Skipped where nothing can be hit | Exact | .2 % at 480 lines (an earlier set) | `O_particle_update` | `port/effects/particle_update.h`, `port/effects/wind_batch.h` | [details](world-drawing.md#10-particles-between-pictures) |
 | Lighter smoke | – | SMOKE LIGHT leaves out part of the smoke | Agreed, off by default | – | `O_thin_smoke` | `source/render/render_sprite.c` | [details](display.md#1-settings) |
 
@@ -81,13 +85,13 @@ One line for each change. The last column leads to the full description.
 
 | Subject | What the original did | What we do | Same result? | Gain | Option | Files | Details |
 |---|---|---|---|---|---|---|---|
-| Level tree | Planes and nodes in two tables, always from the root | Side by side, starting deeper | Exact | – | `O_fast_tree_walk`, `O_start_nodes` | `port/collision/fast_walk.h`, `port/collision/start_node.h` | [details](simulation-and-timing.md#31-collision-with-the-level) |
+| Level tree | Planes and nodes in two tables, always from the root | Side by side, starting deeper | Exact | – | `O_fast_tree_walk`, `O_start_nodes`, `O_point_starts` | `port/collision/fast_walk.h`, `port/collision/start_node.h`, `port/collision/point_starts.h` | [details](simulation-and-timing.md#31-collision-with-the-level) |
 | Far surfaces | All edges tested | A ball around each surface first | Exact | – | `O_surface_spheres` | `port/collision/surface_spheres.h` | [details](simulation-and-timing.md#31-collision-with-the-level) |
-| Ground under characters | Looked for in every step | Kept while the character stays near | Exact | – | `O_kept_ground_tree`, `O_kept_ground_answers` | `port/collision/kept_ground_tree.h`, `port/collision/kept_ground_answers.h` | [details](simulation-and-timing.md#31-collision-with-the-level) |
+| Ground under characters | Looked for in every step | Kept while the character stays near | Exact | – | `O_kept_ground_tree`, `O_kept_ground_answers`, `O_lean_ground` | `port/collision/kept_ground_tree.h`, `port/collision/kept_ground_answers.h` | [details](simulation-and-timing.md#31-collision-with-the-level) |
 | Objects near a line | Each object read from its own place | Bounding balls packed, four at a time | Exact | – | `O_packed_spheres` | `port/collision/packed_spheres.h`, `port/collision/near_objects.h` | [details](simulation-and-timing.md#32-collision-with-objects) |
 | Explosions | Four rays always | As many as needed | Exact | – | – | `source/objects/damage.c` | [details](simulation-and-timing.md#32-collision-with-objects) |
 | Active objects | The whole table several times a step | One bit for each | Exact | – | – | `port/simulation/object_bits.h` | [details](simulation-and-timing.md#34-objects) |
-| Resting scenery | Updated in each step | Passed over while nothing changes | Exact | – | `O_still_objects` | `port/simulation/still_scenery.h`, `port/simulation/resting_objects.h` | [details](simulation-and-timing.md#34-objects) |
+| Resting scenery | Updated in each step | Passed over while nothing changes | Exact | – | `O_still_objects`, `O_unread_scenery` | `port/simulation/still_scenery.h`, `port/simulation/resting_objects.h` | [details](simulation-and-timing.md#34-objects) |
 | Bones | Through memory, for all | In registers, and only when asked for | Exact | – | `O_still_objects` | `port/simulation/object_bones.h`, `port/simulation/bones_on_demand.h` | [details](simulation-and-timing.md#34-objects) |
 | Lists of clusters | Followed from the start to take one out | The one before is remembered | Exact | – | – | `port/simulation/object_list_links.h` | [details](simulation-and-timing.md#34-objects) |
 | Lights on moving objects | Out of all lists and back in each step | Renewed in place | Exact | – | `O_moving_lights` | `port/simulation/moving_relink.h`, `port/simulation/moving_lamps.h` | [details](simulation-and-timing.md#34-objects) |
@@ -103,8 +107,11 @@ One line for each change. The last column leads to the full description.
 | Lines of sight | Full collision search | Stops as soon as the answer is known | Exact | – | `O_line_of_sight`, `O_packed_sight_spheres` | `port/simulation/line_of_sight.h` | [details](simulation-and-timing.md#33-characters-minds-sourceai) |
 | Looking around | Looked at some 370 objects | Skips the scenery | Exact | – | `O_scenery_tail` | `port/simulation/scenery_tail.h` | [details](simulation-and-timing.md#33-characters-minds-sourceai) |
 | Finding a way | Visited every surface in reach | Only as far as asked | Exact | – | `O_short_path_search` | `source/ai/path.c` | [details](simulation-and-timing.md#33-characters-minds-sourceai) |
+| Ways around obstacles | Up to 2,800 rays, one edge at a time | Four edges at once | Exact | – | `O_flat_rays` | `port/collision/flat_rays.h` | [details](simulation-and-timing.md#33-characters-minds-sourceai) |
+| Heads and bodies of others | Looked up by name, whole matrices | The place on the bone kept | Exact | – | `O_unit_spots` | `port/simulation/unit_spots.h` | [details](simulation-and-timing.md#33-characters-minds-sourceai) |
 | Direction of sounds | 19 values over a slow bus for each voice and picture | Only when they change | Exact | – | `O_kept_ear_filters` | `port/sound/ear_filters.h` | [details](memory-and-disk.md#sound) |
 | Muffled sounds | Wall test in each picture | Answer used in up to 3 pictures | Nearly: up to 2 pictures late | – | `O_kept_sound_lines` | `source/sound/game_sound.c` | [details](memory-and-disk.md#sound) |
+| New sounds | Long wall test for each | Short test, none for sounds too far away | Nearly: rarely the muffling of another sound near it is up to 2 pictures newer | – | `O_new_sound_lines` | `source/sound/game_sound.c`, `source/sound/sound_manager.c` | [details](memory-and-disk.md#sound) |
 
 ## Memory
 
@@ -113,11 +120,13 @@ One line for each change. The last column leads to the full description.
 | Model corners | 32 bytes each | 24 bytes, no doubles, no models that never appear | Exact | 828 to 2,024 KB for each level | `O_slim_corners` | `port/models/slim_corners.h`, `port/models/slim_corners_pack.h`, `port/models/unused_models.h` | [details](memory-and-disk.md#model-corners-o_slim_corners-default-2) |
 | Collision data | 32-bit numbers | 16-bit numbers | Exact | 743 to 1,176 KB for each level | `O_packed_bsp` | `port/collision/packed_bsp_load.h` | [details](memory-and-disk.md#collision-data-o_packed_bsp-default-1) |
 | Idle memory | Taken all the time | Used twice, or taken when needed | Exact | 424 KB | `O_idle_memory` | `port/memory/idle_memory.h` | [details](memory-and-disk.md#memory-that-is-idle-most-of-the-time-o_idle_memory-default-3) |
+| Idle tables | In memory all the time | Their pages are given back | Exact | 124 KB | `O_idle_pages` | `port/memory/idle_pages.h` | [details](memory-and-disk.md#tables-that-give-their-pages-back-o_idle_pages-default-3) |
 | Texture pages | 16 KB | 4 KB | Exact | about 12 % less for the same textures | – | `source/cache/xbox_texture_cache.c` | [details](memory-and-disk.md#smaller-pages) |
 | Texture cache | One block | Several pieces | Exact | 3,740 KB more on b30 | `O_texture_pieces` | `port/memory/texture_pieces.h` | [details](memory-and-disk.md#a-cache-made-of-several-pieces-o_texture_pieces-default-3) |
 | Full texture cache | Striped stand-in | The texture itself, softer for a while | Agreed | – | `O_softer_textures` | `port/memory/softer_textures.h` | [details](memory-and-disk.md#when-the-cache-is-full-o_softer_textures-default-1) |
 | Page tables | 4 KB pages | 4 MB pages where possible | Exact | – | `O_large_pages` | `port/system/frame.c` | [details](memory-and-disk.md#large-pages-o_large_pages-default-1) |
 | Rarely used code | Built for speed | Built small, by a profile | Exact | about 180 KB | – | `build/build.py` | [details](build-and-patcher.md#the-steps) |
+| Code of the game step | Built for speed | Built small | Exact | about 210 KB | – | `build/build.py` | [details](build-and-patcher.md#the-steps) |
 | Network updates | Room for 128 always | 32, and 128 in a network game | Exact | – | – | `source/game/player_queues_new.c` | [details](simulation-and-timing.md#39-less-memory) |
 
 ## Disk and checkpoints
@@ -195,7 +204,7 @@ So that nobody has to try them again without a new idea:
 | Sprites cut along their outline (`O_sprite_outlines`) | No gain; still there, off |
 | Shorter lightmap and wall shaders (`O_short_lightmap_shader`, `O_short_wall_shader`) | No gain; still there, off |
 | A shorter shader for whole models (`O_short_full_model_shader`) | About 3700 pixels slightly different; off |
-| Joining more wall passes (`O_merged_wall_passes`, `O_merged_unlit_masks`) | Not exact to the pixel; off |
+| Joining more wall passes (`O_merged_wall_passes`) | Not exact to the pixel; off |
 | Drawing the ground in one pass | The picture differed |
 | Leaving out parts of which nothing seems visible (`O_unseen_parts`) | Hides glowing displays and lights; off |
 | Depth buffer without the chip's compression | 13 % slower |
@@ -203,3 +212,6 @@ So that nobody has to try them again without a new idea:
 | Loading only the visible detail levels of textures | Does not pay: up to 720 lines the memory is enough |
 | Smaller or scattered sound cache, rarely used level data on the disk (`O_scattered_sound_cache`, `O_cold_pages`) | Only useful for 1080 lines; off |
 | Splitting or reordering disk reads (`O_ordered_reads`) | No gain: finding the place costs most; off |
+| Reading memory ahead of its use in more places | Exactly nothing on the console, though a calculation had promised .5 ms |
+| Joining decals that lie close together | No gain, and up to 6 of 255 different |
+| Leaving out needless work for parts of models | No gain on the console |

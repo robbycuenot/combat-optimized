@@ -50,6 +50,16 @@ The gains are counted from whole memory pages, offline.
 
 Bit 1 works because only the game step uses the stack that deeply, and drawing starts with empty lists every time. The risk: drawing must stay within the other 224 KB. The deepest path found by reading the compiled code needs about 175 KB; calls through pointers could not be followed. Files: `port/memory/idle_memory.h`, `port/memory/idle_memory_code.h`.
 
+### Tables that give their pages back (`O_idle_pages`, default 3)
+
+| Bit | What | Gain | Default |
+|---|---|---|---|
+| 1 | The tables of our own menus are only in memory while the main menu or a pause menu is there | 88 KB | on |
+| 2 | The list of what a falling body can touch lies on the stack; it is emptied before every use anyway | 44 KB | on |
+| 4 | The texture cache gets what 1 and 2 save, from the next start on | – | **off** |
+
+The kernel gives whole pages back and takes them again, as it does for unloaded parts of a program. Together they give 124 KB net. If there is no memory when a menu opens, the pause menu is the game's own, without DISPLAY SETTINGS. Files: `port/memory/idle_pages.h`, `port/memory/idle_pages_code.h`.
+
 ## Textures
 
 The game keeps textures in a cache and reads missing ones from the disk.
@@ -102,7 +112,7 @@ The saved state has the original's address, size, build number and layout checks
 
 ### Settings file
 
-Display settings are in `E:\halo-display.cfg`, separate from saved games. Files of the redrawn logo and film are in `E:\combat-optimized`.
+Display settings are in `E:\halo-display.cfg`, separate from saved games. They are taken over only if the file can be read, carries our mark and has the right number of values. Up to 0.83.1 that check was made but had no effect, so a foreign or unreadable file was used as well. Files of the redrawn logo and film are in `E:\combat-optimized`.
 
 ## Disk
 
@@ -159,8 +169,9 @@ The sound cache is as large as in the original, and the same sounds are kept or 
 | Distance and echo settings | a cosine, a root and a power for the same inputs again | the last 16 answers are kept | `port/sound/ear_filters.h` |
 | List of sounds | each sound's object is somewhere else in memory | fetched ahead | `source/sound/sound_manager.c` |
 | Wall between ear and sound | tested in each picture | an answer is used in up to 3 pictures while the ear has moved less than 0.3 and the sound less than 0.2 of the game's units; the test itself is faster (`O_line_of_sight`) | `source/sound/game_sound.c`, `port/simulation/line_of_sight.h` |
+| Wall between ear and a new sound (`O_new_sound_lines`) | the long test for each, also for sounds too far away to be heard | the faster test, and none for those far away | `source/sound/game_sound.c`, `source/sound/sound_manager.c` |
 
-The last one can make a change of muffling come up to 2 pictures late. The game's rules do not use it. The others send the same values. Not measured separately.
+The kept answers can make a change of muffling come up to 2 pictures late. The game's rules do not use it. The others send the same values. Not measured separately.
 
 ## System layer
 
@@ -169,9 +180,10 @@ The last one can make a change of muffling come up to 2 pictures late. The game'
 - **Original:** memory is described to the processor in pages of 4 KB. Its table of recent pages is small, so it often has to look up addresses.
 - **Now:** a second page directory describes the 64 MB in pages of 4 MB where possible. A 4 MB block is used only if all its 1,024 pages are plain memory in the usual order. The kernel still changes only its own directory; a fault handler and a check in each picture copy such changes.
 - **Same result because:** both directories lead to the same memory.
-- **Limits:** without memory for the second directory the option turns itself off. It must be off before another program starts and before the kind of a page changes. `port_large_pause` turns it off until the next picture, `port_large_off` for good. Only the first 64 MB are covered.
-- **Memory below 16 MB:** to make room there the kernel moves other pages away, and one of them can be the page table of the program itself. It corrects only its own directory, so ours would lead to the old place until the end of the picture. Whoever fetches such memory during a picture calls `port_large_pause` first. In 0.83.0 the answers for [lens flares](world-drawing.md#lens-flares) did not: with more than 768 flares they were written over that page table, and the console restarted.
-- **Gain:** not measured separately. **File:** `port/system/frame.c`.
+- **Limits:** without memory for the second directory the option turns itself off. It must be off before another program starts. `port_large_pause` turns it off until the next picture, `port_large_off` for good. Only the first 64 MB are covered.
+- **Memory below 16 MB:** to make room there the kernel moves other pages away, and one of them can be the page table of the program itself. It corrects only its own directory, so ours would lead to the old place until the end of the picture. In 0.83.0 the answers for [lens flares](world-drawing.md#lens-flares) did not: with more than 768 flares they were written over that page table, and the console restarted.
+- **The guard** (`port/system/large_pages_guard.h`): the program reaches the kernel's functions that move or free such a page, or change its kind, through five entries of its import table. These now lead to small functions of ours. They load the kernel's own directory before the call, whoever makes it. Ours comes back at the end of a picture, built anew.
+- **Gain:** not measured separately. **Files:** `port/system/frame.c`, `port/system/large_pages_guard.h`.
 
 ### Clock of the graphics chip (`O_gpu_clock`, `O_fan_speed`)
 

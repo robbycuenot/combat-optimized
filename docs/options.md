@@ -104,6 +104,22 @@ Nobody needs to change these. Set to 0 in a test build they show the old way, fo
 | `O_sharp_pictures` | 15 | 1 meters, 2 HUD pictures, 4 letters, 8 menu pictures |
 | `O_softer_textures` | 1 | softer textures when the memory is full |
 | `O_level_cache` | 1 | unpacked campaign levels are kept in `cache` beside the game |
+| `O_merged_unlit_masks` | 1 | the reflection mask is joined also on walls no highlight reaches |
+| `O_idle_pages` | 3 | start only; bits: 1 our menus' tables only in memory while a menu can open, 2 the list for limp bodies on the stack, 4 textures get what that saves (off) |
+| `O_hidden_search` | 1 | the search for hidden models has an entry of its own for each object |
+| `O_point_starts` | 15 | bits: 1 particles and 2 single points start deeper in the level's tree, 4 room for more kinds of particles, 8 the next particle fetched early |
+| `O_decal_room` | 1 | a new decal finds its place without asking all others |
+| `O_flat_rays` | 1 | rays along the ground: four edges at once, the last answers kept |
+| `O_lean_ground` | 1 | kept ground packed closer, so that it always fits |
+| `O_black_dots` | 1 | dots of added effects that add nothing are dropped |
+| `O_contrails_out_of_view` | 1 | trails out of the picture are not built |
+| `O_list_rings` | 1 | the copy of a corner list used longest ago is tried first |
+| `O_model_groups` | 1 | models are looked up in groups of 16, then drawn |
+| `O_kept_view` | 1 | the view is compared when it changes, not for each model |
+| `O_few_part_looks` | 1 | no reading ahead for parts of models |
+| `O_unread_scenery` | 1 | scenery at rest is not read in each step |
+| `O_unit_spots` | 1 | heads and middles of characters without a search by name |
+| `O_new_sound_lines` | 3 | bits: 1 short wall test for new sounds, 2 none for sounds too far away to be heard |
 
 ## Changed by the program itself
 
@@ -130,7 +146,6 @@ In the program but not in use. Do not switch one on without testing it: some cha
 | `O_short_wall_shader` | 0 | shorter wall shader without a second detail map |
 | `O_test_faded_sprites` | 0 | faded and empty sprites as empty boxes; `O_sprites_out_of_view` does more |
 | `O_merged_wall_passes` | 0 | finds walls whose passes can be joined |
-| `O_merged_unlit_masks` | 0 | joins the reflection mask also on walls no highlight reaches |
 | `O_sprite_outlines` | 0 | sprites cut along their outline |
 | `O_sound_sources_30` | 0 | playing sounds follow their source 30 times a second |
 | `O_sound_manager_30` | 0 | sound manager 30 times a second |
@@ -146,6 +161,11 @@ In the program but not in use. Do not switch one on without testing it: some cha
 | `O_checkpoint_room` | 0 | a checkpoint finds room for its copies more easily |
 | `O_early_textures` | 0 | 1 small pictures of a kind together, 2 grenades ahead |
 | `O_early_level_copy` | 0 | the level chosen in the menu is copied behind the menu: 1 while the difficulty is chosen, 2 while the menu fades out |
+| `O_cloud_layers` | 0 | clouds of dust and smoke gathered in a small picture: how many dots a point of theirs covers at least; 4 was tried (differs by up to about 10 of 255) |
+| `O_covered_effects` | 0 | squares of soft smoke that one triangle of the level hides are left out |
+| `O_sound_turns` | 0 | the sound manager works in every second picture: 1 in the step's own, 2 in the one after it |
+| `O_sound_list_turns` | 0 | with `O_sound_turns` 2: the list of playing sounds too |
+| `O_sound_own_random` | 0 | chance in the sound code has random numbers of its own |
 
 ## For tests
 
