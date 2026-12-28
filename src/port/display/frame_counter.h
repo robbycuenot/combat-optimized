@@ -52,7 +52,7 @@ static void port_count_texture(IDirect3DBaseTexture8 *t, void *m, int w, int h, 
 {
 	memset(t, 0, sizeof *t);
 	t->Common = D3DCOMMON_TYPE_TEXTURE | 0x100;
-	t->Data = (unsigned long)m & 0x3ffffff;
+	t->Data = PHYSICAL(m);
 	t->Format = (RASTERIZER_TARGET_RENDER_PRIMARY_FORMAT & ~0xff00ul) | format << 8;
 	t->Size = (w - 1) | (h - 1) << 12 | (unsigned long)(pitch / 64 - 1) << 24;
 }
@@ -83,7 +83,7 @@ static int port_count_make(void)
 	port_count.uw = port_count.w + 2 * port_count.mx + 2;
 	port_count.uh = port_count.h + 2 * port_count.my + 2;
 	up = (port_count.uw * 4 + 63) & ~63;
-	m = MmAllocateContiguousMemoryEx(pitch * sh + 63 + up * port_count.uh, 0, 0x3ffb000, 0x1000, 0x404);
+	m = CHIP_MEMORY(pitch * sh + 63 + up * port_count.uh, 0x1000);
 	if (!m) return 0;
 	for (y = 0; y < sh; y++)
 		for (x = 0; x < pitch / 4; x++)
@@ -142,9 +142,9 @@ static unsigned long *port_count_part(unsigned long *p, int x, int y, int u, int
 	for (i = 0; i < 4; i++)
 	{
 		int right = i == 1 || i == 2 ? w : 0, low = i >= 2 ? h : 0;
-		*p++ = 0x41900 + 4 * D3DVSDE_SPECULAR;
+		*p++ = CHIP_COMMAND(CHIP_VERTEX_2S + 4 * D3DVSDE_SPECULAR, 1);
 		*p++ = (unsigned long)(v + low) << 16 | (u + right);
-		*p++ = 0x41900;
+		*p++ = CHIP_COMMAND(CHIP_VERTEX_2S, 1);
 		*p++ = (unsigned long)(y + low) << 16 | (x + right);
 	}
 	return p;
@@ -202,8 +202,8 @@ static void port_count_draw(int n)
 	SetTextureStageStateSmart(0, D3DTSS_MAGFILTER, D3DTEXF_POINT);
 	SetTextureStageStateSmart(0, D3DTSS_MINFILTER, D3DTEXF_POINT);
 	IDirect3DDevice8_Begin(global_d3d_device, D3DPT_QUADLIST);
-	d = *(unsigned long **)0x192390;
-	p = ((unsigned long *(__stdcall *)(void *))0x188660)(d);
+	d = D3D_DEVICE;
+	p = D3D_START_PUSH(d);
 	for (i = 0; i < 48; i++) p[i] = port_count_words[i];
 	*d = (unsigned long)(p + 48);
 	IDirect3DDevice8_End(global_d3d_device);

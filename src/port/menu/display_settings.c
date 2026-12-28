@@ -1,5 +1,6 @@
 /* The player's display settings: kept on the hard drive, resolution and shape used from the next start on, the rest at once. */
 #include "port/system/port.h"
+#include "port/system/library.h"
 void port_large_off(void);
 typedef unsigned long u32;
 typedef struct {
@@ -214,7 +215,7 @@ int port_mode_wide(u32 caps, int w, int h)
 		u32 flags;
 		unsigned short w, h;
 		u32 mode;
-	} *r = (struct row *)0x18E748; /* Direct3D's table, 191 lines */
+	} *r = (struct row *)D3D_DISPLAY_MODES;
 	u32 a = *(u32 *)0x1D67C4 & ~0xFFFu, end = a + 0x40000, mode = 0, cr0, eflags;
 	int i; /* where AvSetDisplayMode is */
 	for (i = 0; i < 191; i++)
@@ -263,12 +264,12 @@ void port_mode_shape(u32 caps, int w, int h)
 		u32 flags;
 		unsigned short w, h;
 		u32 mode;
-	} *r = (struct row *)0x18E748;
+	} *r = (struct row *)D3D_DISPLAY_MODES;
 	static int again;
 	u32 standard = h == 480 ? 0x88070701 : 0x880B0A02, mode = 0, was, cr0, eflags;
 	int i, n = 0;
 	if (!again++) return; /* the mode on now is not ours yet */
-	if (*(u32 volatile *)0xFD680820 + 1 != (u32)w || *(u32 volatile *)0xFD680800 + 1 != (u32)h) return; /* the size the chip sends */
+	if (CHIP_REGISTER(CHIP_DOTS) + 1 != (u32)w || CHIP_REGISTER(CHIP_LINES) + 1 != (u32)h) return; /* the size the chip sends */
 	AvSendTVEncoderOption((void *)0xFD000000, 13, 0, &mode); /* 13: which mode is on */
 	if ((mode & ~0x10000000) == standard || mode >> 30 != 2) return;
 	was = mode;

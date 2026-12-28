@@ -1,11 +1,12 @@
 /* see unseen_dots.h. Included by rasterizer_xbox_dynavobgeom.c: what a picture of the HUD does not change need not be drawn */
 #include "port/world/unseen_dots.h"
+#include "port/system/library.h"
 static void unseen_window(long x0, long y0, long x1, long y1) /* both ends included */
 {
-	unsigned long *d = *(unsigned long **)0x192390, *p = ((unsigned long *(__stdcall *)(void *))0x188660)(d);
-	*p++ = 0x402c0;
+	unsigned long *d = D3D_DEVICE, *p = D3D_START_PUSH(d);
+	*p++ = CHIP_COMMAND(CHIP_WINDOW_HORIZONTAL, 1);
 	*p++ = x0 | x1 << 16;
-	*p++ = 0x402e0;
+	*p++ = CHIP_COMMAND(CHIP_WINDOW_VERTICAL, 1);
 	*p++ = y0 | y1 << 16;
 	*d = (unsigned long)p;
 }

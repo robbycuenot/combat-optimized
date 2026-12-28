@@ -5,8 +5,9 @@
    Nothing is taken away from the level and nothing comes from the disk later. A level with less free room only gets a smaller sound cache.
    The address is a 4 MB window of our own with 4 KB pages; the sound chip gets physical pieces (scattered_sound_cache.h). Not together with
    O_cold_pages, whose window has the same address. */
+#include "port/system/library.h"
 #define LENT_AT 0x84400000u
-#define LENT_WINDOW (((unsigned volatile *)0xC0300000)[LENT_AT >> 22])
+#define LENT_WINDOW (PAGE_DIRECTORY[LENT_AT >> 22])
 #define LENT_FLUSH() __asm__ volatile("wbinvd; movl %%cr3, %%eax; movl %%eax, %%cr3" : : : "eax", "memory")
 unsigned char port_sound_cache_move(void *base, long size);
 void port_sound_pages_use(void *base, long size);
@@ -19,7 +20,7 @@ void *port_lent_sound_start(void)
 	char *own;
 	if (kb < 512 || kb > 2048 || port_opt[O_cold_pages] || LENT_WINDOW & 1) return 0;
 	if (!(own = XPhysicalAlloc(kb * 1024, MAXULONG_PTR, 0, PAGE_READWRITE))) return 0;
-	if (!(lent_table = MmAllocateContiguousMemoryEx(4096, 0, 0x3ffb000, 0x1000, 4)))
+	if (!(lent_table = MmAllocateContiguousMemoryEx(4096, 0, PHYSICAL_END, 0x1000, 4)))
 	{
 		XPhysicalFree(own);
 		return 0;

@@ -1,3 +1,4 @@
+#include "port/system/library.h"
 #ifndef PORT_OFFCHECK
 #define PORT_OFFCHECK 0 /* 1 in the offline check: the frozen game still had the fog trim at 480 lines */
 #endif
@@ -20,7 +21,7 @@ static int port_narrow_side;
 int port_queue; /* 1: three screen buffers, so a quick picture's spare time covers a slow one after it */
 static void port_choose_mode(D3DPRESENT_PARAMETERS *p)
 {
-	unsigned long caps = ((unsigned long(__stdcall *)(void))0x189F80)(); /* D3D::CMiniport::GetDisplayCapabilities */
+	unsigned long caps = D3D_DISPLAY_CAPABILITIES();
 	port_hd = 0;
 	port_settings_load();
 	port_running[0] = port_set[S_size];
@@ -90,7 +91,7 @@ static void port_choose_mode(D3DPRESENT_PARAMETERS *p)
 		if (PORT_TRUE1080)
 		{ /* Direct3D's list of line lengths for tiles goes 7168, 10240: for 1920 dots of 32 bits that wastes 2 KB a line, 4.2 MB in all.
 			 The chip can do 8192 (the depth buffer has it) */
-			unsigned long volatile *e = (unsigned long volatile *)0x18df84;
+			unsigned long volatile *e = (unsigned long volatile *)D3D_TILE_PITCHES;
 			unsigned long flags, cr0;
 			if (e[-1] == 0x1c00 && e[0] == 0x2800)
 			{
@@ -161,11 +162,12 @@ static unsigned long const port_block_bits[NUMBER_OF_PORT_PHASES] = { [P_reflect
    times the shadow switches, where it stopped after 5000 without. Waiting before the switch did not help */
 void port_surface_again(void)
 {
-	unsigned long *d = *(unsigned long **)0x192390, *p;
-	IDirect3DSurface8 *c = *(IDirect3DSurface8 **)((char *)d + 0x40c), *z = *(IDirect3DSurface8 **)((char *)d + 0x410);
-	unsigned long a = ((unsigned long(__stdcall *)(void *))0x1811e0)(c), b = z ? ((unsigned long(__stdcall *)(void *))0x1811e0)(z) : a;
-	p = ((unsigned long *(__stdcall *)(void *))0x188660)(d);
-	*p++ = 0xc020c;
+	unsigned long *d = D3D_DEVICE, *p;
+	IDirect3DSurface8 *c = *(IDirect3DSurface8 **)((char *)d + D3D_RENDER_TARGET),
+					  *z = *(IDirect3DSurface8 **)((char *)d + D3D_DEPTH_TARGET);
+	unsigned long a = D3D_GET_PITCH(c), b = z ? D3D_GET_PITCH(z) : a;
+	p = D3D_START_PUSH(d);
+	*p++ = CHIP_COMMAND(CHIP_SURFACE_PITCH, 3);
 	*p++ = a | b << 16;
 	*p++ = c->Data;
 	*p++ = z ? z->Data : 0;
@@ -175,25 +177,25 @@ void port_surface_again(void)
 }
 static void port_block_set(int on)
 {
-	unsigned long *d = *(unsigned long **)0x192390, *p;
+	unsigned long *d = D3D_DEVICE, *p;
 	D3DVIEWPORT8 v = { 0, 0, PORT_OUT_W, PORT_OUT_H, 0.f, PORT_FAR };
 
 	/* Direct3D works out the viewport again whenever the kind of vertex shader changes, so it has to know: its own multisample type and
 	   scale */
-	*(unsigned long *)0x18F598 = on ? 0x1122 : 0x0011; /* D3DRS_MULTISAMPLETYPE: 2 x 2 samples */
-	*(unsigned long *)0x18F590 = 1; /* D3DRS_MULTISAMPLEANTIALIAS */
-	((float *)d)[0x140] = ((float *)d)[0x141] = on ? .5f : 1.f; /* pixels per sample */
+	D3D_MULTISAMPLE_TYPE = on ? 0x1122 : 0x0011; /* 2 x 2 samples */
+	D3D_MULTISAMPLE_ANTIALIAS = 1;
+	((float *)d)[D3D_SAMPLE_SCALE / 4] = ((float *)d)[D3D_SAMPLE_SCALE / 4 + 1] = on ? .5f : 1.f; /* pixels per sample */
 	if (on && port_opt[O_block_depth_bias] >= 2 && port_opt[O_block_depth_bias] < 32)
 		v.MinZ = -(float)(1 << (port_opt[O_block_depth_bias] - 2)) / 16777215.f; /* a hair nearer, so that the same surface passes */
-	p = ((unsigned long *(__stdcall *)(void *))0x188660)(d);
-	*p++ = 0x40110;
+	p = D3D_START_PUSH(d);
+	*p++ = CHIP_COMMAND(CHIP_WAIT_FOR_IDLE, 1);
 	*p++ = 0; /* wait for idle */
-	*p++ = 0x80200;
+	*p++ = CHIP_COMMAND(CHIP_CLIP_HORIZONTAL, 2);
 	*p++ = (unsigned long)(PORT_OUT_W >> on) << 16;
 	*p++ = (unsigned long)(PORT_OUT_H >> on) << 16;
-	*p++ = 0x40208;
+	*p++ = CHIP_COMMAND(CHIP_SURFACE_FORMAT, 1);
 	*p++ = (on ? 0x2128 : 0x0128) - (PORT_COLOR16 ? 5 : 0); /* A8R8G8B8 (or R5G6B5), Z24S8, linear; 4 samples */
-	*p++ = 0x41D7C;
+	*p++ = CHIP_COMMAND(CHIP_ANTIALIASING, 1);
 	*p++ = 0xffff0001;
 	*d = (unsigned long)p;
 	IDirect3DDevice8_SetViewport(global_d3d_device, &v);
@@ -274,8 +276,7 @@ static void port_tile1080(void)
 {
 	static int on;
 	struct port_tile t = { 0, 0, 0, 4096, 0, 0 };
-	unsigned long *s = *(unsigned long **)0x192390 + 0x2150 / 4, a = s[1], b = s[7], pitch = PORT_TRUE1080 ? 8192 : 4096,
-				  one = pitch * 1080;
+	unsigned long *s = D3D_DEVICE + D3D_BUFFERS / 4, a = s[1], b = s[7], pitch = PORT_TRUE1080 ? 8192 : 4096, one = pitch * 1080;
 	if (!PORT_1080 || !port_native || on == port_opt[O_one_tile_1080]) return;
 	on = port_opt[O_one_tile_1080];
 	if (a > b)
@@ -306,10 +307,10 @@ void port_large_pause(void);
 void *port_depth_lend(unsigned long size)
 {
 	struct port_tile *t = &port_tiles[1];
-	unsigned long *d = *(unsigned long **)0x192390;
+	unsigned long *d = D3D_DEVICE;
 	if (!PORT_TRUE1080 || !port_native || port_depth_lent || !t->memory || size > t->size) return NULL;
 	port_depth_lent = 1;
-	IDirect3DDevice8_SetRenderTarget(global_d3d_device, *(IDirect3DSurface8 **)((char *)d + 0x40c), NULL);
+	IDirect3DDevice8_SetRenderTarget(global_d3d_device, *(IDirect3DSurface8 **)((char *)d + D3D_RENDER_TARGET), NULL);
 	port_surface_again();
 	port_BlockUntilIdle();
 	port_SetTile(1, 0);
@@ -366,12 +367,12 @@ static void *port_target(IDirect3DSurface8 *s, unsigned long format, unsigned lo
 												   : RASTERIZER_TARGET_RENDER_PRIMARY_WIDTH * 4;
 	unsigned long size = (pitch * (port_native ? PORT_BUFFER_H : RASTERIZER_TARGET_RENDER_PRIMARY_HEIGHT) + 0x3fff) & ~0x3ffful;
 	struct port_tile t = { flags, 0, size, pitch, 0, 0 };
-	t.memory = MmAllocateContiguousMemoryEx(size + port_placement_extra(tile, pitch, size), 0, 0x3ffb000, 0x4000, 0x404);
+	t.memory = CHIP_MEMORY(size + port_placement_extra(tile, pitch, size), 0x4000);
 	if (!t.memory) return 0;
 	memset(t.memory, 0, size);
 	memset(s, 0, sizeof *s);
 	s->Common = 0x1050000 | 0x100; /* a surface that is never released */
-	s->Data = (unsigned long)t.memory & 0x3ffffff;
+	s->Data = PHYSICAL(t.memory);
 	s->Format = (RASTERIZER_TARGET_RENDER_PRIMARY_FORMAT & ~0xff00ul) | format << 8;
 	s->Size = port_narrow && tile == 2 ? PORT_PRIMARY_SIZE : PORT_DEPTH_SIZE;
 	port_SetTile(tile, &t); /* what Direct3D does for its own buffers */
@@ -416,12 +417,12 @@ static void port_draw_overlay(IDirect3DSurface8 *screen);
    the other, and the format goes out once more with the rest */
 static void port_narrow_target(IDirect3DSurface8 *s, unsigned long format)
 {
-	unsigned long *d = *(unsigned long **)0x192390, *p;
+	unsigned long *d = D3D_DEVICE, *p;
 	int safe = port_opt[O_test_stretch] < 1000;
 	if (safe)
 	{
-		p = ((unsigned long *(__stdcall *)(void *))0x188660)(d);
-		*p++ = 0x40110;
+		p = D3D_START_PUSH(d);
+		*p++ = CHIP_COMMAND(CHIP_WAIT_FOR_IDLE, 1);
 		*p++ = 0;
 		*d = (unsigned long)p;
 	}
@@ -429,10 +430,10 @@ static void port_narrow_target(IDirect3DSurface8 *s, unsigned long format)
 	port_surface_again();
 	if (safe)
 	{
-		p = ((unsigned long *(__stdcall *)(void *))0x188660)(d);
-		*p++ = 0x40208;
+		p = D3D_START_PUSH(d);
+		*p++ = CHIP_COMMAND(CHIP_SURFACE_FORMAT, 1);
 		*p++ = format;
-		*p++ = 0x40110;
+		*p++ = CHIP_COMMAND(CHIP_WAIT_FOR_IDLE, 1);
 		*p++ = 0;
 		*d = (unsigned long)p;
 	}
@@ -462,10 +463,9 @@ static void port_scale_to_screen(void)
 		(port_opt[O_present_at_once] && port_late && port_opt[O_test_benchmark] &&
 			port_opt[O_test_fixed_step] <
 				100); /* only the benchmark shows late pictures at once: in play every picture waits for the screen, no cut across it */
-	*(volatile unsigned long *)(*(unsigned long *)0x192390 + 0x2b64) =
-		now ? D3DPRESENT_INTERVAL_IMMEDIATE : D3DPRESENT_INTERVAL_ONE; /* read by every Present */
+	D3D_DEVICE[D3D_PRESENT_INTERVAL / 4] = now ? D3DPRESENT_INTERVAL_IMMEDIATE : D3DPRESENT_INTERVAL_ONE; /* read by every Present */
 	if (PORT_1080)
-		*(volatile unsigned long *)(*(unsigned long *)0x192390 + 0x2b64) = (now = port_opt[O_present_at_once] == 2)
+		D3D_DEVICE[D3D_PRESENT_INTERVAL / 4] = (now = port_opt[O_present_at_once] == 2)
 			? D3DPRESENT_INTERVAL_IMMEDIATE
 			: D3DPRESENT_INTERVAL_ONE; /* two buffers only: a picture shown before the refresh is half drawn */
 	port_unsynced += now;
@@ -486,10 +486,10 @@ static void port_scale_to_screen(void)
 	{ /* the picture is finished in memory of its own. Only the copy needs a screen buffer that is off the screen, so the chip waits here
 		 and not, as Direct3D has it, before the picture: until then it was already at work, and a quick picture's spare time covers a slow
 		 one after it, as with three buffers */
-		unsigned long *d = *(unsigned long **)0x192390, *p;
+		unsigned long *d = D3D_DEVICE, *p;
 		port_stamp(P_wait);
-		p = ((unsigned long *(__stdcall *)(void *))0x188660)(d);
-		*p++ = 0x40130;
+		p = D3D_START_PUSH(d);
+		*p++ = CHIP_COMMAND(CHIP_FLIP_STALL, 1);
 		*p++ = 0;
 		*d = (unsigned long)p;
 	}
@@ -619,7 +619,7 @@ static void port_draw_overlay(IDirect3DSurface8 *screen)
 		int i;
 		if (!font.Data)
 		{
-			unsigned short *m = MmAllocateContiguousMemoryEx(192 * 120 * 2, 0, 0x3ffb000, 0x1000, 0x404);
+			unsigned short *m = CHIP_MEMORY(192 * 120 * 2, 0x1000);
 			if (!m)
 			{
 				port_opt[O_frame_counter] = 1;

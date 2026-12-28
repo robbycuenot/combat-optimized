@@ -16,10 +16,11 @@
    off (about 10 us): nobody can see half of it. THE NET. A touch of a missing page is a page fault. It fetches the page there and then and
    goes on with the same instruction. Above IRQL 1 nobody can wait for a disk: then zeros are read and it is noted. Cold pages are
    read-only: a write shows up in the same place, is noted, and the page then stays for good. */
+#include "port/system/library.h"
 #ifndef COLD_PAGES_UNIT
 #define COLD_PLAIN __attribute__((noinline, target("general-regs-only"))) /* runs before the floating point registers are saved */
 #define COLD_PAGES_BASE 0x803a6000u
-#define COLD_PAGES_PTE(i) (((unsigned volatile *)0xC0000000)[(COLD_PAGES_BASE >> 12) + (i)])
+#define COLD_PAGES_PTE(i) (PAGE_TABLES[(COLD_PAGES_BASE >> 12) + (i)])
 #define cold_flush(i) __asm__ volatile("invlpg (%0)" : : "r"(COLD_AT(i)) : "memory")
 #define cold_set(i, frame, write) \
 	do { \
@@ -703,7 +704,7 @@ static struct {
    MB), write combining like screen memory. Nothing else is up there on a 64 MB console, and the kernel's way to a physical address, which
    the disk driver takes too, understands it */
 #define COLD_PAGES_WINDOW 0x84000000u
-#define COLD_WINDOW_ENTRY (((unsigned volatile *)0xC0300000)[COLD_PAGES_WINDOW >> 22])
+#define COLD_WINDOW_ENTRY (PAGE_DIRECTORY[COLD_PAGES_WINDOW >> 22])
 static __attribute__((noinline)) void cold_fetch(int i) /* in the thread that touched it, interrupts on */
 {
 	unsigned char room[528];
@@ -817,8 +818,8 @@ void *port_cold_start(void)
 		if (cold_flags[k] != 3) goto no;
 	}
 	if (COLD_WINDOW_ENTRY & 1) goto no;
-	if (!(p8 = MmAllocateContiguousMemoryEx(sizeof *p8, 0, 0x3ffb000, 0x1000, 4)) ||
-		!(m = MmAllocateContiguousMemoryEx((COLD_PAGES_READS * COLD_PAGES_PIECE + 1) << 12, 0, 0x3ffb000, 0x1000, 4)))
+	if (!(p8 = MmAllocateContiguousMemoryEx(sizeof *p8, 0, PHYSICAL_END, 0x1000, 4)) ||
+		!(m = MmAllocateContiguousMemoryEx((COLD_PAGES_READS * COLD_PAGES_PIECE + 1) << 12, 0, PHYSICAL_END, 0x1000, 4)))
 		goto no;
 	memset(p8, 0, sizeof *p8);
 	memset(m, 0, (COLD_PAGES_READS * COLD_PAGES_PIECE + 1) << 12);
@@ -852,7 +853,7 @@ void *port_cold_run(unsigned long *size, unsigned long *physical)
    (sound_cache_close comes first), and holds nothing of worth at the start of each level. At the start of the program, once. 0: there is
    none */
 #define COLD_PAGES_WINDOW2 0x84400000u
-#define COLD_WINDOW2_ENTRY (((unsigned volatile *)0xC0300000)[COLD_PAGES_WINDOW2 >> 22])
+#define COLD_WINDOW2_ENTRY (PAGE_DIRECTORY[COLD_PAGES_WINDOW2 >> 22])
 static unsigned *cold_table;
 static int cold_table_own, cold_table_lent;
 void *port_cold_window(void const *own, unsigned long own_size, unsigned long size)
@@ -861,10 +862,10 @@ void *port_cold_window(void const *own, unsigned long own_size, unsigned long si
 	cold_table_own = own_size >> 12;
 	if (!p8 || cold_table || all > 1024 || cold_table_own > all || all - cold_table_own > COLD_PAGES_LEND || COLD_WINDOW2_ENTRY & 1)
 		return 0;
-	if (!(cold_table = MmAllocateContiguousMemoryEx(4096, 0, 0x3ffb000, 0x1000, 4))) return 0;
+	if (!(cold_table = MmAllocateContiguousMemoryEx(4096, 0, PHYSICAL_END, 0x1000, 4))) return 0;
 	memset(cold_table, 0, 4096);
 	cold_table_lent = all - cold_table_own;
-	for (i = 0; i < cold_table_own; i++) cold_table[i] = (((unsigned volatile *)0xC0000000)[((unsigned)own >> 12) + i] & 0xfffff000) | 0x63;
+	for (i = 0; i < cold_table_own; i++) cold_table[i] = (PAGE_TABLES[((unsigned)own >> 12) + i] & 0xfffff000) | 0x63;
 	COLD_WINDOW2_ENTRY = (unsigned)cold_table & 0x7ffffff | 0x63;
 	return (void *)COLD_PAGES_WINDOW2;
 }

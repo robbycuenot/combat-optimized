@@ -43,7 +43,7 @@ static void port_placement_depth(void)
 	port_SetTile(1, &t);
 	port_tiles[1] = t;
 	port_placement_is.depth = v;
-	port_depth.Data = ((unsigned long)t.memory & 0x3ffffff) + down;
+	port_depth.Data = PHYSICAL(t.memory) + down;
 	if (global_d3d_surface_z) global_d3d_surface_z->Data = port_depth.Data;
 	if (global_d3d_texture_z) global_d3d_texture_z->Data = port_depth.Data;
 }
@@ -56,7 +56,7 @@ static void port_placement_shadow(void)
 		return;
 	if (!port_placement_is.copy)
 	{
-		port_placement_is.copy = MmAllocateContiguousMemoryEx(0xC000, 0, 0x3ffb000, 0x4000, 0x404); /* 32 KB and up to 3 banks */
+		port_placement_is.copy = CHIP_MEMORY(0xC000, 0x4000); /* 32 KB and up to 3 banks */
 		if (!port_placement_is.copy)
 		{
 			port_opt[O_shadow_placement] = 0;
@@ -64,8 +64,7 @@ static void port_placement_shadow(void)
 		}
 		port_placement_is.first = global_d3d_texture_shadow_secondary->Data;
 	}
-	a = v ? ((unsigned long)port_placement_is.copy & 0x3ffffff) + ((global_d3d_texture_shadow_primary->Data + v * 0x1000) & 0x3000)
-		  : port_placement_is.first;
+	a = v ? PHYSICAL(port_placement_is.copy) + ((global_d3d_texture_shadow_primary->Data + v * 0x1000) & 0x3000) : port_placement_is.first;
 	port_BlockUntilIdle();
 	global_d3d_texture_shadow_secondary->Data = a;
 	global_d3d_surface_shadow_secondary->Data = a;

@@ -3,6 +3,7 @@
    Development builds only. */
 #include <stdarg.h>
 #include "port/system/port.h"
+#include "port/system/library.h"
 #include "port/world/scene_savings.h"
 #define EXP __stdcall
 typedef unsigned char u8;
@@ -26,7 +27,6 @@ void *memset(void *, int, unsigned);
 int memcmp(void const *, void const *, unsigned);
 unsigned strlen(char const *);
 void port_log(char const *, ...);
-#define DEVICE (*(u32 ***)0x192390)
 #define MHZ 733
 static inline u32 tsc(void)
 {
@@ -219,7 +219,7 @@ void port_stamp(int id)
 	g_last = now;
 	g_phase = id;
 	port_phase(id);
-	if (id < P_render_setup || id > P_wait || !port_opt[O_gpu_timing] || s->passed >= STAMPS || !DEVICE || !*DEVICE) return;
+	if (id < P_render_setup || id > P_wait || !port_opt[O_gpu_timing] || s->passed >= STAMPS || !D3D_DEVICE || !*D3D_DEVICE) return;
 	s->passed++;
 	if (g_few && s->n && id < P_wait && id != P_scale && id != P_overlay && s->passed < STAMPS)
 		return; /* the last one there is room for ends the measured time (split screen) */
@@ -238,12 +238,12 @@ void port_stamp(int id)
 		u32 *p;
 		r->status = 0xffffffff;
 		s->id[s->n++] = id;
-		p = ((u32 * (EXP *)(void *))0x188660)(DEVICE); /* XMETAL_StartPush */
-		p[0] = 0x417D0;
+		p = D3D_START_PUSH(D3D_DEVICE);
+		p[0] = CHIP_COMMAND(CHIP_REPORT, 1);
 		p[1] = 0x01000000 | ((u32)r & 0xffffff);
-		*DEVICE = p + 2; /* NV097_GET_REPORT */
+		*D3D_DEVICE = (u32)(p + 2);
 	}
-	if (id == P_wait) ((void(EXP *)(void))0x181070)(); /* D3DDevice_KickPushBuffer: the game waits here with its last commands unsent */
+	if (id == P_wait) D3D_KICK_PUSH_BUFFER(); /* the game waits here with its last commands unsent */
 }
 
 /* from here on the time belongs to another phase; the chip is not asked */
@@ -459,8 +459,8 @@ static int mapped(u32 a, u32 n) /* a script may ask for any address: only touch 
 	if (!n || e < a) return 0;
 	for (p = a >> 12; p <= e >> 12; p++)
 	{
-		u32 d = ((u32 volatile *)0xC0300000)[p >> 10];
-		if (!(d & 1) || (!(d & 0x80) && !(((u32 volatile *)0xC0000000)[p] & 1))) return 0;
+		u32 d = PAGE_DIRECTORY[p >> 10];
+		if (!(d & 1) || (!(d & 0x80) && !(PAGE_TABLES[p] & 1))) return 0;
 	}
 	return 1;
 }
@@ -573,8 +573,6 @@ void port_cold_picture(void); /* cold_pages_code.h */
    the game wanders about in 20 MB of level data. This makes a second page directory, the same as the kernel's except that every 4 MB which
    lie in memory as one plain piece are one page. The window at 0xC0000000, where the kernel and the disk driver look pages up, is entry
    0x300 of the directory and still leads to the kernel's own directory and tables, so they see (and change) what they always did. */
-#define TABLES ((u32 volatile *)0xC0000000)
-#define DIRECTORY ((u32 volatile *)0xC0300000)
 u32 port_large_count;
 static u32 *port_large_dir, port_large_theirs, port_large_old, port_large_loads;
 static int port_large_on;
@@ -625,9 +623,9 @@ static void large_load(u32 cr3)
 static int large_plain(int i) /* 4 MB in one piece, cached, readable and writable? */
 {
 	int k;
-	if (!(DIRECTORY[i] & 1) || DIRECTORY[i] & 0x80 || port_cold_slot(i - 0x200)) return 0;
+	if (!(PAGE_DIRECTORY[i] & 1) || PAGE_DIRECTORY[i] & 0x80 || port_cold_slot(i - 0x200)) return 0;
 	for (k = 0; k < 1024; k++)
-		if ((TABLES[i * 1024 + k] & 0xffffff9f) != (((i - 0x200) * 1024 + k) << 12 | 3)) return 0;
+		if ((PAGE_TABLES[i * 1024 + k] & 0xffffff9f) != (((i - 0x200) * 1024 + k) << 12 | 3)) return 0;
 	return 1;
 }
 #include "port/disk/checkpoint.h"
@@ -690,7 +688,7 @@ static void large_pages(void)
 		{
 			u32 e;
 			i = n == 1024 ? k : k < used_count ? used[k] : turn + k - used_count;
-			e = DIRECTORY[i];
+			e = PAGE_DIRECTORY[i];
 			if (mine[i] & 0x80 && i >= 0x200 && i < 0x210 && !(e & 0x80))
 			{
 				if ((look || !(e & 1)) && !large_plain(i))
@@ -731,7 +729,7 @@ static void large_pages(void)
 	port_large_count = 0;
 	used_count = -1;
 	port_large_loads = port_state_loaded;
-	for (i = 0; i < 1024; i++) mine[i] = DIRECTORY[i];
+	for (i = 0; i < 1024; i++) mine[i] = PAGE_DIRECTORY[i];
 	for (i = 0x200; i < 0x210; i++)
 		if (large_plain(i))
 		{
@@ -752,7 +750,7 @@ static u32 EXP sampler(void *unused)
 {
 	for (;;)
 	{
-		((void(EXP *)(u32))0x12ebb)(port_opt[O_test_profiler] ? 1 : 100); /* Sleep */
+		XAPI_SLEEP(port_opt[O_test_profiler] ? 1 : 100);
 		if (port_opt[O_test_profiler])
 		{
 			u32 *p = *(u32 **)(g_game_thread + 0x24), *end = *(u32 **)(g_game_thread + 0x1c), *s = g_sampled[g_sample_in & 255];
@@ -795,9 +793,9 @@ static void samples(void)
 		}
 		started = 1;
 		__asm__("movl %%fs:0x28, %0" : "=r"(g_game_thread));
-		h = ((void *(EXP *)(void *, u32, void *, void *, u32, u32 *))0x12be3)(0, 8192, sampler, 0, 0, 0);
+		h = XAPI_CREATE_THREAD(0, 8192, sampler, 0, 0, 0);
 		if (h)
-			((int(EXP *)(void *, int))0x129d5)(h, 15);
+			XAPI_SET_THREAD_PRIORITY(h, 15);
 		else
 			port_log("no sampler thread");
 	}
@@ -824,7 +822,7 @@ extern void EXP port_BlockUntilIdle(void) __asm__("?KickOffAndWaitForIdle@D3D@@Y
 __declspec(dllimport) long EXP HalReadSMBusValue(u8, u8, u8, u32 *);
 __declspec(dllimport) long EXP HalWriteSMBusValue(u8, u8, u8, u32);
 /* the chip's timer runs on this clock too: faster by the same ratio */
-#define CHIP_CLOCK (*(volatile u32 *)0xFD680500 >> 8 & 255)
+#define CHIP_CLOCK (CHIP_REGISTER(CHIP_CLOCK_REGISTER) >> 8 & 255)
 #define CHIP_US_AT(ns, clock) ((ns) / 1000 * CLOCK_STOCK / (clock))
 static u32 smc(u8 reg)
 {
@@ -835,7 +833,7 @@ static int smc_set(u8 reg, u32 v) { return HalWriteSMBusValue(0x20, reg, 0, v) >
 static int g_fan; /* percent; 0: the console looks after it */
 static void gpu_clock(void)
 {
-	volatile u32 *pll = (volatile u32 *)0xFD680500;
+	volatile u32 *pll = &CHIP_REGISTER(CHIP_CLOCK_REGISTER);
 	static int too_hot, missed;
 	static u32 frames;
 	int want = port_opt[O_gpu_clock], now = *pll >> 8 & 255, f = port_opt[O_fan_speed];
@@ -851,7 +849,7 @@ static void gpu_clock(void)
 	if (f != g_fan)
 	{
 		if (f && !smc_set(6, f / 2)) return; /* no fan, no faster clock */
-		((void(EXP *)(u32))0x12ebb)(100); /* the controller needs a moment between the two */
+		XAPI_SLEEP(100); /* the controller needs a moment between the two */
 		if (!smc_set(5, f != 0)) return;
 		g_fan = f;
 	}
@@ -885,7 +883,7 @@ static void gpu_clock(void)
    console. crashed: the chip may never come to rest */
 static void clock_stock(int crashed)
 {
-	volatile u32 *pll = (volatile u32 *)0xFD680500;
+	volatile u32 *pll = &CHIP_REGISTER(CHIP_CLOCK_REGISTER);
 	u32 t;
 	port_opt[O_gpu_clock] = CLOCK_STOCK;
 	while ((*pll >> 8 & 255) > CLOCK_STOCK)
@@ -995,15 +993,15 @@ void port_frame_end(void)
 	port_pictures++;
 	if (g_phase == P_overlay) port_stall_note(STALL_PRESENT, g_last, 0);
 	phase_only(P_present); /* waiting for the chip is not work */
-	if (DEVICE && *DEVICE)
+	if (D3D_DEVICE && *D3D_DEVICE)
 	{ /* the processor may be one picture ahead of the graphics chip, not more: further ahead it only stalls for longer later, and the
 		 controls lag */
 		static u32 mark[4];
 		extern int port_loading_now;
 		int lead = port_two_corners ? 1 : port_opt[O_gpu_lead];
 		port_loading_now = 0;
-		u32 t = ((u32(EXP *)(u32))0x188230)(0); /* D3D::SetFence */
-		if (lead > 0 && lead < 4) ((void(EXP *)(u32, int))0x1882d0)(mark[(port_pictures - lead) & 3], 0); /* D3D::BlockOnTime */
+		u32 t = D3D_SET_FENCE(0);
+		if (lead > 0 && lead < 4) D3D_BLOCK_ON_TIME(mark[(port_pictures - lead) & 3], 0);
 		port_stall_note(STALL_CHIP_LEAD, p6, 0);
 		mark[port_pictures & 3] = t;
 	}

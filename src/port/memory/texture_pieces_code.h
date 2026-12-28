@@ -2,6 +2,7 @@
    All pieces are numbered one behind the other in the page list of lruv_cache.c. Before each extra piece stands a wall, one page number
    without memory that is always in use, so no texture reaches from one piece into the next. Only the step from page number to address knows
    about pieces. */
+#include "port/system/library.h"
 enum { TEXMEM_RUNS = 16, TEXMEM_PAGE = 4096, TEXMEM_SMALLEST = 4 };
 static struct texmem_run {
 	char *at;
@@ -40,9 +41,7 @@ long port_lruv_limit(struct lruv_cache *cache, long page_count);
 
 #ifdef TEXMEM_TEST
 /* no chip there: it has done everything */
-#define port_texmem_wait() \
-	(void)(IDirect3DDevice8_KickPushBuffer(global_d3d_device), \
-		**(unsigned long **)(*(char **)0x192390 + 0x3f0) = *(unsigned long *)(*(char **)0x192390 + 0x1c))
+#define port_texmem_wait() (void)(IDirect3DDevice8_KickPushBuffer(global_d3d_device), D3D_CHIP_TIME = D3D_NEW_TIME)
 #endif
 static char *texmem_address(long offset)
 {

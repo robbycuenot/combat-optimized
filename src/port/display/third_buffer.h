@@ -40,7 +40,7 @@ int port_third_buffer_reserve(void)
 		port_log("third screen buffer: %d pages missing, %d allowed: two buffers", pages, port_opt[O_third_buffer]);
 		return 0;
 	}
-	port_third_buffer.memory = MmAllocateContiguousMemoryEx(port_third_buffer.size, 0, 0x3ffb000, 0x4000, 0x404);
+	port_third_buffer.memory = CHIP_MEMORY(port_third_buffer.size, 0x4000);
 	if (!port_third_buffer.memory)
 	{
 		port_log("third screen buffer: no run of %u KB: two buffers", port_third_buffer.size >> 10);
@@ -54,19 +54,18 @@ int port_third_buffer_reserve(void)
    next, [1] the one on the screen, [2] the third */
 static unsigned long *third_buffer_quiet(void)
 {
-	unsigned long *d = *(unsigned long **)0x192390;
+	unsigned long *d = D3D_DEVICE;
 	int i;
 	port_BlockUntilIdle();
-	for (i = 0; i < 8 && ((int(__fastcall *)(void *))0x18a1a0)((char *)d + 0x2308); i++)
-		((void(__stdcall *)(void))0x181170)(); /* CMiniport::IsFlipPending, BlockUntilVerticalBlank */
+	for (i = 0; i < 8 && D3D_IS_FLIP_PENDING((char *)d + D3D_MINIPORT); i++) D3D_BLOCK_UNTIL_VERTICAL_BLANK();
 	return i < 8 ? d : 0;
 }
 static void third_buffer_count(unsigned long *d, int n)
 {
 	unsigned long *p;
-	d[0x214c / 4] = n;
-	p = ((unsigned long *(__stdcall *)(void *))0x188660)(d);
-	*p++ = 0xc0120;
+	d[D3D_BUFFER_COUNT / 4] = n;
+	p = D3D_START_PUSH(d);
+	*p++ = CHIP_COMMAND(CHIP_FLIP_READ, 3);
 	*p++ = 0;
 	*p++ = 1;
 	*p++ = n;
@@ -78,9 +77,9 @@ static int third_buffer_on(void)
 {
 	struct port_tile t = { 0, port_third_buffer.memory, port_third_buffer.size, 0, 0, 0 };
 	unsigned long *d, *s;
-	if (port_third_buffer.on || !port_third_buffer.memory || !(d = third_buffer_quiet()) || d[0x214c / 4] != 2) return 0;
-	s = d + 0x2150 / 4; /* 6 words each: Common, Data, Lock, Format, Size, Parent */
-	t.pitch = ((unsigned long(__stdcall *)(void *))0x1811e0)(s);
+	if (port_third_buffer.on || !port_third_buffer.memory || !(d = third_buffer_quiet()) || d[D3D_BUFFER_COUNT / 4] != 2) return 0;
+	s = d + D3D_BUFFERS / 4;
+	t.pitch = D3D_GET_PITCH(s);
 	if (t.pitch * (PORT_1080 ? 1080 : PORT_BUFFER_H) > t.size)
 	{
 		port_log("third screen buffer: too small");
@@ -93,7 +92,7 @@ static int third_buffer_on(void)
 		port_tiles[2] = t;
 	} /* Direct3D leaves 1920 without tiles */
 	s[12] = 0x1050001;
-	s[13] = (unsigned long)port_third_buffer.memory & 0x3ffffff;
+	s[13] = PHYSICAL(port_third_buffer.memory);
 	s[14] = 0;
 	s[15] = s[3];
 	s[16] = s[4];
@@ -107,10 +106,10 @@ static int third_buffer_on(void)
 /* 1: gone (or never there), its memory is free; 0: it is the picture on the screen, ask again after the next one */
 static int third_buffer_off(void)
 {
-	unsigned long *d, *s, a = (unsigned long)port_third_buffer.memory & 0x3ffffff, k;
+	unsigned long *d, *s, a = PHYSICAL(port_third_buffer.memory), k;
 	if (!port_third_buffer.on) return 1;
 	if (!(d = third_buffer_quiet())) return 0;
-	s = d + 0x2150 / 4;
+	s = d + D3D_BUFFERS / 4;
 	if (s[7] == a) return 0;
 	if (s[1] == a)
 	{

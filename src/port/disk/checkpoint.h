@@ -16,7 +16,7 @@ enum {
 	CHECKPOINT_BOUNCE = 16
 };
 #ifndef STALL_UNIT
-#define CHECKPOINT_PTE(i) (((u32 volatile *)0xC0000000)[(CHECKPOINT_BASE >> 12) + (i)])
+#define CHECKPOINT_PTE(i) (PAGE_TABLES[(CHECKPOINT_BASE >> 12) + (i)])
 #define CHECKPOINT_LIVE(i) ((u8 *)(CHECKPOINT_BASE + ((i) << 12)))
 static inline void checkpoint_flush(int i) { __asm__ volatile("invlpg (%0)" : : "r"(CHECKPOINT_LIVE(i)) : "memory"); }
 static inline void checkpoint_lock(int i)

@@ -142,7 +142,7 @@ void port_texmem_test(void)
 		break;
 	}
 #endif
-	**(unsigned long **)(*(char **)0x192390 + 0x3f0) = *(unsigned long *)(*(char **)0x192390 + 0x1c) - 2;
+	D3D_CHIP_TIME = D3D_NEW_TIME - 2;
 	texmem_check();
 }
 #endif

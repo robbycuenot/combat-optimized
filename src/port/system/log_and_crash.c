@@ -1,6 +1,7 @@
 /* Log and crash report of the recompiled build */
 #include <xtl.h>
 #include <stdarg.h>
+#include "port/system/library.h"
 void port_large_off(void);
 #define EXP __stdcall
 struct _EXCEPTION_RECORD {
@@ -135,17 +136,15 @@ static void watch_chip(void)
 	static unsigned short const at[] = { 0x100, 0x108, 0x700, 0x704, 0x708, 0x70c, 0x720 };
 	unsigned long g[7], get, put, *w;
 	int i;
-	for (i = 0; i < 7; i++) g[i] = *(volatile unsigned long *)(0xfd400000 + at[i]);
-	get = *(volatile unsigned long *)0xfd003244;
-	put = *(volatile unsigned long *)0xfd003240;
+	for (i = 0; i < 7; i++) g[i] = CHIP_REGISTER(0x400000 + at[i]);
+	get = CHIP_REGISTER(0x003244);
+	put = CHIP_REGISTER(0x003240);
 	port_log("WATCH chip: intr %08X source %08X status %08X trap %08X data %08X %08X fifo %08X  master %08X pfifo intr %08X", g[0], g[1],
-		g[2], g[3], g[4], g[5], g[6], *(volatile unsigned long *)0xfd000100, *(volatile unsigned long *)0xfd002100);
-	port_log("WATCH chip: read to %08X written to %08X state %08X cache %08X %08X  flip %08X %08X %08X", get, put,
-		*(volatile unsigned long *)0xfd003228, *(volatile unsigned long *)0xfd003210, *(volatile unsigned long *)0xfd003270,
-		*(volatile unsigned long *)0xfd400950, *(volatile unsigned long *)0xfd400954, *(volatile unsigned long *)0xfd400958);
-	port_log("WATCH chip: colour %08X depth %08X pitch %08X format %08X clip %08X %08X", *(volatile unsigned long *)0xfd400828,
-		*(volatile unsigned long *)0xfd40082c, *(volatile unsigned long *)0xfd400858, *(volatile unsigned long *)0xfd400804,
-		*(volatile unsigned long *)0xfd4019b4, *(volatile unsigned long *)0xfd4019b8);
+		g[2], g[3], g[4], g[5], g[6], CHIP_REGISTER(0x000100), CHIP_REGISTER(0x002100));
+	port_log("WATCH chip: read to %08X written to %08X state %08X cache %08X %08X  flip %08X %08X %08X", get, put, CHIP_REGISTER(0x003228),
+		CHIP_REGISTER(0x003210), CHIP_REGISTER(0x003270), CHIP_REGISTER(0x400950), CHIP_REGISTER(0x400954), CHIP_REGISTER(0x400958));
+	port_log("WATCH chip: colour %08X depth %08X pitch %08X format %08X clip %08X %08X", CHIP_REGISTER(0x400828), CHIP_REGISTER(0x40082c),
+		CHIP_REGISTER(0x400858), CHIP_REGISTER(0x400804), CHIP_REGISTER(0x4019b4), CHIP_REGISTER(0x4019b8));
 	if (get > 0x10000 && get < 0x3fff000)
 		for (w = (unsigned long *)(0x80000000 | get & ~31ul) - 24, i = 0; i < 6; i++, w += 8)
 			port_log("WATCH %08X: %08X %08X %08X %08X %08X %08X %08X %08X", w, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]);

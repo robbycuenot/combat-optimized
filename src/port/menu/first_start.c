@@ -4,6 +4,7 @@
    file per resolution, E:\combat-optimized\logo-480.img; its first word is written last, so a file that was never finished does not count
    and is made again. The pages themselves are in settings_screens.h. */
 #include "port/system/port.h"
+#include "port/system/library.h"
 #include "port/film/film_format.h"
 typedef unsigned char u8;
 typedef unsigned long u32;
@@ -213,8 +214,8 @@ static int film_save(void)
 }
 static struct section *section(char const *name)
 {
-	struct section *s = *(struct section **)0x10120;
-	int i, k, n = *(int *)0x1011c;
+	struct section *s = *(struct section **)XBE_SECTIONS;
+	int i, k, n = XBE_SECTION_COUNT;
 	for (i = 0; i < n; i++)
 	{
 		for (k = 0; name[k] && s[i].name[k] == name[k]; k++);

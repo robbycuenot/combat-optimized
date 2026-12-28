@@ -1,4 +1,5 @@
 /* included by kernel_glue.c */
+#include "port/system/library.h"
 #include "port/memory/idle_memory.h"
 void port_log(char const *, ...);
 void *port_idle_memory_stack(unsigned long at, unsigned long size)
@@ -30,8 +31,8 @@ __declspec(dllimport) long EXP XeUnloadSection(struct idle_memory_section *);
 int port_idle_memory_films(int on)
 {
 	static int here = 1;
-	struct idle_memory_section *s = *(struct idle_memory_section **)0x10120;
-	int i, n = *(int *)0x1011c, ok = 1;
+	struct idle_memory_section *s = *(struct idle_memory_section **)XBE_SECTIONS;
+	int i, n = XBE_SECTION_COUNT, ok = 1;
 
 	if (!(port_opt[O_idle_memory] & IDLE_MEMORY_FILMS) || on == here) return 1;
 	for (i = 0; i < n; i++)
