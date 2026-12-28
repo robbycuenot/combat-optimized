@@ -15,15 +15,25 @@ int port_film_play;				/* it is this film that plays */
 static struct track { char *ring; u32 *dxt, from, end; u32 volatile read, used; int at, drawn /* how many were new */, same /* the piece was empty */, late; } g_t[2];
 static struct film_file_head g_h; static void *g_file, *g_thread; static char *g_slot; static u32 g_room; static int volatile g_quit, g_bad, g_tracks;
 static int g_pic, g_now, g_shown, g_long, g_jumps, g_low; static u32 g_frame, g_since, g_last, g_slow, g_work, g_worst;		/* the last three: refreshes that were missed; time for a picture, all and the longest */
+/* The picture stands still for the first 4.8 seconds, and what is read ahead is full long before. The fastest 2 MB of that tell how fast the drive is; under 20 MB/s only the film's own pictures are read from
+   then on. A drive that is a little too slow for 60 is found later: once both rings were half full, the film's own pictures come first, so only the ones between run out (tools/film/drive.py plays it
+   from drives of 8 to 90 MB/s: none waits from 13 on) */
+enum { TIMED = 8, SLOW_DRIVE = 20 };
+static int g_speed;				/* MB/s, 0: not known yet */
 static u32 EXP reader(void *nothing)
 {
+	u32 since = STALL_NOW(), best = ~0u, now; int chunks = 0;
 	while (!g_quit)
 	{
 		struct track *t = 0; int k, left = 0;	/* the one with less in store */
 		for (k = 0; k < g_tracks; k++) { struct track *q = g_t + k; if (q->read >= q->end) continue; left = 1; if (q->read + CHUNK <= q->used + g_room && (!t || q->read - q->used < t->read - t->used)) t = q; }
+		if (g_speed && g_tracks == 2 && g_t[0].read < g_t[0].end && g_t[0].read - g_t[0].used < g_room / 2) t = g_t;
 		if (!left) break; if (!t) { Sleep(3); continue; }
 		if (!port_film_read(g_file, t->read, t->ring + (t->read - t->from) % g_room, CHUNK)) { g_bad = 1; break; }
 		t->read += CHUNK;
+		if (g_speed) continue;
+		if (++chunks % TIMED == 0) { now = STALL_NOW(); if (now - since < best) best = now - since; since = now; }
+		if (best != ~0u && g_t[0].read - g_t[0].used >= g_room / 2 && (g_tracks == 1 || g_t[1].read - g_t[1].used >= g_room / 2)) { g_speed = (int)((u32)TIMED * CHUNK / (best / 733 + 1)) + 1; if (g_speed < SLOW_DRIVE) g_tracks = 1; }
 	}
 	return 0;
 }
@@ -38,7 +48,7 @@ int port_film_play_start(char *memory, u32 bytes)
 	for (;; g_tracks--) { if (!g_tracks) { port_log("film: %u KB are not enough, the original plays", bytes >> 10); port_film_close(g_file); port_first_start_idle_end(); return 0; } fixed = SLOT * SLOTS + g_tracks * (FILM_DXT + SPARE); if (bytes >= fixed + g_tracks * 8 * CHUNK) break; }
 	g_slot = memory; memory += SLOT * SLOTS; g_room = (bytes - fixed) / g_tracks / CHUNK * CHUNK; memset(g_t, 0, sizeof g_t);
 	for (k = 0; k < g_tracks; k++) { struct track *t = g_t + k; t->dxt = (u32 *)memory; memset(memory, 0, FILM_DXT); memory += FILM_DXT; t->ring = memory += SPARE; memory += g_room; t->from = t->read = t->used = g_h.from[k]; t->end = g_h.end[k]; t->at = -1; }
-	g_quit = g_bad = g_now = g_long = g_jumps = 0; g_shown = g_pic = -1; g_low = 0x7fffffff; g_frame = g_slow = g_work = g_worst = 0;
+	g_quit = g_bad = g_speed = g_now = g_long = g_jumps = 0; g_shown = g_pic = -1; g_low = 0x7fffffff; g_frame = g_slow = g_work = g_worst = 0;
 	if (!(g_thread = CreateThread(0, 16384, reader, 0, 0, 0))) { port_film_close(g_file); port_first_start_idle_end(); return 0; }
 	SetThreadPriority(g_thread, 1); port_log("film: enhanced, %d pictures a second, %d x %u KB ahead", g_tracks * 30, g_tracks, g_room >> 10); return port_film_play = 1;
 }
@@ -46,7 +56,7 @@ void port_film_play_stop(void)
 {
 	if (!port_film_play) return;
 	g_quit = 1; WaitForSingleObject(g_thread, ~0ul); CloseHandle(g_thread); port_film_close(g_file); port_film_play = 0; port_first_start_idle_end();
-	port_log("film: up to picture %d, %d + %d times late, %d jumps, at least %d KB ahead, %u refreshes missed, a picture takes %u us, at most %u%s%s", g_pic, g_t[0].late, g_t[1].late, g_jumps, g_low >> 10, g_slow, g_work / (g_pic + 2) * 256 / 733, g_worst / 733, g_t[1].late && g_tracks == 1 ? ", WENT ON WITH 30" : "", g_bad ? ", READING FAILED" : "");
+	port_log("film: up to picture %d, %d + %d times late, %d jumps, at least %d KB ahead, %u refreshes missed, a picture takes %u us, at most %u, drive %d MB/s%s%s", g_pic, g_t[0].late, g_t[1].late, g_jumps, g_low >> 10, g_slow, g_work / (g_pic + 2) * 256 / 733, g_worst / 733, g_speed, g_t[1].dxt && g_tracks == 1 ? ", WENT ON WITH 30" : "", g_bad ? ", READING FAILED" : "");
 }
 void *port_film_play_slot(int i) { return g_slot + i * SLOT; }
 static int unpack_next(struct track *t)		/* the track's next picture into t->dxt. 0: not here yet */

@@ -171,10 +171,12 @@ It plays at 30 at 1080p, when the drive is too slow, or while the pictures in be
 |---|---|
 | Time to make | about 9½ minutes; the first 3½ give the film of 30 a second |
 | Room on the drive | 181 MB; 200,000,000 bytes are reserved while it is made |
-| Drive speed for 60 a second, by calculation | about 26 MB a second |
-| Drive speed for 30 a second, by calculation | about 10 MB a second |
+| Drive speed for 60 a second all the way, by calculation | about 28 MB a second |
+| Drive speed for 30 a second, by calculation | about 13 MB a second |
 
-An original drive has not been tried.
+**Slow drives.** The picture stands still for the first 4.8 seconds. In that time the player reads ahead and measures the drive. Under 20 MB a second it reads only the film's own pictures from then on, so the film plays at 30 without a visible change. From 20 to about 27 the film starts at 60 and goes on at 30 when what was read ahead runs out: the film's own pictures are read first, so only the ones in between run out. Below about 13 the picture stops for a moment in the busiest scene. `tools/film/drive.py` calculates this for a finished film.
+
+Both ways were tried on the console with the reading slowed down on purpose. An original drive has not been tried.
 
 ### Making it
 1. **Check.** Every byte of `intro.bik` goes into a checksum. Only the version the motion table was made for is accepted (10,727,656 bytes).
@@ -224,4 +226,4 @@ A wireless controller connects some seconds after the start, and the original st
 - The film was made for one version of `intro.bik`. With any other the original film plays.
 - The defaults are 16:9 whatever the dashboard says. On a 4:3 television the picture is squeezed until SHAPE is changed.
 - 480P in 16:9 without Stellar is 640 dots wide, and the television has to stretch it.
-- The message for a full drive, an original hard drive and the change to 30 pictures a second on a slow one have not been tested.
+- The message for a full drive and an original hard drive have not been tested.
