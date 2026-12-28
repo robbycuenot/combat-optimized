@@ -184,6 +184,7 @@ The original tests whole objects. We also keep a small box and ball per part and
 - **Original:** from the viewer's cluster it follows every portal, cuts its outline against the view, and tests boxes one plane at a time. It can visit the same place many times.
 - **Change:** each portal outline is worked out once per picture. A repeated way that cannot add anything is cut short. Boxes are tested against four planes at once. Surface lists are packed into words of 16 marks, in the memory they already have.
 - **Why the result is the same:** the order of the arithmetic is kept, and the surfaces come out in the same ascending order.
+- **A repair:** if the side of a portal ran exactly along the line it was cut with, the place of the cut was 0/0. The areas behind that portal could then be missing for a picture. The original makes the same division. Now such a cut is the corner itself. In a test on a PC with 252,003 cameras, 14 had lost surfaces, all in the levels c10 and d40.
 - **Measured** at 480 lines: `O_fast_tree_walk` 0.7%; an earlier part of this work 0.3 to 0.4%.
 - **Memory:** the original used a whole word per surface for a single mark. Using bits freed about 500 KB.
 

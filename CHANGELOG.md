@@ -14,6 +14,7 @@ Releases are numbered 0.x.0 while this is being tested; x is the number of the b
 ### Fixed
 
 - A damaged or foreign file `E:\halo-display.cfg` is no longer taken over as display settings
+- In rare views part of the scenery was missing for one picture, on the levels c10 and d40
 - Memory in large pages is now protected wherever the console's system moves a page. 0.83.1 did this for lens flares only
 
 ### Memory

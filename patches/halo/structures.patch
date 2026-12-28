@@ -1123,7 +1123,7 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..aa2d5f8a47c118f5658688079df05be9
 +#include "port/world/scene_savings.h"
 +#include "port/world/fog_pass.h"
 diff --git a/source/structures/structure_visibility.c b/source/structures/structure_visibility.c
-index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..9487e2444bfea84ea615341871d118d4c7eba81e 100644
+index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..e5974784d19344ccbe40d21ce5bb18e7746a14d1 100644
 --- a/source/structures/structure_visibility.c
 +++ b/source/structures/structure_visibility.c
 @@ -21,2 +21,4 @@ STRUCTURE_VISIBILITY.C
@@ -1131,7 +1131,13 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..9487e2444bfea84ea615341871d118d4
 +#include <xmmintrin.h>
 +#include "port/world/marked_surfaces.h"
  
-@@ -61,13 +63,79 @@ struct portal_hull
+@@ -51,2 +53,5 @@ enum
+ 
++/* how far along a side of an outline the cut is, 0 to 1. If a corner lies on the line and the side runs along it this is 0/0: then the cut is the corner itself. Otherwise the corner
++   would have no place, the rectangle around the outline would be too small (scenery behind it missing), and all portals after it would be closed */
++#define PIN_CUT(t) ((t) > 0.f ? MIN(t, 1.f) : 0.f)
+ #define valid_portal_hull(hull) ((hull) && (hull)->vertex_count>=0 && (hull)->vertex_count<=MAXIMUM_PORTAL_HULL_VERTICES)
+@@ -61,13 +66,79 @@ struct portal_hull
  
 +enum
 +{
@@ -1217,11 +1223,11 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..9487e2444bfea84ea615341871d118d4
  static void structure_visibility_find_clusters(void);
 -static void structure_visibility_traverse_cluster(short cluster_index, struct portal_hull const *visible_region);
  static short portal_hull_from_points(struct render_camera const *camera, struct render_frustum const *frustum, real_plane3d const *plane, short vertex_count, real_point3d const *vertices, short winding, struct portal_hull *result);
-@@ -75,3 +143,2 @@ static short portal_hull_from_portal(short portal_index, boolean direction, stru
+@@ -75,3 +146,2 @@ static short portal_hull_from_portal(short portal_index, boolean direction, stru
  static boolean points_within_distance(short point_count, real_point3d const *points, real distance);
 -static void grow_clipping_rectangle_by_portal_hull(real_rectangle2d *rectangle, struct portal_hull const *hull);
  #ifdef DEBUG
-@@ -115,2 +182,214 @@ static struct
+@@ -115,2 +185,214 @@ static struct
  
 +/* ---------- faster forms of the tests below; every sum has the same terms in the same order as the original, so the same rounding */
 +
@@ -1436,11 +1442,11 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..9487e2444bfea84ea615341871d118d4
 +}
 +
  /* ---------- public code */
-@@ -294,2 +573,3 @@ void structure_visibility_compute(
+@@ -294,2 +576,3 @@ void structure_visibility_compute(
  	render.environment_surface_count = 0;
 +	port_marked.count = NONE;
  	memset(render.environment_surface_flags, 0, BIT_VECTOR_SIZE_IN_BYTES(structure_bsp->surfaces.count));
-@@ -349,2 +629,170 @@ void structure_visibility_compute(
+@@ -349,2 +632,170 @@ void structure_visibility_compute(
  
 +struct port_marked port_marked;
 +
@@ -1611,7 +1617,7 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..9487e2444bfea84ea615341871d118d4
 +}
 +
  static void structure_visibility_traverse_subclusters(
-@@ -354,2 +802,8 @@ static void structure_visibility_traverse_subclusters(
+@@ -354,2 +805,8 @@ static void structure_visibility_traverse_subclusters(
  
 +	if (structure_visibility_surface_lists_packed(structure))
 +	{
@@ -1620,7 +1626,7 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..9487e2444bfea84ea615341871d118d4
 +	}
 +
  	profile_enter(render_structure_visibility_subcluster_traversal);
-@@ -485,56 +939,384 @@ static void structure_visibility_traverse_surface_lists(
+@@ -485,56 +942,384 @@ static void structure_visibility_traverse_surface_lists(
  
 -static short structure_visibility_build_surfaces_traverse_clusters(
 -	long *surface_indices,
@@ -2050,23 +2056,23 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..9487e2444bfea84ea615341871d118d4
 +		node_index = child1;
 +	}
  }
-@@ -552,3 +1334,3 @@ short structure_visibility_build_surfaces(
+@@ -552,3 +1337,3 @@ short structure_visibility_build_surfaces(
  {
 -	unsigned long surface_flags[BIT_VECTOR_SIZE_IN_LONGS(MAXIMUM_SURFACES_PER_STRUCTURE)];
 +	struct surface_gather gather;
  	real_rectangle3d bounding_box_storage;
-@@ -556,5 +1338,4 @@ short structure_visibility_build_surfaces(
+@@ -556,5 +1341,4 @@ short structure_visibility_build_surfaces(
  	short temporary_cluster_indices[MAXIMUM_CLUSTERS_PER_STRUCTURE];
 -	short temporary_cluster_count;
 -	short surface_count;
  	struct structure_bsp *structure_bsp = global_structure_bsp_get();
 +	long index, used_count, count = 0;
  
-@@ -562,3 +1343,2 @@ short structure_visibility_build_surfaces(
+@@ -562,3 +1346,2 @@ short structure_visibility_build_surfaces(
  	match_assert("c:\\halo\\SOURCE\\structures\\structure_visibility.c", 614, !bounding_surface_count || bounding_surfaces);
 -	memset(surface_flags, 0, BIT_VECTOR_SIZE_IN_BYTES(structure_bsp->surfaces.count));
  
-@@ -575,32 +1355,16 @@ short structure_visibility_build_surfaces(
+@@ -575,32 +1358,16 @@ short structure_visibility_build_surfaces(
  
 -	if (bounding_sphere_radius < structure_sphere_threshold)
 -	{
@@ -2112,12 +2118,12 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..9487e2444bfea84ea615341871d118d4
 +
 +	if (bounding_sphere_radius >= structure_sphere_threshold && !cluster_indices && !shadow_near_gather_tree)
  	{
-@@ -610,3 +1374,3 @@ short structure_visibility_build_surfaces(
+@@ -610,3 +1377,3 @@ short structure_visibility_build_surfaces(
  		{
 -			temporary_cluster_count = structure_clusters_in_sphere(
 +			cluster_count = structure_clusters_in_sphere(
  				location.cluster_index,
-@@ -616,29 +1380,39 @@ short structure_visibility_build_surfaces(
+@@ -616,29 +1383,39 @@ short structure_visibility_build_surfaces(
  				temporary_cluster_indices);
 -
 -			surface_count = structure_visibility_build_surfaces_traverse_clusters(
@@ -2182,7 +2188,7 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..9487e2444bfea84ea615341871d118d4
 +				surface_indices[count++] = word * LONG_BITS + __builtin_ctzl(bits);
 +			}
  		}
-@@ -646,153 +1420,1022 @@ short structure_visibility_build_surfaces(
+@@ -646,153 +1423,1029 @@ short structure_visibility_build_surfaces(
  
 -	return surface_count;
 +	return count;
@@ -2750,8 +2756,15 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..9487e2444bfea84ea615341871d118d4
 +
 +	for (index = 0; index < region_count; index++)
 +	{
-+		x.f[index] = region[index].x;
-+		y.f[index] = region[index].y;
++		real_point2d const *corner = region + index;
++
++		if (!(corner->x == corner->x && corner->y == corner->y))		/* convex_hull2d_intersect still makes such corners */
++		{
++			corner = index ? corner - 1 : corner + 1;
++		}
++
++		x.f[index] = corner->x;
++		y.f[index] = corner->y;
 +	}
 +
 +	for (; index & 3; index++)
@@ -3293,7 +3306,7 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..9487e2444bfea84ea615341871d118d4
  
 -			if (BIT_VECTOR_TEST_FLAG(render.environment_surface_flags, surface_index) &&
 -				!BIT_VECTOR_TEST_FLAG(surface_flags, surface_index))
-+			t = PIN(t, 0.f, 1.f);
++			t = PIN_CUT(t);
 +			out_x[out_count] = t * i + x[index];
 +			out_y[out_count] = t * j + y[index];
 +			out_count++;
@@ -3323,7 +3336,7 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..9487e2444bfea84ea615341871d118d4
 +			{
 +				out_count--;
  			}
-@@ -801,300 +2444,307 @@ static short structure_visibility_build_surfaces_traverse_leaf(
+@@ -801,300 +2454,307 @@ static short structure_visibility_build_surfaces_traverse_leaf(
  
 -	return surface_count;
 +	#undef OUT_SAME
@@ -3501,8 +3514,8 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..9487e2444bfea84ea615341871d118d4
 +				unsigned long same = 0;
 +				v4 first_x, first_y, before_x, before_y;
 +
-+				t1 = PIN(t1, 0.f, 1.f);
-+				t2 = PIN(t2, 0.f, 1.f);
++				t1 = PIN_CUT(t1);
++				t2 = PIN_CUT(t2);
 +				x1 = t1 * i1 + x[first];
 +				y1 = t1 * j1 + y[first];
 +				x2 = t2 * i2 + x[second];
@@ -3863,7 +3876,7 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..9487e2444bfea84ea615341871d118d4
 -				}
 +				result->vertices[winding == 1 ? index + i : count - 1 - index - i] = four[i];
  			}
-@@ -1103,5 +2753,5 @@ static void structure_visibility_traverse_cluster(
+@@ -1103,5 +2763,5 @@ static void structure_visibility_traverse_cluster(
  
 -	BIT_VECTOR_SET_FLAG(structure_visibility_globals.visited_cluster_flags, cluster_index, FALSE);
 +	result->vertex_count = (short)count;
@@ -3871,7 +3884,7 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..9487e2444bfea84ea615341871d118d4
 -	return;
 +	return TRUE;
  }
-@@ -1142,2 +2792,7 @@ static short portal_hull_from_points(
+@@ -1142,2 +2802,7 @@ static short portal_hull_from_points(
  
 +		if (vertex_count >= NUMBER_OF_VERTICES_PER_TRIANGLE && portal_hull_from_points_in_front(frustum, vertex_count, vertices, winding, result))
 +		{
@@ -3879,7 +3892,7 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..9487e2444bfea84ea615341871d118d4
 +		}
 +
  		for (vertex_index = 0; vertex_index < vertex_count; vertex_index++)
-@@ -1147,3 +2802,11 @@ static short portal_hull_from_points(
+@@ -1147,3 +2812,11 @@ static short portal_hull_from_points(
  
 -		result->vertex_count = convex_polygon3d_clip_to_plane(
 +		for (vertex_index = 0; vertex_index < vertex_count; vertex_index++)
@@ -3892,7 +3905,7 @@ index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..9487e2444bfea84ea615341871d118d4
 +
 +		result->vertex_count = vertex_index == vertex_count ? vertex_count : convex_polygon3d_clip_to_plane(	/* with nothing behind the plane it stays as it is */
  			vertex_count,
-@@ -1233,42 +2896,2 @@ static boolean points_within_distance(
+@@ -1233,42 +2906,2 @@ static boolean points_within_distance(
  
 -static void grow_clipping_rectangle_by_portal_hull(
 -	real_rectangle2d *rectangle,
