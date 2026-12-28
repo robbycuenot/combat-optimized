@@ -87,8 +87,12 @@ The header is needed because the order in which the linker places things depends
 
 | File | Purpose |
 |---|---|
-| `index.html` | the page |
+| `index.html`, `style.css` | the page |
+| `page.js` | takes the file, shows what happens, loads the patch when it is needed |
+| `404.html` | shown for a wrong address |
 | `ring.js` | calculates the picture behind the page |
+| `social.html`, `social.jpg` | the picture shown with links to the page, and the page it is a screenshot of (1200x630) |
+| `favicon.svg` | the icon |
 | `patch.js` | checks the file and applies the patch |
 | `patch-data.js` | the patch; made for each release, not in the repository |
 | `make_patch.py` | makes `patch-data.js` |
