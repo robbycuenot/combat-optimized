@@ -11,7 +11,7 @@ enum { CLOUD_W = 320, CLOUD_H = 240, CLOUD_HALF = 6 /* pixels per point from whi
 #ifdef PORT_PLAYER
 #define CLOUD_LEAST port_opt[O_cloud_layers]
 #define CLOUD_SKIP 0
-#else		/* hundreds: parts left out, to see what each costs (1: into the small picture, 2: laying it over, 4: the other squares, 8: clearing it), 16: never only a quarter of it, 32: count cloud_rest (.4 ms), 64: gather whatever it costs */
+#else		/* hundreds: parts left out, to see what each costs (1: into the small picture, 2: laying it over, 4: the other squares, 8: clearing it), 16: never only a quarter of it, 32: count cloud_rest (.4 ms), 64: gather whatever it costs, 128: a quarter from 4 pixels per point on, 256: always */
 #define CLOUD_LEAST (port_opt[O_cloud_layers] % 100)
 #define CLOUD_SKIP (port_opt[O_cloud_layers] / 100)
 #endif
@@ -123,13 +123,20 @@ static void cloud_put(struct transparent_geometry_group const *g)
 {
 	struct shader_effect const *e = (struct shader_effect const *)g->shader; int const second = e->effect.secondary_map.index != NONE, soft = second && e->effect.secondary_map_anchor == _shader_effect_secondary_map_zsprite, blend = e->effect.framebuffer_blend_function;
 	unsigned long const kind = blend | (TEST_FLAG(e->effect.flags, _shader_effect_uses_nonlinear_tint_bit) ? 16 : 0) | (soft ? 32 : 0) | (soft && cloud_drawing == 2 ? 64 : 0) | (cloud_drawing == 1 ? 128 : 0) | (g->geometry_flags & FLAG(_rasterizer_geometry_no_fog_bit) ? 256 : 0);
-	int k;
+	int k; struct layer_pair const *const pair = layer_pair_get(g);
+	if (pair)		/* leaves its own states behind */
+	{
+		if (!layer_pair_again(g, pair)) { rasterizer_transparent_geometry_set_group_pending_status(g, TRUE); rasterizer_transparent_geometry_group_draw(g, FALSE); }
+		cloud_kept.valid = 0; cloud_kept.soft = 0;
+		return;
+	}
 	for (k = 0; k < cloud_kept.kinds && cloud_kept.kind[k] != kind; k++) ;
 #ifndef CLOUD_LONG_WAY		/* for checks: every state is set for every group */
 	if (cloud_kept.valid && k < cloud_kept.kinds && g->geometry_flags == cloud_kept.flags && g->effect.type == cloud_kept.effect_type && (!second || (soft && cloud_kept.soft)) &&
 		rasterizer_transparent_geometry_get_primary_vertex_type(g) == cloud_kept.vertex_type)
 	{
 		short const permutation = shader_get_vertex_shader_permutation(g->shader);
+		pair_last.valid = 0;
 		if (g != cloud_kept.group) rasterizer_set_texture_bitmap_data(0, g->lightmap);
 		if (e->effect.primary_map_flags != cloud_kept.map)
 		{
@@ -177,7 +184,7 @@ static void cloud_put(struct transparent_geometry_group const *g)
 	cloud_kept.blend = blend; cloud_kept.map = e->effect.primary_map_flags; cloud_kept.valid = k + 1;
 }
 /* another target or other windows: what has been set does not hold any more */
-static void cloud_forget(void) { cloud_kept.valid = 0; cloud_kept.soft = 0; }
+static void cloud_forget(void) { cloud_kept.valid = 0; pair_last.valid = 0; cloud_kept.soft = 0; }
 /* how many groups from here on have been drawn; 0: this one has to be drawn as ever */
 int cloud_run(struct transparent_geometry_group const *groups, short const *sorted, int from, int count)
 {
@@ -260,7 +267,7 @@ int cloud_run(struct transparent_geometry_group const *groups, short const *sort
 		for (y = top; y <= bottom; y++) seen[y] |= row[y].under;
 	}
 	if (y1 < 0) return 0;
-	cloud_w = CLOUD_W >> (least >= CLOUD_HALF && !(CLOUD_SKIP & 16)); cloud_h = cloud_w * CLOUD_H / CLOUD_W;
+	cloud_w = CLOUD_W >> (least >= (CLOUD_SKIP & 128 ? 4 : CLOUD_SKIP & 256 ? 1 : CLOUD_HALF) && !(CLOUD_SKIP & 16)); cloud_h = cloud_w * CLOUD_H / CLOUD_W;
 	/* where fewer than three lie over each other the laying costs more than it saves */
 	for (y = y0; y <= y1; y++)
 	{

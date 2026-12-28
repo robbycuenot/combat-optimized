@@ -209,14 +209,16 @@ index 39373ea323fbd09a8752f5f750be0b27666d9a44..12775e001ea797280951d96ff6e8ff95
 +							while (edge_index != COL_SURF_EDGE(bunch_surface));
  						}
 diff --git a/source/effects/particle_systems.c b/source/effects/particle_systems.c
-index 9dbf8d076e665661a9ff11d0a0570cabb1c15120..aa7482fc16375db1875f2e16f6228ad61814a81d 100644
+index 9dbf8d076e665661a9ff11d0a0570cabb1c15120..55b1e6ca1b84c8f5d24710d56e68e46c4f019730 100644
 --- a/source/effects/particle_systems.c
 +++ b/source/effects/particle_systems.c
-@@ -22,2 +22,3 @@ PARTICLE_SYSTEMS.C
+@@ -22,2 +22,5 @@ PARTICLE_SYSTEMS.C
  #include "point_physics.h"
 +#include "port/collision/point_starts.h"
++
++#include "port/system/port.h"
  
-@@ -711,2 +712,12 @@ static void particle_system_update(
+@@ -711,2 +714,12 @@ static void particle_system_update(
  
 +					if (POINT_STARTS(8) && (short)particle->next_particle_index != NONE)
 +					{
@@ -229,6 +231,31 @@ index 9dbf8d076e665661a9ff11d0a0570cabb1c15120..aa7482fc16375db1875f2e16f6228ad6
 +					}
 +
  					particle->time_left_in_state -= dtime;
+@@ -958,3 +971,18 @@ static void particle_system_render(
+ 
+-					if (state_weight > 0.01f)
++					boolean port_pair = FALSE;		/* both pictures of a puff that changes its state in one pass: port/effects/layer_pairs.h */
++
++					if (port_opt[O_layer_pairs] && state_weight > 0.01f && transition_weight > 0.01f)
++					{
++						extern boolean layer_pair_puff(struct shader_effect const *fire, long fire_bitmaps, short fire_sequence, struct shader_effect const *smoke, long smoke_bitmaps, short smoke_sequence, short sprite, short mode, boolean rotational, boolean sideways, real_point3d const *origin, real_vector3d const *axis, real rotation, real scale, real_argb_color const *color, real_argb_color const *lit, real fire_weight, real smoke_weight);
++						real_argb_color lit_color = color;
++
++						lit_color.red *= system->lighting.red;
++						lit_color.green *= system->lighting.green;
++						lit_color.blue *= system->lighting.blue;
++						port_pair = layer_pair_puff(&state_definition->shader, state_definition->bitmaps.index, state_definition->sequence_index, transition_shader, transition_state_definition->bitmaps.index, transition_state_definition->sequence_index, sprite_index,
++							type_definition->sprite_render_mode, type_definition->complex_sprite_render_mode == _particle_system_complex_sprite_render_mode_rotational, TEST_FLAG(type_definition->flags, _particle_system_type_rotational_sprites_animate_sideways_bit),
++							&position_viewer_space, &axis_viewer_space, particle->rotation, scale, &color, &lit_color, state_weight, transition_weight);
++					}
++
++					if (state_weight > 0.01f && !port_pair)
+ 					{
+@@ -1017,3 +1045,3 @@ static void particle_system_render(
+ 
+-					if (transition_weight > 0.01f)
++					if (transition_weight > 0.01f && !port_pair)
+ 					{
 diff --git a/source/effects/particles.c b/source/effects/particles.c
 index b8c9420fe26176eba319c3b7a376a4576ba202bc..c68742288b376638faf1819ba74663d2aed6de4c 100644
 --- a/source/effects/particles.c

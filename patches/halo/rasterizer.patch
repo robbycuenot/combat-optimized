@@ -943,7 +943,7 @@ index 609706bfa6e58fbae69a550c85cb0f99bce99fca..ee8b356619b845932c5a43b75ebda353
 +
  			if (local_framebuffer_blend_function != shader->framebuffer_blend_function)
 diff --git a/source/rasterizer/xbox/rasterizer_xbox_draw_primitives.c b/source/rasterizer/xbox/rasterizer_xbox_draw_primitives.c
-index 2e02d6637d72626aa42baf5a4908859c7f6d2bf4..c04ad73c75de70650257d4abf810c201d709ba18 100644
+index 2e02d6637d72626aa42baf5a4908859c7f6d2bf4..9dfb90eb8acd31bf981064824f91f1e35790dfc2 100644
 --- a/source/rasterizer/xbox/rasterizer_xbox_draw_primitives.c
 +++ b/source/rasterizer/xbox/rasterizer_xbox_draw_primitives.c
 @@ -20,2 +20,4 @@ RASTERIZER_XBOX_DRAW_PRIMITIVES.C
@@ -1010,7 +1010,11 @@ index 2e02d6637d72626aa42baf5a4908859c7f6d2bf4..c04ad73c75de70650257d4abf810c201
 +}
 +
  long _rasterizer_dynamic_vertices_new(
-@@ -482,3 +517,7 @@ static IDirect3DVertexBuffer8 *rasterizer_dynamic_vertices_get_buffer(
+@@ -440,2 +475,3 @@ long _rasterizer_dynamic_vertices_new(
+ 			dynamic_vertices.buffer_count++;
++			{ extern unsigned char layer_pair_of[1024]; if (dynamic_vertex_buffer_index < 1024) layer_pair_of[dynamic_vertex_buffer_index] = 0; }
+ 
+@@ -482,3 +518,7 @@ static IDirect3DVertexBuffer8 *rasterizer_dynamic_vertices_get_buffer(
  
 -	if (group == &dynamic_vertices.groups[_rasterizer_vertex_type_dynamic_unlit] && (rasterizer_globals.frame_index & 1))
 +	if (group == &dynamic_vertices.groups[_rasterizer_vertex_type_dynamic_unlit] && port_third_unlit_vb && rasterizer_globals.frame_index % 3 != 0)
@@ -1019,17 +1023,17 @@ index 2e02d6637d72626aa42baf5a4908859c7f6d2bf4..c04ad73c75de70650257d4abf810c201
 +	}
 +	else if (group == &dynamic_vertices.groups[_rasterizer_vertex_type_dynamic_unlit] && !port_third_unlit_vb && (rasterizer_globals.frame_index & 1))
  	{
-@@ -755,3 +794,3 @@ void rasterizer_draw_dynamic_triangles_static_vertices(
+@@ -755,3 +795,3 @@ void rasterizer_draw_dynamic_triangles_static_vertices(
  		dynamic_triangle_buffer = &dynamic_triangles.buffers[dynamic_triangle_buffer_index];
 -		vertex_size = rasterizer_geometry_get_vertex_size(vertex_buffer->type);
 +		vertex_size = SLIM(vertex_buffer) ? SLIM_STRIDE : rasterizer_geometry_get_vertex_size(vertex_buffer->type);
  
-@@ -954,3 +993,3 @@ void rasterizer_draw_static_triangles_static_vertices(
+@@ -954,3 +994,3 @@ void rasterizer_draw_static_triangles_static_vertices(
  
 -		vertex_size = rasterizer_geometry_get_vertex_size(vertex_buffer->type);
 +		vertex_size = SLIM(vertex_buffer) ? SLIM_STRIDE : rasterizer_geometry_get_vertex_size(vertex_buffer->type);
  		local_triangle_count = MIN(triangle_count, RASTERIZER_MAXIMUM_PRIMITIVES_PER_DRAW_COMMAND);
-@@ -964,8 +1003,4 @@ void rasterizer_draw_static_triangles_static_vertices(
+@@ -964,8 +1004,4 @@ void rasterizer_draw_static_triangles_static_vertices(
  			0));
 -		D3DCALL(success, IDirect3DDevice8_DrawIndexedPrimitive(global_d3d_device,
 -			d3d_primitive_type_table[triangle_buffer->type],
@@ -2895,7 +2899,7 @@ index 467878144175b1e8a4ab81f3b5ebd615ee3cc842..a02ef2069af0f4606149887c0242a260
 +			port_clear_pixel_shader();
  			pixel_shader.PSTextureModes = PS_TEXTUREMODES(parameters->map[0] ? PS_TEXTUREMODES_PROJECT2D : PS_TEXTUREMODES_NONE, parameters->map[1] ? PS_TEXTUREMODES_PROJECT2D : PS_TEXTUREMODES_NONE, parameters->map[2] ? PS_TEXTUREMODES_PROJECT2D : PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE);
 diff --git a/source/rasterizer/xbox/rasterizer_xbox_transparent_geometry.c b/source/rasterizer/xbox/rasterizer_xbox_transparent_geometry.c
-index 4d35ea040bb553a13cc76a13d22c17625b86066d..2ed7ac61e7168d656f72c2b0168e667f9c6d3968 100644
+index 4d35ea040bb553a13cc76a13d22c17625b86066d..8f05cf167c2e0e8e5ed23f047ec57eef6b4ec7bb 100644
 --- a/source/rasterizer/xbox/rasterizer_xbox_transparent_geometry.c
 +++ b/source/rasterizer/xbox/rasterizer_xbox_transparent_geometry.c
 @@ -21,2 +21,5 @@ RASTERIZER_XBOX_TRANSPARENT_GEOMETRY.C
@@ -2904,7 +2908,7 @@ index 4d35ea040bb553a13cc76a13d22c17625b86066d..2ed7ac61e7168d656f72c2b0168e667f
 +#define SMOKE_DRAW
 +#include "port/effects/smoke_depth.h"
  
-@@ -115,2 +118,37 @@ void rasterizer_transparent_geometry_group_draw__internal(
+@@ -115,2 +118,40 @@ void rasterizer_transparent_geometry_group_draw__internal(
  
 +#include "port/world/unseen_dots.h"
 +static int unseen_sky_layer(struct shader const *shader, D3DPIXELSHADERDEF const *ps)
@@ -2939,10 +2943,13 @@ index 4d35ea040bb553a13cc76a13d22c17625b86066d..2ed7ac61e7168d656f72c2b0168e667f
 +	return;
 +}
 +
++extern int cloud_drawing, effect_run_valid;
++#define PAIR_DRAW
++#include "port/effects/layer_pairs.h"
 +#include "port/effects/effect_runs.h"
 +#include "port/effects/cloud_layers.h"
  void rasterizer_transparent_geometry_group_draw(
-@@ -122,2 +160,16 @@ void rasterizer_transparent_geometry_group_draw(
+@@ -122,2 +163,17 @@ void rasterizer_transparent_geometry_group_draw(
  
 +	if (!group->triangle_count && group->shader && group->dynamic_triangle_buffer_index==NONE && !dirty && !group->active_camouflage_transparent_source_object_index && port_opt[O_contrails_out_of_view])
 +	{	/* out of the picture (render_contrails.c): only its place in the list, and those that are drawn with it */
@@ -2957,9 +2964,10 @@ index 4d35ea040bb553a13cc76a13d22c17625b86066d..2ed7ac61e7168d656f72c2b0168e667f
 +	}
 +
 +	effect_run_valid = 0;
++	pair_last.valid = 0;
 +
  	match_assert("c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox_transparent_geometry.c", 232, group);
-@@ -127,2 +179,12 @@ void rasterizer_transparent_geometry_group_draw(
+@@ -127,2 +183,12 @@ void rasterizer_transparent_geometry_group_draw(
  	{
 +		if (group->shader)
 +		{
@@ -2972,31 +2980,31 @@ index 4d35ea040bb553a13cc76a13d22c17625b86066d..2ed7ac61e7168d656f72c2b0168e667f
 +		}
 +
  		rasterizer_transparent_geometry_set_group_pending_status(group, FALSE);
-@@ -166,3 +228,3 @@ void rasterizer_transparent_geometry_group_draw(
+@@ -166,3 +232,3 @@ void rasterizer_transparent_geometry_group_draw(
  
 -				memset(&pixel_shader, 0, sizeof(pixel_shader));
 +				port_clear_pixel_shader();
  
-@@ -291,3 +353,3 @@ void rasterizer_transparent_geometry_group_draw(
+@@ -291,3 +357,3 @@ void rasterizer_transparent_geometry_group_draw(
  
 -					memset(&pixel_shader, 0, sizeof(pixel_shader));
 +					port_clear_pixel_shader();
  					pixel_shader.PSCombinerCount = PS_COMBINERCOUNT(1, PS_COMBINERCOUNT_MUX_LSB | PS_COMBINERCOUNT_SAME_C0 | PS_COMBINERCOUNT_SAME_C1);
-@@ -391,3 +453,4 @@ void rasterizer_transparent_geometry_group_draw(
+@@ -391,3 +457,4 @@ void rasterizer_transparent_geometry_group_draw(
  
 -					SetRenderStateSmart(D3DRS_ZENABLE, FALSE);
 +					SetRenderStateSmart(D3DRS_ZENABLE, port_sky_now);
 +if (port_sky_now) { SetRenderStateSmart(D3DRS_ZWRITEENABLE, FALSE); SetRenderStateSmart(D3DRS_ZFUNC, D3DCMP_LESSEQUAL); }
  					SetRenderStateSmart(D3DRS_ZBIAS, 0);
-@@ -406,2 +469,3 @@ void rasterizer_transparent_geometry_group_draw(
+@@ -406,2 +473,3 @@ void rasterizer_transparent_geometry_group_draw(
  
 +				int smoke_kind;
  				for (pass = 0; pass<2; pass++)
-@@ -439,2 +503,3 @@ void rasterizer_transparent_geometry_group_draw(
+@@ -439,2 +507,3 @@ void rasterizer_transparent_geometry_group_draw(
  
 +					smoke_kind = 0;
  					switch (group->shader->base.type)
-@@ -484,3 +549,15 @@ void rasterizer_transparent_geometry_group_draw(
+@@ -484,3 +553,15 @@ void rasterizer_transparent_geometry_group_draw(
  						SetRenderStateSmart(D3DRS_ALPHABLENDENABLE, TRUE);
 -						SetRenderStateSmart(D3DRS_ALPHATESTENABLE, FALSE);
 +						if (port_opt[O_effect_alpha_cut] && shader_effect->effect.framebuffer_blend_function == _shader_framebuffer_blend_function_alpha_blend)
@@ -3013,17 +3021,17 @@ index 4d35ea040bb553a13cc76a13d22c17625b86066d..2ed7ac61e7168d656f72c2b0168e667f
 +							SetRenderStateSmart(D3DRS_ALPHATESTENABLE, FALSE);
 +						port_effects_seen[shader_effect->effect.framebuffer_blend_function & 7] += group->triangle_count;
  						rasterizer_set_framebuffer_blend_function(shader_effect->effect.framebuffer_blend_function);
-@@ -549,3 +626,3 @@ void rasterizer_transparent_geometry_group_draw(
+@@ -549,3 +630,3 @@ void rasterizer_transparent_geometry_group_draw(
  
 -						memset(&pixel_shader, 0, sizeof(pixel_shader));
 +						port_clear_pixel_shader();
  						pixel_shader.PSAlphaInputs[0] = PS_COMBINERINPUTS(PS_REGISTER_T0 | PS_CHANNEL_ALPHA, PS_REGISTER_ONE, PS_REGISTER_V0 | PS_CHANNEL_ALPHA, PS_REGISTER_V1 | PS_CHANNEL_ALPHA);
-@@ -593,2 +670,4 @@ void rasterizer_transparent_geometry_group_draw(
+@@ -593,2 +674,4 @@ void rasterizer_transparent_geometry_group_draw(
  							rasterizer_set_texture(1, _bitmap_type_2d, _bitmap_usage_additive, shader_effect->effect.secondary_map.index, group->shader_permutation_index);
 +							if (smoke_on && (smoke_kind = cloud_drawing ? cloud_drawing == 2 ? 2 : 1 : smoke_plan(group)) == 3) { effect_run_valid = 0; break; }
 +							if (smoke_on && smoke_kind == 1) pixel_shader.PSTextureModes = PS_TEXTUREMODES(PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE);
  						}
-@@ -632,2 +711,9 @@ void rasterizer_transparent_geometry_group_draw(
+@@ -632,2 +715,9 @@ void rasterizer_transparent_geometry_group_draw(
  
 +							if (black_dots(shader_effect->effect.framebuffer_blend_function, TRUE))
 +							{
@@ -3033,46 +3041,48 @@ index 4d35ea040bb553a13cc76a13d22c17625b86066d..2ed7ac61e7168d656f72c2b0168e667f
 +							}
 +
  							combiner_count++;
-@@ -647,2 +733,5 @@ void rasterizer_transparent_geometry_group_draw(
+@@ -647,2 +737,5 @@ void rasterizer_transparent_geometry_group_draw(
  
 +						port_fetch(shader_transparent_generic->generic.maps.address, shader_transparent_generic->generic.maps.count * sizeof(struct shader_transparent_generic_map));
 +						port_fetch(shader_transparent_generic->generic.stages.address, shader_transparent_generic->generic.stages.count * sizeof(struct shader_transparent_generic_stage));
 +
  						for (layer_index = 0; layer_index<shader_transparent_generic->generic.extra_layers.count; layer_index++)
-@@ -930,2 +1019,4 @@ void rasterizer_transparent_geometry_group_draw(
+@@ -930,2 +1023,4 @@ void rasterizer_transparent_geometry_group_draw(
  
 +						port_fetch(shader_transparent_chicago->chicago.maps.address, shader_transparent_chicago->chicago.maps.count * sizeof(struct shader_transparent_chicago_map));
 +
  						for (layer_index = 0; layer_index<shader_transparent_chicago->chicago.extra_layers.count;)
-@@ -1216,3 +1307,3 @@ void rasterizer_transparent_geometry_group_draw(
+@@ -1216,3 +1311,3 @@ void rasterizer_transparent_geometry_group_draw(
  
 -							memset(&pixel_shader, 0, sizeof(pixel_shader));
 +							port_clear_pixel_shader();
  							pixel_shader.PSTextureModes = PS_TEXTUREMODES(PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE);
-@@ -1307,3 +1398,3 @@ void rasterizer_transparent_geometry_group_draw(
+@@ -1307,3 +1402,3 @@ void rasterizer_transparent_geometry_group_draw(
  
 -							memset(&pixel_shader, 0, sizeof(pixel_shader));
 +							port_clear_pixel_shader();
  
-@@ -1431,3 +1522,3 @@ void rasterizer_transparent_geometry_group_draw(
+@@ -1431,3 +1526,3 @@ void rasterizer_transparent_geometry_group_draw(
  
 -							memset(&pixel_shader, 0, sizeof(pixel_shader));
 +							port_clear_pixel_shader();
  							pixel_shader.PSTextureModes = PS_TEXTUREMODES(PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_NONE);
-@@ -1568,3 +1659,3 @@ void rasterizer_transparent_geometry_group_draw(
+@@ -1568,3 +1663,3 @@ void rasterizer_transparent_geometry_group_draw(
  
 -						memset(&pixel_shader, 0, sizeof(pixel_shader));
 +						port_clear_pixel_shader();
  						SetTextureStageStateSmart(0, D3DTSS_ALPHAKILL, D3DTALPHAKILL_ENABLE);
-@@ -1601,3 +1692,3 @@ void rasterizer_transparent_geometry_group_draw(
+@@ -1601,3 +1696,3 @@ void rasterizer_transparent_geometry_group_draw(
  						{
 -							memset(&pixel_shader, 0, sizeof(pixel_shader));
 +							port_clear_pixel_shader();
  							SetTextureStageStateSmart(0, D3DTSS_ALPHAKILL, D3DTALPHAKILL_DISABLE);
-@@ -1623,4 +1714,16 @@ void rasterizer_transparent_geometry_group_draw(
+@@ -1623,4 +1718,19 @@ void rasterizer_transparent_geometry_group_draw(
  
 +					if (smoke_kind == 3) continue;		/* nothing of it can be seen */
 +					if (cloud_drawing == 1) cloud_states(shader_effect_get(group->shader)->effect.framebuffer_blend_function);
++					struct layer_pair const *const pair = group->shader->base.type==_shader_type_effect && !dirty ? layer_pair_get(group) : NULL;
++					if (pair) layer_pair_states(group, pair, vertex_type, rasterizer_debug_options.draw_environment_fog && !TEST_FLAG(group->geometry_flags, _rasterizer_geometry_no_fog_bit));
  					rasterizer_set_pixel_shader(&pixel_shader);
 +					if (UNSEEN(4 | 8) && TEST_FLAG(group->geometry_flags, _rasterizer_geometry_sky_bit) && unseen_sky_layer(group->shader, &pixel_shader))
 +					{
@@ -3084,7 +3094,8 @@ index 4d35ea040bb553a13cc76a13d22c17625b86066d..2ed7ac61e7168d656f72c2b0168e667f
 +					}
 +					if (smoke_kind == 2) smoke_draw(group); else
  					rasterizer_transparent_geometry_group_draw__internal(group, FALSE);
-+					if (group->shader->base.type==_shader_type_effect && !dirty && !cloud_drawing) effect_run_keep(group, shader_effect_get(group->shader), vertex_type, (short)(pixel_shader.PSCombinerCount & 15));
++					if (pair) effect_run_valid = effect_run_loop && !cloud_drawing && effect_run_plain(group, shader_effect_get(group->shader)) ? 2 : 0;
++					else if (group->shader->base.type==_shader_type_effect && !dirty && !cloud_drawing) effect_run_keep(group, shader_effect_get(group->shader), vertex_type, (short)(pixel_shader.PSCombinerCount & 15));
  				}
 diff --git a/source/rasterizer/xbox/rasterizer_xbox_vertex_shaders.c b/source/rasterizer/xbox/rasterizer_xbox_vertex_shaders.c
 index a89e5b079cdb82488806239e2734b20de3b4833d..9fe9a42b4dba0b539f4da1c8addcd1a441821daa 100644

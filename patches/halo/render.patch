@@ -1098,7 +1098,7 @@ index 5fc1457600ba0ee84de557c7a3e2e0dc30dcc3bd..adda15f7869f9bdbc368822575d2a68f
 +		if (port_opt[O_sky_last] && port_full_window()) { port_sky_model = sky->model.index; port_sky_matrices = node_matrices; port_sky_values = shader_values; return; }
  		rasterizer_models_begin(TRUE);
 diff --git a/source/render/render_sprite.c b/source/render/render_sprite.c
-index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..c935d62d8f76c0b450153e7d0d3bcd68c3e87afe 100644
+index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..6809c06bf96cf9914cb4156f1ccd5f0552d68194 100644
 --- a/source/render/render_sprite.c
 +++ b/source/render/render_sprite.c
 @@ -14,2 +14,7 @@ RENDER_SPRITE.C
@@ -1174,7 +1174,7 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..c935d62d8f76c0b450153e7d0d3bcd68
 +
 +static void port_trims_forget(void);
  void build_sprite_prepare_for_window(
-@@ -243,2 +301,19 @@ void build_sprite_prepare_for_window(
+@@ -243,4 +301,22 @@ void build_sprite_prepare_for_window(
  
 +	if (port_opt[O_test_effect_groups]) { memcpy(port_sprites_last, port_sprites, sizeof port_sprites); memset(port_sprites, 0, sizeof port_sprites); }
 +	{	/* late: on for the next two seconds, then slowly back to all of the smoke for as long as pictures stay on time */
@@ -1194,17 +1194,20 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..c935d62d8f76c0b450153e7d0d3bcd68
 +	}
 +	smoke_on = SMOKE_ON && smoke_grid.nx <= SMOKE_W && smoke_grid.ny <= SMOKE_H;
  	build_sprite_globals.screen_coverage = 0.f;
-@@ -248,2 +323,4 @@ void build_sprite_prepare_for_window(
+ 	build_sprite_globals.big_sprite_count = 0;
++	{ extern int layer_pair_count; layer_pair_count = 0; }
+ 	matrix4x3_transform_normal(&render.frustum.world_to_view, global_up3d, &build_sprite_globals.viewer_space_world_up);
+@@ -248,2 +324,4 @@ void build_sprite_prepare_for_window(
  
 +	port_trims_forget();
 +
  	return;
-@@ -273,2 +350,4 @@ static short build_sprite_get_group(
+@@ -273,2 +351,4 @@ static short build_sprite_get_group(
  			struct build_sprite_group *group = &data->groups[group_index];
 +			extern long port_dynamic_vertices_spare(short type);
 +			short port_more = 0;
  
-@@ -279,2 +358,8 @@ static short build_sprite_get_group(
+@@ -279,2 +359,8 @@ static short build_sprite_get_group(
  			{
 +				if (port_opt[O_sprite_outlines] && port_opt[O_trimmed_sprites] && data->shader && data->shader->effect.framebuffer_blend_function == _shader_framebuffer_blend_function_alpha_blend && !TEST_FLAG(data->flags, _build_sprites_screen_space_bit))
 +				{
@@ -1213,25 +1216,25 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..c935d62d8f76c0b450153e7d0d3bcd68
 +				}
 +
  				rasterizer_globals.current_lock_operation = _rasterizer_lock_sprite;
-@@ -284,3 +369,3 @@ static short build_sprite_get_group(
+@@ -284,3 +370,3 @@ static short build_sprite_get_group(
  						_rasterizer_vertex_type_dynamic_unlit,
 -					NUMBER_OF_VERTICES_PER_SPRITE * data->maximum_sprite_count);
 +					NUMBER_OF_VERTICES_PER_SPRITE * (data->maximum_sprite_count + port_more));
  
-@@ -288,2 +373,3 @@ static short build_sprite_get_group(
+@@ -288,2 +374,3 @@ static short build_sprite_get_group(
  				{
 +					if ((unsigned long)group->vertex_buffer_index < SMOKE_BUFFERS) smoke_runs[group->vertex_buffer_index].count = 0;		/* the number may have been used before */
  					group->vertices = rasterizer_dynamic_vertices_lock(group->vertex_buffer_index);
-@@ -310,2 +396,4 @@ static short build_sprite_get_group(
+@@ -310,2 +397,4 @@ static short build_sprite_get_group(
  			group->sprite_count = 0;
 +			if (port_room_data != data || !group_index) { port_room_data = data; memset(port_room, 0, sizeof port_room); }
 +			if (group->vertices) port_room[group_index] = port_more;
  		}
-@@ -342,2 +430,3 @@ void build_sprites_begin(
+@@ -342,2 +431,3 @@ void build_sprites_begin(
  	data->centroid = *global_origin3d;
 +	port_usual = NONE;
  	SET_FLAG(data->flags, _build_sprites_valid_bit, TRUE);
-@@ -395,2 +484,7 @@ void build_sprites_end(
+@@ -395,2 +485,7 @@ void build_sprites_end(
  		}
 +		else if (port_opt[O_sprites_out_of_view] && group->vertices)
 +		{
@@ -1239,7 +1242,7 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..c935d62d8f76c0b450153e7d0d3bcd68
 +			rasterizer_dynamic_vertices_delete(group->vertex_buffer_index);
 +		}
  	}
-@@ -402,2 +496,231 @@ void build_sprites_end(
+@@ -402,2 +497,233 @@ void build_sprites_end(
  
 +/* Most smoke and dirt pictures are half empty, and an empty pixel costs the graphics chip as much as a full one. This finds, once per sprite, the
 +   smallest box that holds everything with any opacity; build_sprite then draws only that part. Only for alpha blending (additive effects ignore opacity). */
@@ -1443,6 +1446,8 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..c935d62d8f76c0b450153e7d0d3bcd68
 +}
 +
 +/* is this window's projection the usual one: asked once per build_sprites_begin */
++#define PAIR_BUILD
++#include "port/effects/layer_pairs.h"
 +static __inline boolean port_usual_projection(void)
 +{
 +	if (port_usual < 0) port_usual = !memcmp(render.frustum.projection_matrix, global_window_parameters.frustum.projection_matrix, sizeof render.frustum.projection_matrix);
@@ -1471,17 +1476,17 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..c935d62d8f76c0b450153e7d0d3bcd68
 +}
 +
  void build_sprite(
-@@ -452,3 +775,3 @@ void build_sprite(
+@@ -452,3 +778,3 @@ void build_sprite(
  
 -					if (group->sprite_count < data->maximum_sprite_count)
 +					if (group->sprite_count < data->maximum_sprite_count + PORT_ROOM(data, group_index))
  					{
-@@ -460,2 +783,4 @@ void build_sprite(
+@@ -460,2 +786,4 @@ void build_sprite(
  						byte alpha;
 +						boolean port_trimmed;
 +						real_rectangle2d port_box;
  						short vertex;
-@@ -464,4 +789,6 @@ void build_sprite(
+@@ -464,4 +792,6 @@ void build_sprite(
  						real rotation_cosine = 1.f;
 -
 -						bounding_rectangle = *global_null_rectangle3d;
@@ -1490,7 +1495,7 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..c935d62d8f76c0b450153e7d0d3bcd68
 +						real unscaled;
 +						__m128 origin4;
  
-@@ -469,16 +796,39 @@ void build_sprite(
+@@ -469,16 +799,39 @@ void build_sprite(
  						{
 -							rotation_sine = sine(rotation);
 -							rotation_cosine = cosine(rotation);
@@ -1540,17 +1545,17 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..c935d62d8f76c0b450153e7d0d3bcd68
 +						}
 +
  						if (data->shader &&
-@@ -494,3 +844,8 @@ void build_sprite(
+@@ -494,3 +847,8 @@ void build_sprite(
  
 -						color_pixel = real_argb_color_to_pixel32(color);
-+						port_trimmed = port_opt[O_trimmed_sprites] && data->shader && data->shader->effect.framebuffer_blend_function == _shader_framebuffer_blend_function_alpha_blend &&
++						port_trimmed = !pair_waiting && port_opt[O_trimmed_sprites] && data->shader && data->shader->effect.framebuffer_blend_function == _shader_framebuffer_blend_function_alpha_blend &&
 +							!TEST_FLAG(data->flags, _build_sprites_screen_space_bit) && data->shader->effect.secondary_map.index == NONE &&
 +							unscaled * render.frustum.projection_world_to_screen.i > -1.4f * origin.z &&	/* enlarged: the full size texture is used */
 +							port_trim_known(bitmap, sprite, &port_box);
 +
 +						color_pixel = port_color(color, &color_alpha);
  
-@@ -504,5 +859,7 @@ void build_sprite(
+@@ -504,5 +862,7 @@ void build_sprite(
  						{
 -							alpha = (byte)(PIXEL32_ALPHA(color_pixel) * fade);
 +							alpha = (byte)(color_alpha * fade);
@@ -1559,13 +1564,13 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..c935d62d8f76c0b450153e7d0d3bcd68
 +						if (port_trimmed && !alpha && port_opt[O_test_faded_sprites]) { port_box.x1 = port_box.x0; port_box.y1 = port_box.y0; }     /* faded out: draws nothing */
 +
  						color_pixel = PIXEL32_FROM_ARGB(
-@@ -513,2 +870,134 @@ void build_sprite(
+@@ -513,2 +873,135 @@ void build_sprite(
  
 +						if (fast)
 +						{
 +							static unsigned long const sign[4] __attribute__((aligned(16))) = { 0x80000000, 0x80000000, 0x80000000, 0x80000000 };
 +							byte *to = (byte *)((struct dynamic_unlit_vertex *)group->vertices + vertex_index);
-+							real_rectangle2d const *box = &sprite->bounds;
++							real_rectangle2d const *box = pair_waiting ? &pair_waiting->box : &sprite->bounds;
 +							struct port_corners c;
 +							__m128 rows[4];
 +							__m128 rest;
@@ -1674,6 +1679,7 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..c935d62d8f76c0b450153e7d0d3bcd68
 +									smoke_record(group->vertex_buffer_index, group->sprite_count, port_quads, pixel, low, high, sides);
 +								}
 +							}
++							if (pair_waiting && port_quads) layer_pair_put(group->vertex_buffer_index);
 +							group->sprite_count += port_quads;
 +
 +							_mm_store_ss(&data->centroid.x, _mm_add_ss(_mm_load_ss(&data->centroid.x), origin4));
@@ -1694,7 +1700,7 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..c935d62d8f76c0b450153e7d0d3bcd68
 +						bounding_rectangle = *global_null_rectangle3d;
 +
  						for (vertex = 0; vertex < NUMBER_OF_VERTICES_PER_SPRITE; vertex++)
-@@ -583,2 +1072,18 @@ void build_sprite(
+@@ -583,2 +1076,18 @@ void build_sprite(
  
 +								if (port_trimmed)	/* the size checks above still see the whole sprite */
 +								{
@@ -1713,11 +1719,11 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..c935d62d8f76c0b450153e7d0d3bcd68
 +								}
 +
  								unlit_vertex->position = point;
-@@ -603,2 +1108,3 @@ void build_sprite(
+@@ -603,2 +1112,3 @@ void build_sprite(
  							build_sprite_globals.screen_coverage += coverage;
 +							if (port_opt[O_test_effect_groups]) { int k = 0; while (k < 8 && alpha >> k) k++; port_sprites[k].count++; port_sprites[k].area += coverage; port_sprites[k].largest = MAX(port_sprites[k].largest, coverage); }
  
-@@ -754,2 +1260,4 @@ void build_sprite_rotational(
+@@ -754,2 +1264,4 @@ void build_sprite_rotational(
  
 +#include "port/effects/batched_particles.h"
 +
