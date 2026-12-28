@@ -1,96 +1,206 @@
-# Merge out/halo.exe (recompiled game) with the library sections of the player's own default.xbe
-import struct,hashlib,json,re,sys
-D=open('retail/default.xbe','rb').read(); B=0x10000
-u=lambda o:struct.unpack_from('<I',D,o)[0]
-nsec,tab=u(0x11c),u(0x120)-B; S=[]
-for i in range(nsec):
-    f=list(struct.unpack_from('<9I',D,tab+i*0x38)); dg=D[tab+i*0x38+0x24:tab+i*0x38+0x38]; nm=D[f[5]-B:].split(b'\0')[0].decode()
-    raw=D[f[3]:f[3]+f[4]]; assert hashlib.sha1(struct.pack('<I',len(raw))+raw).digest()==dg,('digest formula',nm); S.append((nm,f,raw))
-print('retail digests verified:',nsec)
-E=open(sys.argv[1] if len(sys.argv)>1 else 'out/halo.exe','rb').read(); pe=struct.unpack_from('<I',E,0x3c)[0]; opt=pe+24
-npe,szo=struct.unpack_from('<H',E,pe+6)[0],struct.unpack_from('<H',E,pe+20)[0]; entry,base=struct.unpack_from('<I',E,opt+16)[0],struct.unpack_from('<I',E,opt+28)[0]
-entry+=base; new=[]
-for i in range(npe):
-    nm,vs,rva,rs,ro=struct.unpack_from('<8sIIII',E,opt+szo+i*40); nm=nm.rstrip(b'\0').decode(); raw=E[ro:ro+min(rs,vs)]
-    if nm in('.reloc',): continue
-    new.append(('H'+nm[1:],base+rva,vs,raw,{'.film'+k:v for k,v in(('c',0x14),('r',4),('d',5),('z',5))}[nm] if nm[:5]=='.film' else 0x16 if nm=='.text' else 6 if nm=='.rdata' else 7))
-R=lambda nm:next((f,raw) for n,f,raw in S if n==nm)
-def cut(nm,a,b):
-    f,raw=R(nm); o=a-f[1]; r=raw[o:o+(b-a)]; return bytearray(r) if r else bytearray(16)
-out=[]   # name, flags, va, vsize, raw
-def add(nm,fl,a,b,raw): out.append((nm,fl,a,b-a,bytes(raw)))
-t1=cut('.text',0x12000,0x25000); CALL=0x15cb1-0x12000
-assert t1[CALL]==0xE8 and struct.unpack_from('<i',t1,CALL+1)[0]+0x15cb6==0x56960
-struct.pack_into('<i',t1,CALL+1,entry-0x15cb6)
-add('.text',0x16,0x12000,0x25000,t1); add('.textb',0x16,0x180000,0x180e40,cut('.text',0x180000,0x180e40))
-for n,f,raw in S:
-    if n=='.rdata': add('.rdata',6,0x1d6610,0x1dd000,struct.pack('<4I',0x80000000|174,0x80000000|326,0x80000000|45,0x80000000|50)+cut(n,0x1d6620,0x1dd000));   # four more kernel imports before the game's list: MmIsAddressValid, XeImageFileName, HalReadSMBusValue, HalWriteSMBusValue
-    if n=='.rdata': add('.rdatab',6,0x1f0000,0x1f1250,cut(n,0x1f0000,0x1f1248))
-    elif n=='.data':
-        add('.data',7,0x1f1260,0x1f4000,cut(n,0x1f1260,0x1f4000)); add('.datab',7,0x25f000,0x271000,cut(n,0x25f000,0x271000)); add('.datac',7,0x2f9000,0x2fe000,cut(n,0x2f9000,0x2fe000))
-    elif n!='.text': out.append((n,f[0],f[1],f[2],raw))
-# receive hook of the debug link: the interrupt's call to CXnEnet::EnetRecv goes to port_enet_recv first
-import re as _re
-hook=_re.search(r'port_enet_recv@16\s+([0-9a-f]{8,16})',open('out/halo.map').read()); hook=hook and int(hook[1],16)      # not there in the build for players
-for i,(n_,f_,va_,vs_,raw_) in enumerate(out):
-    if not hook: break
-    if va_<=0x1b366b<va_+vs_:
-        b_=bytearray(raw_); o_=0x1b366b-va_; assert b_[o_]==0xE8 and struct.unpack_from('<i',b_,o_+1)[0]+0x1b3670==0x1b404b; struct.pack_into('<i',b_,o_+1,hook-0x1b3670); out[i]=(n_,f_,va_,vs_,bytes(b_)); print('receive hook',hex(hook)); break
-else: raise SystemExit('network code not found')
-# LoadHRTFFilter asked the sound chip for room before each of 16 words, a slow read every time: ask once for 24 free words (of 32), then send them all
-for i,(n_,f_,va_,vs_,raw_) in enumerate(out):
-    if va_<=0x19704a<va_+vs_:
-        b_=bytearray(raw_); o_=0x19704a-va_; assert b_[o_:o_+7]==bytes.fromhex('833d100082fe04') and b_[o_+0x4d:o_+0x56]==bytes.fromhex('833d100082fe0472f7'),b_[o_:o_+0x56].hex()
-        b_[o_+6]=0x60; b_[o_+0x4d:o_+0x56]=b'\x90'*9; out[i]=(n_,f_,va_,vs_,bytes(b_)); print('sound filter patched'); break
-else: raise SystemExit('sound library not found')
+"""mkxbe.py out/halo.exe NEW.xbe: puts the compiled game and the library sections of the player's own default.xbe together.
+Called by build.sh in the work folder; reads retail/default.xbe, out/halo.map and out/bound.json"""
+import hashlib
+import json
+import re
+import struct
+import sys
+from collections import namedtuple
+
+HEAD = 0x10000  # where the head of an XBE lies in memory
+LIST_ENTRY = 0x38  # bytes of a section in the head's list: nine numbers, then the SHA-1 of the content
+KERNEL_KEY = 0x5B6D40B6  # the address of the list of kernel functions is stored XOR this
+
+# raw: what the file holds; size: in memory
+Section = namedtuple('Section', 'name flags address size raw')
+
+old = open('retail/default.xbe', 'rb').read()
+program = open(sys.argv[1], 'rb').read()
+link_map = open('out/halo.map').read()
+
+
+def number(data, at):
+    return struct.unpack_from('<I', data, at)[0]
+
+
+def digest(raw):
+    return hashlib.sha1(struct.pack('<I', len(raw)) + raw).digest()
+
+
+def in_map(symbol):
+    """the address of one of our own symbols, None if the program does not have it"""
+    m = re.search(re.escape(symbol) + r'\s+([0-9a-f]{8,16})', link_map)
+    return m and int(m[1], 16)
+
+
+# ---- the sections of the player's file
+original = {}
+section_count, section_list = number(old, 0x11c), number(old, 0x120) - HEAD
+for at in range(section_list, section_list + section_count * LIST_ENTRY, LIST_ENTRY):
+    flags, address, size, file_at, file_size, name_at = struct.unpack_from('<6I', old, at)
+    name = old[name_at - HEAD:].split(b'\0')[0].decode()
+    raw = old[file_at:file_at + file_size]
+    assert digest(raw) == old[at + 0x24:at + LIST_ENTRY], ('digest', name)
+    original[name] = Section(name, flags, address, size, raw)
+print('digests of the original verified:', section_count)
+
+# ---- the sections of our program, their names with an H in front. Flags: 1 may be written, 2 loaded at the start, 4 code
+PROGRAM_FLAGS = {'.text': 0x16, '.rdata': 6, '.filmc': 0x14, '.filmr': 4, '.filmd': 5, '.filmz': 5}  # .film*: loaded when needed
+pe = number(program, 0x3c)
+pe_count, optional_size = struct.unpack_from('<H', program, pe + 6)[0], struct.unpack_from('<H', program, pe + 20)[0]
+base = number(program, pe + 24 + 28)
+entry = base + number(program, pe + 24 + 16)
+ours = []
+for i in range(pe_count):
+    name, size, address, file_size, file_at = struct.unpack_from('<8sIIII', program, pe + 24 + optional_size + i * 40)
+    name = name.rstrip(b'\0').decode()
+    if name != '.reloc':
+        ours.append(Section('H' + name[1:], PROGRAM_FLAGS.get(name, 7), base + address, size,
+                            program[file_at:file_at + min(file_size, size)]))
+
+# ---- what is kept of the original: the libraries, not the old game
+kept = []
+
+
+def keep(name, start, end, source, before=b'', zeros=0):
+    """a part of an old section as one of its own; before: new bytes in front, inside start..end; zeros: bytes more in memory"""
+    s = original[source]
+    at = start + len(before) - s.address
+    raw = before + s.raw[at:at + end - start - len(before)]
+    kept.append(Section(name, {'.text': 0x16, '.rdata': 6, '.data': 7}[source], start,
+                        end - start + zeros, raw or bytes(16)))
+
+
+# four more kernel functions in front of the original's list: MmIsAddressValid, XeImageFileName, HalReadSMBusValue, HalWriteSMBusValue
+KERNEL_LIST, NEW_KERNEL_LIST = 0x1d6620, 0x1d6610
+MORE_KERNEL = struct.pack('<4I', *(0x80000000 | n for n in (174, 326, 45, 50)))
+
+keep('.text', 0x12000, 0x25000, '.text')
+keep('.textb', 0x180000, 0x180e40, '.text')
+for section in original.values():
+    if section.name == '.rdata':
+        keep('.rdata', NEW_KERNEL_LIST, 0x1dd000, '.rdata', MORE_KERNEL)
+        keep('.rdatab', 0x1f0000, 0x1f1248, '.rdata', zeros=8)
+    elif section.name == '.data':
+        keep('.data', 0x1f1260, 0x1f4000, '.data')
+        keep('.datab', 0x25f000, 0x271000, '.data')
+        keep('.datac', 0x2f9000, 0x2fe000, '.data')
+    elif section.name != '.text':
+        kept.append(section)
+
+
+# ---- changes in the libraries
+def patch(address, expected, new, what):
+    """puts new in place of the bytes expected at address, which must be there"""
+    for i, s in enumerate(kept):
+        if s.address <= address < s.address + len(s.raw):
+            at = address - s.address
+            found = s.raw[at:at + len(expected)]
+            assert found == expected, (what, hex(address), found.hex())
+            kept[i] = s._replace(raw=s.raw[:at] + new + s.raw[at + len(new):])
+            return
+    sys.exit('error: %s: nothing at %#x' % (what, address))
+
+
+def branch(opcode, address, target):
+    return bytes([opcode]) + struct.pack('<i', target - address - 5)
+
+
+CALL, JUMP, NOTHING = 0xe8, 0xe9, b'\x90'
+
+# the start of the program calls ours instead of the old main
+patch(0x15cb1, branch(CALL, 0x15cb1, 0x56960), branch(CALL, 0x15cb1, entry), 'start')
+
+# test build: the interrupt's call to CXnEnet::EnetRecv goes to the debug link first
+receive = in_map('port_enet_recv@16')
+if receive:
+    patch(0x1b366b, branch(CALL, 0x1b366b, 0x1b404b), branch(CALL, 0x1b366b, receive), 'network')
+    print('receive hook', hex(receive))
+
+# LoadHRTFFilter asked the sound chip for room before each of 16 words, a slow read every time: ask once for 24 free words (of 32), then
+# send them all
+patch(0x19704a, bytes.fromhex('833d100082fe04'), bytes.fromhex('833d100082fe60'), 'sound filter')
+patch(0x197097, bytes.fromhex('833d100082fe0472f7'), NOTHING * 9, 'sound filter')
+
 # Direct3D asks where the chip reads. When that is outside its own stream it is in a kept list (port/chip/corner_lists.c): four places
-where=int(_re.search(r'_port_where\s+([0-9a-f]{8,16})',open('out/halo.map').read())[1],16); done_=0
-for i,(n_,f_,va_,vs_,raw_) in enumerate(out):
-    b_=bytearray(raw_)
-    for a_,old_ in((0x18804a,'8b89040400008b814c320000'),(0x18807b,'8b81040400008b804c320000'),(0x18847f,'8b86040400008b804c320000'),(0x188539,'8b86040400008b804c320000')):
-        if va_<=a_<va_+vs_:
-            o_=a_-va_; assert b_[o_:o_+20]==bytes.fromhex(old_+'83e0fe0d00000080'),(hex(a_),b_[o_:o_+20].hex()); b_[o_:o_+20]=b'\xe8'+struct.pack('<i',where-a_-5)+b'\x90'*15; done_+=1
-    out[i]=(n_,f_,va_,vs_,bytes(b_))
-assert done_==4; print('read position patched',hex(where))
-# faster versions of Direct3D functions: a jump over the start of the old one (table in port/chip/d3d_fast.c)
-hooks=int(_re.search(r'_port_xdk_hooks\s+([0-9a-f]{8,16})',open('out/halo.map').read())[1],16); at_=lambda a:next(raw[a-va:] for nm,va,vs,raw,fl in new if va<=a<va+len(raw)); T_=at_(hooks); k_=0
-while struct.unpack_from('<I',T_,k_*12)[0]:
-    old_,to_,by_=struct.unpack_from('<3I',T_,k_*12); k_+=1
-    for i,(n_,f_,va_,vs_,raw_) in enumerate(out):
-        if va_<=old_<va_+len(raw_):
-            b_=bytearray(raw_); o_=old_-va_; assert struct.unpack_from('<I',b_,o_)[0]==by_,hex(old_); b_[o_:o_+5]=b'\xe9'+struct.pack('<i',to_-old_-5); out[i]=(n_,f_,va_,vs_,bytes(b_)); break
-    else: raise SystemExit('Direct3D function not found '+hex(old_))
-print('Direct3D functions replaced:',k_)
+where = in_map('_port_where')
+for address, expected in ((0x18804a, '8b89040400008b814c320000'), (0x18807b, '8b81040400008b804c320000'),
+                          (0x18847f, '8b86040400008b804c320000'), (0x188539, '8b86040400008b804c320000')):
+    patch(address, bytes.fromhex(expected + '83e0fe0d00000080'), branch(CALL, address, where) + NOTHING * 15, 'read position')
+
+# faster versions of library functions: a jump over the start of the old one. The table is port_xdk_hooks in port/chip/d3d_fast.c: old
+# address, ours, the first four bytes that are expected; it ends with a 0
+hooks = in_map('_port_xdk_hooks')
+table = next(s.raw[hooks - s.address:] for s in ours if s.address <= hooks < s.address + len(s.raw))
+count = 0
+while number(table, count * 12):
+    address, target, expected = struct.unpack_from('<3I', table, count * 12)
+    patch(address, struct.pack('<I', expected), branch(JUMP, address, target), 'function')
+    count += 1
+print('library functions replaced:', count)
+
 # MakeSpace starts the chip twice in a row at the same place (SetFence has just done it): once is enough
-for i,(n_,f_,va_,vs_,raw_) in enumerate(out):
-    if va_<=0x1885a1<va_+len(raw_):
-        b_=bytearray(raw_); o_=0x1885a1-va_; assert b_[o_]==0xe8 and struct.unpack_from('<i',b_,o_+1)[0]+0x1885a6==0x188180; b_[o_:o_+5]=b'\x90'*5; out[i]=(n_,f_,va_,vs_,bytes(b_)); print('second start removed'); break
-else: raise SystemExit('MakeSpace not found')
-for nm,va,vs,raw,fl in new: out.append((nm,fl,va,vs,raw))
-table=open('port/film/film_motion.tab','rb').read(); va=max(va+vs for _,va,vs,_,_ in new)+0xfff&~0xfff; out.append(('FILMTAB',4,va,len(table),table))      # the intro film's motion, read from the file by port/menu/first_start.c, never loaded
-out.sort(key=lambda s:s[2])
-for a,b in zip(out,out[1:]): assert a[2]+a[3]<=b[2],(a[0],b[0])
-kept=lambda v:any(s[2]<=v<s[2]+s[3] for s in out)
-for n,v in json.load(open('out/bound.json')).items(): assert kept(v),('borrowed symbol outside kept sections',n,hex(v))
-for a in range(0x1f1260,0x1f1290,4):
-    v=u(R('.data')[0][3]+a-0x1f1260); assert v in(0,0xffffffff) or kept(v),('init table',hex(a),hex(v))
-    if v: print('init',hex(a),hex(v))
-h=bytearray(D[:u(0x108)]); h+=bytes(-len(h)%16); tabn=len(h); h+=bytes(len(out)*0x38); refs=len(h); h+=bytes(2*(len(out)+1)); names=len(h)
-assert struct.unpack_from('<I',h,0x158)[0]^0x5B6D40B6==0x1d6620; struct.pack_into('<I',h,0x158,0x1d6610^0x5B6D40B6)
-no=[]; 
-for s in out: no.append(len(h)); h+=s[0].encode()+b'\0'
-h+=bytes(-len(h)%16); hs=len(h); assert hs<=0x2000
-f=bytearray(h)+bytes(0x2000-hs); idx=0; ptr=[]
-for k,s in enumerate(out):              # one shared-page counter per boundary; neighbours on the same page share it
-    if k and (out[k-1][2]+out[k-1][3]-1)>>12!=s[2]>>12 : idx+=1
-    head=idx
-    if (s[2]>>12)!=((s[2]+s[3]-1)>>12): idx+=1
-    ptr.append((B+refs+2*head,B+refs+2*idx))
-for k,(nm,fl,va,vs,raw) in enumerate(out):
-    ro=len(f); f+=raw; f+=bytes(-len(f)%0x1000)
-    struct.pack_into('<9I',f,tabn+k*0x38,fl,va,vs,ro,len(raw),B+no[k],0,*ptr[k]); f[tabn+k*0x38+0x24:tabn+k*0x38+0x38]=hashlib.sha1(struct.pack('<I',len(raw))+raw).digest()
-end=max(s[2]+s[3] for s in out)
-for o,v in((0x108,hs),(0x10c,(end+31&~31)-B),(0x11c,len(out)),(0x120,B+tabn)): struct.pack_into('<I',f,o,v)
-name=(sys.argv[2] if len(sys.argv)>2 else 'out/recomp.xbe'); open(name,'wb').write(f)
-print('entry',hex(entry),'sections',len(out),'header %#x'%hs,'image end %#x'%end,'loaded %.2f MB (retail %.2f MB)'%(sum(s[3] for s in out)/1e6,sum(x[1][2] for x in S)/1e6),'file',len(f))
-for s,p in zip(out,ptr): print('%-9s %06x-%06x fl %02x %x %x'%(s[0],s[2],s[2]+s[3],s[1],*p))
+patch(0x1885a1, branch(CALL, 0x1885a1, 0x188180), NOTHING * 5, 'MakeSpace')
+
+# ---- all sections by address; the intro film's motion comes last. It is read from the file by port/menu/first_start.c, never loaded
+motion = open('port/film/film_motion.tab', 'rb').read()
+last = max(s.address + s.size for s in ours)
+out = sorted(kept + ours + [Section('FILMTAB', 4, last + 0xfff & ~0xfff, len(motion), motion)], key=lambda s: s.address)
+for a, b in zip(out, out[1:]):
+    assert a.address + a.size <= b.address, ('sections overlap', a.name, b.name)
+
+
+def is_there(address):
+    return any(s.address <= address < s.address + s.size for s in out)
+
+
+for symbol, address in json.load(open('out/bound.json')).items():
+    assert is_there(address), ('used, but not in a section that is kept', symbol, hex(address))
+data = original['.data']
+for address in range(0x1f1260, 0x1f1290, 4):  # functions the C library calls at the start
+    function = number(data.raw, address - data.address)
+    assert function in (0, 0xffffffff) or is_there(function), ('start table', hex(address), hex(function))
+
+# ---- the head: the original's up to its list of sections, then a new list, counters of shared pages, names
+head = bytearray(old[:number(old, 0x108)])
+head += bytes(-len(head) % 16)
+list_at = len(head)
+head += bytes(len(out) * LIST_ENTRY)
+counters_at = len(head)
+head += bytes(2 * (len(out) + 1))
+assert number(head, 0x158) ^ KERNEL_KEY == KERNEL_LIST
+struct.pack_into('<I', head, 0x158, NEW_KERNEL_LIST ^ KERNEL_KEY)
+names_at = []
+for s in out:
+    names_at.append(len(head))
+    head += s.name.encode() + b'\0'
+head += bytes(-len(head) % 16)
+head_size = len(head)
+assert head_size <= 0x2000
+
+new = head + bytes(0x2000 - head_size)
+counter = 0  # one per boundary between sections; neighbours on the same page share it
+page = None
+for i, s in enumerate(out):
+    first_page, last_page = s.address >> 12, s.address + s.size - 1 >> 12
+    if page is not None and page != first_page:
+        counter += 1
+    first_counter = counter
+    if first_page != last_page:
+        counter += 1
+    page = last_page
+    at = list_at + i * LIST_ENTRY
+    struct.pack_into('<9I', new, at, s.flags, s.address, s.size, len(new), len(s.raw), HEAD + names_at[i], 0,
+                     HEAD + counters_at + 2 * first_counter, HEAD + counters_at + 2 * counter)
+    new[at + 0x24:at + LIST_ENTRY] = digest(s.raw)
+    new += s.raw
+    new += bytes(-len(new) % 0x1000)
+end = max(s.address + s.size for s in out)
+struct.pack_into('<2I', new, 0x108, head_size, (end + 31 & ~31) - HEAD)
+struct.pack_into('<2I', new, 0x11c, len(out), HEAD + list_at)
+open(sys.argv[2], 'wb').write(new)
+
+print('entry %#x sections %d header %#x image end %#x loaded %.2f MB (retail %.2f MB) file %d' % (
+    entry, len(out), head_size, end, sum(s.size for s in out) / 1e6, sum(s.size for s in original.values()) / 1e6, len(new)))
+for s in out:
+    print('%-9s %06x-%06x flags %02x' % (s.name, s.address, s.address + s.size, s.flags))
