@@ -640,13 +640,14 @@ static int large_plain(int i) /* 4 MB in one piece, cached, readable and writabl
 }
 #include "port/disk/checkpoint.h"
 #include "port/test/level_data_probe.h"
+#include "port/system/large_pages_guard.h"
 void port_large_pause(void) /* off until the next picture */
 {
 	port_stall_end_all();
 	if (!port_large_on) return;
 	large_load(port_large_theirs);
 	large_gate(port_large_old);
-	port_large_on = 0;
+	port_large_on = port_large_resting = 0;
 	port_log("large pages: off, %u entries caught", port_large_caught);
 }
 void port_lent_sound_end(void);
@@ -660,7 +661,16 @@ static int used_count = -1;
 static void large_pages(void)
 {
 	int i, changed = 0;
-	u32 cr3, *mine = port_large_dir;
+	u32 cr3, f, *mine = port_large_dir;
+	if (port_large_resting && port_opt[O_large_pages]) /* a kernel call that moves page tables came: large_pages_guard.h */
+	{
+		if (large_begin(port_stall_busy))
+		{
+			used_count = -1;
+			port_large_loads = port_state_loaded;
+		}
+		return;
+	}
 	if (port_large_on)
 	{
 		/* scene_savings: both directories are 8 KB, 256 lines of the cache, and hardly anything in them is in use. An entry that is in use
@@ -715,10 +725,13 @@ static void large_pages(void)
 			}
 		}
 		if (changed || !SCENE(8)) used_count = -1; /* look again which are in use */
+		/* another thread may load the kernel's directory */
 		if (changed)
 		{
+			f = interrupts_off();
 			__asm__ volatile("movl %%cr3, %0" : "=r"(cr3));
 			large_load(cr3);
+			interrupts_back(f);
 		}
 	}
 	if (!port_opt[O_large_pages] == !port_large_on) return;
@@ -734,21 +747,10 @@ static void large_pages(void)
 		port_log("no memory for a page directory");
 		return;
 	}
-	__asm__ volatile("movl %%cr3, %0" : "=r"(cr3));
-	port_large_theirs = cr3;
-	port_large_count = 0;
+	guard_start();
+	if (!large_begin(0)) return;
 	used_count = -1;
 	port_large_loads = port_state_loaded;
-	for (i = 0; i < 1024; i++) mine[i] = PAGE_DIRECTORY[i];
-	for (i = 0x200; i < 0x210; i++)
-		if (large_plain(i))
-		{
-			mine[i] = (i - 0x200) << 22 | 0xe3;
-			port_large_count++;
-		}
-	large_gate((u32)port_large_fault);
-	large_load((cr3 & 0xfff) | ((u32)mine & 0x7fffffff));
-	port_large_on = 1;
 	port_log("large pages: %d", port_large_count);
 }
 /* ---- where the CPU is: a thread above the game's looks every ms at what it interrupted */
