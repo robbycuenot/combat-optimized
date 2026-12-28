@@ -120,7 +120,7 @@ What the new file shares with the original is only referred to. Copies are at le
 | Case | What happens |
 |---|---|
 | File over 64 MB, such as a disc image | refused before it is read |
-| Not an XBE, or empty | refused |
+| Not an XBE, empty, or cut short | refused, each with its own sentence |
 | Another version, or changed before | refused, with the expected and the found SHA-256 |
 | Already the new version | the page says so |
 | Damaged patch data | error, nothing is offered |

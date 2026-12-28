@@ -23,16 +23,21 @@
 		}
 		return to;
 	}
+	function whole(b) {		// does the file hold every section its header names?
+		const v = new DataView(b.buffer, b.byteOffset, b.byteLength), u = p => v.getUint32(p, true);
+		try { for (let n = u(0x11c), p = u(0x120) - u(0x104); n--; p += 56) if (u(p + 12) + u(p + 16) > b.length) return false; return true; } catch { return false; }
+	}
 	// working: called when the file is the right one and the work begins
-	// -> { ok, bytes } or { ok: false, why: 'patched' | 'not-xbe' | 'version', sha }
+	// -> { ok, bytes } or { ok: false, why: 'patched' | 'not-xbe' | 'cut' | 'version', sha }
 	async function run(patch, buffer, working) {
 		const from = new Uint8Array(buffer), sha = await sha256(from);
 		if (sha === patch.to_sha256) return { ok: false, why: 'patched', sha };
 		if (String.fromCharCode(...from.subarray(0, 4)) !== 'XBEH') return { ok: false, why: 'not-xbe', sha };
+		if (sha !== patch.from_sha256 && !whole(from)) return { ok: false, why: 'cut', sha };
 		if (sha !== patch.from_sha256) return { ok: false, why: 'version', sha };
 		if (working) await working();
 		const bytes = apply(await unzip(patch.data), from, patch.to_size);
-		if (await sha256(bytes) !== patch.to_sha256) throw new Error('The result did not pass its check, so it was thrown away. Please reload the page and try again.');
+		if (await sha256(bytes) !== patch.to_sha256) throw new Error('The result did not pass its check, so it was thrown away.');
 		return { ok: true, bytes, sha };
 	}
 	root.CombatPatch = { run };

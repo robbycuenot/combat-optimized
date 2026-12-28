@@ -31,13 +31,13 @@
 <li>30 FPS / 60 FPS (Performance varies by resolution)</li>
 </ul>
 <div class="panel" id="panel">
-<a class="button" id="save" download="default.xbe" hidden>Save new default.xbe</a>
-<label class="button" id="drop"><input type="file" id="file" accept=".xbe" aria-describedby="hint"><span id="pick">Choose default.xbe</span></label>
+<a class="button" id="save" download="default.xbe" aria-describedby="say" hidden>Save new default.xbe</a>
+<label class="button" id="drop"><input type="file" id="file" aria-describedby="hint"><span id="pick">Choose default.xbe</span></label>
 <p id="hint">From your own copy of the game. It never leaves this device.</p>
 <p id="say" role="status"></p>
-<noscript><p>The patcher needs JavaScript.</p></noscript>
+<noscript><p>The patcher runs in your browser and needs JavaScript.</p></noscript>
 </div>
-<ol>
+<ol role="list">
 <li>On the Xbox, rename the old file to <code>default-original.xbe</code></li>
 <li>Copy the new <code>default.xbe</code> into the same folder</li>
 <li>Start the game</li>

@@ -22,6 +22,10 @@ const { PATCH, CombatPatch: { run } } = window;
 	assert.equal((await run(PATCH, changed)).why, 'version');
 	console.log('one byte changed: refused');
 
+	for (const n of [4, 400, 5000, from.length >> 1]) assert.equal((await run(PATCH, from.subarray(0, n))).why, 'cut');
+	assert.equal((await run(PATCH, to.subarray(0, to.length >> 1))).why, 'cut');
+	console.log('cut short: refused');
+
 	assert.equal((await run(PATCH, Buffer.from('hello world'))).why, 'not-xbe');
 	assert.equal((await run(PATCH, Buffer.alloc(0))).why, 'not-xbe');
 	console.log('not an xbe, empty: refused');
