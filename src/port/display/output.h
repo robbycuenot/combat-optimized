@@ -1,38 +1,77 @@
 #ifndef PORT_OFFCHECK
-#define PORT_OFFCHECK 0      /* 1 in the offline check: the frozen game still had the fog trim at 480 lines */
+#define PORT_OFFCHECK 0 /* 1 in the offline check: the frozen game still had the fog trim at 480 lines */
 #endif
 /* 1280x720 output. The game keeps drawing its 640x480 (anamorphic) frame into a buffer of our own;
    when a frame is shown it is scaled up into Direct3D's 1280x720 back buffer. Included by rasterizer_xbox.c.
    480p has no way of telling a TV that the picture is 16:9 (Direct3D's widescreen flag selects the same signal), 720p always is. */
-struct port_tile { unsigned long flags; void *memory; unsigned long size, pitch, ztag, zoffset; };
+struct port_tile {
+	unsigned long flags;
+	void *memory;
+	unsigned long size, pitch, ztag, zoffset;
+};
 void __stdcall port_SetTile(unsigned long, struct port_tile *) __asm__("_D3DDevice_SetTile@8");
-__declspec(dllimport) void *__stdcall MmAllocateContiguousMemoryEx(unsigned long, unsigned long, unsigned long, unsigned long, unsigned long);
+__declspec(dllimport) void *__stdcall MmAllocateContiguousMemoryEx(
+	unsigned long, unsigned long, unsigned long, unsigned long, unsigned long);
 IDirect3DSurface8 port_color, port_depth;
 
 /* ask for 720p when the console offers it (component/HD cable and 720p enabled in the console's settings) */
-int port_narrow, port_color16; static int port_narrow_side;
-int port_queue;                       /* 1: three screen buffers, so a quick picture's spare time covers a slow one after it */
+int port_narrow, port_color16;
+static int port_narrow_side;
+int port_queue; /* 1: three screen buffers, so a quick picture's spare time covers a slow one after it */
 static void port_choose_mode(D3DPRESENT_PARAMETERS *p)
 {
-	unsigned long caps = ((unsigned long (__stdcall *)(void))0x189F80)();      /* D3D::CMiniport::GetDisplayCapabilities */
+	unsigned long caps = ((unsigned long(__stdcall *)(void))0x189F80)(); /* D3D::CMiniport::GetDisplayCapabilities */
 	port_hd = 0;
 	port_settings_load();
-	port_running[0] = port_set[S_size]; port_running[1] = port_set[S_shape];
-	port_screen_w = 1280; port_out_h = 720; port_wide = port_set[S_shape] ? 1.f : 4.f / 3.f; port_side = 0;
-	if (port_set[S_shape] == 2 && (port_set[S_size] == 0 || port_set[S_size] == 2) && port_mode_wide(caps, port_set[S_size] ? 720 : 960, port_set[S_size] ? 540 : 720)) { port_screen_w = port_set[S_size] ? 720 : 960; port_out_h = port_set[S_size] ? 540 : 720; }
-	else if (port_set[S_size] == 2 && port_mode_wide(caps, 960, 540)) { port_screen_w = 960; port_out_h = 540; }
-	else if (port_set[S_size] == 3 && (caps & 0xff) == 4 && caps & 0x40000) { port_screen_w = 1920; port_out_h = 1080; port_refresh = 30; }
-	else if (port_set[S_size] == 1) { port_screen_w = port_set[S_shape] != 2 && port_mode_wide(caps, 854, 480) ? 854 : 640; port_out_h = 480; if (port_screen_w == 854 && !port_set[S_shape]) port_wide = 854 / 640.f;	/* 4/3 would be 853.33 dots: letters a third of a dot off, with the edge of their neighbour on the sheet */ }
-	port_narrow = port_out_h == 1080 && port_opt[O_narrow_1080] >= 960 && port_opt[O_narrow_1080] < 1920 ? (port_set[S_shape] ? port_opt[O_narrow_1080] * 3 / 4 : port_opt[O_narrow_1080]) & ~31 : 0;
-	port_color16 = port_out_h == 1080 && port_opt[O_narrow_1080] == 16;		/* for tests: 1920 dots in 16 bits */
-	port_narrow_side = port_set[S_shape] ? 240 : 0;	/* 4:3: 1440 dots in the middle, black beside them */
+	port_running[0] = port_set[S_size];
+	port_running[1] = port_set[S_shape];
+	port_screen_w = 1280;
+	port_out_h = 720;
+	port_wide = port_set[S_shape] ? 1.f : 4.f / 3.f;
+	port_side = 0;
+	if (port_set[S_shape] == 2 && (port_set[S_size] == 0 || port_set[S_size] == 2) &&
+		port_mode_wide(caps, port_set[S_size] ? 720 : 960, port_set[S_size] ? 540 : 720))
+	{
+		port_screen_w = port_set[S_size] ? 720 : 960;
+		port_out_h = port_set[S_size] ? 540 : 720;
+	}
+	else if (port_set[S_size] == 2 && port_mode_wide(caps, 960, 540))
+	{
+		port_screen_w = 960;
+		port_out_h = 540;
+	}
+	else if (port_set[S_size] == 3 && (caps & 0xff) == 4 && caps & 0x40000)
+	{
+		port_screen_w = 1920;
+		port_out_h = 1080;
+		port_refresh = 30;
+	}
+	else if (port_set[S_size] == 1)
+	{
+		port_screen_w = port_set[S_shape] != 2 && port_mode_wide(caps, 854, 480) ? 854 : 640;
+		port_out_h = 480;
+		if (port_screen_w == 854 && !port_set[S_shape])
+			port_wide =
+				854 / 640.f; /* 4/3 would be 853.33 dots: letters a third of a dot off, with the edge of their neighbour on the sheet */
+	}
+	port_narrow = port_out_h == 1080 && port_opt[O_narrow_1080] >= 960 && port_opt[O_narrow_1080] < 1920
+		? (port_set[S_shape] ? port_opt[O_narrow_1080] * 3 / 4 : port_opt[O_narrow_1080]) & ~31
+		: 0;
+	port_color16 = port_out_h == 1080 && port_opt[O_narrow_1080] == 16; /* for tests: 1920 dots in 16 bits */
+	port_narrow_side = port_set[S_shape] ? 240 : 0; /* 4:3: 1440 dots in the middle, black beside them */
 	port_out_w = port_narrow ? port_narrow : port_screen_w;
-	if (!port_narrow && port_set[S_shape] && port_out_h >= 480 && port_screen_w * 3 > port_out_h * 4) { port_out_w = port_out_h * 4 / 3; port_side = PORT_1080 ? (port_screen_w - port_out_w) / 2 + 32 & ~63 : (port_screen_w - port_out_w) / 2 + 16 & ~31; }
+	if (!port_narrow && port_set[S_shape] && port_out_h >= 480 && port_screen_w * 3 > port_out_h * 4)
+	{
+		port_out_w = port_out_h * 4 / 3;
+		port_side = PORT_1080 ? (port_screen_w - port_out_w) / 2 + 32 & ~63 : (port_screen_w - port_out_w) / 2 + 16 & ~31;
+	}
 #ifdef WIDE
 	port_hd = (caps & 0xff) == 4 && (caps & (PORT_OUT_H == 1080 ? 0x40000 : PORT_OUT_H <= 540 ? 0x80000 : 0x20000));
-	if (!port_hd)			/* the size chosen cannot be sent: 480 progressive lines if those can, else the original output */
+	if (!port_hd) /* the size chosen cannot be sent: 480 progressive lines if those can, else the original output */
 	{
-		port_screen_w = port_out_w = 640; port_out_h = 480; port_side = port_narrow = port_color16 = 0;
+		port_screen_w = port_out_w = 640;
+		port_out_h = 480;
+		port_side = port_narrow = port_color16 = 0;
 		port_hd = (caps & 0xff) == 4 && caps & 0x80000;
 	}
 #endif
@@ -41,103 +80,176 @@ static void port_choose_mode(D3DPRESENT_PARAMETERS *p)
 		if (port_screen_w == 640 || port_screen_w == 1280) port_mode_shape(caps, port_screen_w, port_out_h);
 		p->BackBufferWidth = PORT_SCREEN_W;
 		p->BackBufferHeight = PORT_OUT_H == 540 ? PORT_BUFFER_H : PORT_OUT_H;
-		port_queue = PORT_OUT_H <= 540; p->BackBufferCount = 1 + port_queue;
-		p->Flags |= 0x40; p->Flags = port_wide > 1.f || port_screen_w != 640 ? p->Flags | 0x10 : p->Flags & ~0x10ul;                                            /* widescreen, progressive */
+		port_queue = PORT_OUT_H <= 540;
+		p->BackBufferCount = 1 + port_queue;
+		p->Flags |= 0x40;
+		p->Flags = port_wide > 1.f || port_screen_w != 640 ? p->Flags | 0x10 : p->Flags & ~0x10ul; /* widescreen, progressive */
 		p->EnableAutoDepthStencil = FALSE;
-		if (PORT_1080) p->Flags = (p->Flags & ~0x40ul) | 0x20;              /* interlaced: the only 1080-line mode Direct3D knows */
+		if (PORT_1080) p->Flags = (p->Flags & ~0x40ul) | 0x20; /* interlaced: the only 1080-line mode Direct3D knows */
 		if (PORT_1080 && !PORT_TRUE1080) p->BackBufferFormat = D3DFMT_LIN_R5G6B5;
 		if (PORT_TRUE1080)
-		{	/* Direct3D's list of line lengths for tiles goes 7168, 10240: for 1920 dots of 32 bits that wastes 2 KB a line, 4.2 MB in all. The chip can do 8192 (the depth buffer has it) */
-			unsigned long volatile *e = (unsigned long volatile *)0x18df84; unsigned long flags, cr0;
+		{ /* Direct3D's list of line lengths for tiles goes 7168, 10240: for 1920 dots of 32 bits that wastes 2 KB a line, 4.2 MB in all.
+			 The chip can do 8192 (the depth buffer has it) */
+			unsigned long volatile *e = (unsigned long volatile *)0x18df84;
+			unsigned long flags, cr0;
 			if (e[-1] == 0x1c00 && e[0] == 0x2800)
 			{
-				__asm__ volatile("pushfl; popl %0; cli; movl %%cr0, %1" : "=r"(flags), "=r"(cr0)); __asm__ volatile("movl %0, %%cr0" : : "r"(cr0 & ~0x10000ul));
+				__asm__ volatile("pushfl; popl %0; cli; movl %%cr0, %1" : "=r"(flags), "=r"(cr0));
+				__asm__ volatile("movl %0, %%cr0" : : "r"(cr0 & ~0x10000ul));
 				e[0] = 0x2000;
-				__asm__ volatile("movl %0, %%cr0" : : "r"(cr0) : "memory"); __asm__ volatile("pushl %0; popfl" : : "r"(flags) : "cc", "memory");
+				__asm__ volatile("movl %0, %%cr0" : : "r"(cr0) : "memory");
+				__asm__ volatile("pushl %0; popfl" : : "r"(flags) : "cc", "memory");
 			}
-			else if (e[0] != 0x2000) port_log("1080: another list of line lengths, %08X %08X", e[-1], e[0]);
+			else if (e[0] != 0x2000)
+				port_log("1080: another list of line lengths, %08X %08X", e[-1], e[0]);
 		}
 #ifndef PORT_UPSCALE
-		port_native = 1; port_sx = PORT_OUT_W / 640.f; port_sy = PORT_OUT_H / 480.f;
+		port_native = 1;
+		port_sx = PORT_OUT_W / 640.f;
+		port_sy = PORT_OUT_H / 480.f;
 #endif
 		port_texture_pages = port_native ? PORT_NATIVE_TEXTURE_PAGES : PORT_HD_TEXTURE_PAGES;
 	}
 	port_log("video: console offers %08X, using %s", caps, port_native ? "native" : port_hd ? "1280x720, drawn at 640x480" : "640x480");
 }
 
-#define PORT_PRIMARY_SIZE (port_native ? (PORT_OUT_W - 1) | (PORT_OUT_H - 1) << D3DSIZE_HEIGHT_SHIFT | (PORT_COLOR_PITCH / 64 - 1) << D3DSIZE_PITCH_SHIFT : RASTERIZER_TARGET_RENDER_PRIMARY_SIZE)
-#define PORT_PRIMARY_FORMAT (PORT_COLOR16 && port_native ? ((RASTERIZER_TARGET_RENDER_PRIMARY_FORMAT & ~0xff00ul) | D3DFMT_LIN_R5G6B5 << 8) : RASTERIZER_TARGET_RENDER_PRIMARY_FORMAT)
-#define PORT_DEPTH_SIZE (port_native ? (PORT_OUT_W - 1) | (PORT_OUT_H - 1) << D3DSIZE_HEIGHT_SHIFT | (PORT_DEPTH_PITCH / 64 - 1) << D3DSIZE_PITCH_SHIFT : RASTERIZER_TARGET_RENDER_PRIMARY_SIZE)
+#define PORT_PRIMARY_SIZE \
+	(port_native ? (PORT_OUT_W - 1) | (PORT_OUT_H - 1) << D3DSIZE_HEIGHT_SHIFT | (PORT_COLOR_PITCH / 64 - 1) << D3DSIZE_PITCH_SHIFT \
+				 : RASTERIZER_TARGET_RENDER_PRIMARY_SIZE)
+#define PORT_PRIMARY_FORMAT \
+	(PORT_COLOR16 && port_native ? ((RASTERIZER_TARGET_RENDER_PRIMARY_FORMAT & ~0xff00ul) | D3DFMT_LIN_R5G6B5 << 8) \
+								 : RASTERIZER_TARGET_RENDER_PRIMARY_FORMAT)
+#define PORT_DEPTH_SIZE \
+	(port_native ? (PORT_OUT_W - 1) | (PORT_OUT_H - 1) << D3DSIZE_HEIGHT_SHIFT | (PORT_DEPTH_PITCH / 64 - 1) << D3DSIZE_PITCH_SHIFT \
+				 : RASTERIZER_TARGET_RENDER_PRIMARY_SIZE)
 /* experiment: switch off texture stages (option value = one bit per stage) */
 static unsigned long port_stage_mask(void)
 {
-	unsigned long m = ~0ul; int i;
-	for (i = 0; i < 4; i++) if (port_opt[O_test_no_textures] >> i & 1) m &= ~(31ul << 5 * i);
+	unsigned long m = ~0ul;
+	int i;
+	for (i = 0; i < 4; i++)
+		if (port_opt[O_test_no_textures] >> i & 1) m &= ~(31ul << 5 * i);
 	return m;
 }
 /* Coarse shading. The 1280x720 buffers are drawn as 640x360 buffers with 4 samples per pixel: the pixel shader and its textures run once
    per 2x2 block, while depth, stencil and blending still work on every real pixel, so edges and masks keep the full resolution. */
 int port_block;
-extern int port_band_on; void port_band_again(void);		/* light_rectangle.h */
+extern int port_band_on;
+void port_band_again(void); /* light_rectangle.h */
 /* the bit of option rate that belongs to a phase; 0: never in blocks */
-static unsigned long const port_block_bits[NUMBER_OF_PORT_PHASES] = { [P_reflections] = 1 << 0, [P_diffuse_textures] = 1 << 1, [P_lightmaps] = 1 << 2, [P_glass] = 1 << 3, [P_fog] = 1 << 4, [P_particles] = 1 << 5, [P_transparent] = 1 << 6, [P_decals] = 1 << 7, [P_decals2] = 1 << 8, [P_specular_lightmaps] = 1 << 9, [P_lights_diffuse] = 1 << 10, [P_lights_specular] = 1 << 11, [P_fog_screen] = 1 << 12, [P_shadows] = 1 << 13, [P_detail_objects] = 1 << 14, [P_sky] = 1 << 15, [P_reflection_masks] = 1 << 16, [P_objects] = 1 << 17 };
-/* Direct3D changes the surface without waiting for the pixels of the last one. Once in about a hundred battles the chip then drew with the line length of the small shadow
-   picture beside the big one's address, reported a write past the end of memory and stopped (Direct3D's answer to that is int 3). Its line length and place, sent a second
-   time now that the format is known, stop that: 19000 pictures with 100 times the shadow switches, where it stopped after 5000 without. Waiting before the switch did not help */
+static unsigned long const port_block_bits[NUMBER_OF_PORT_PHASES] = { [P_reflections] = 1 << 0,
+	[P_diffuse_textures] = 1 << 1,
+	[P_lightmaps] = 1 << 2,
+	[P_glass] = 1 << 3,
+	[P_fog] = 1 << 4,
+	[P_particles] = 1 << 5,
+	[P_transparent] = 1 << 6,
+	[P_decals] = 1 << 7,
+	[P_decals2] = 1 << 8,
+	[P_specular_lightmaps] = 1 << 9,
+	[P_lights_diffuse] = 1 << 10,
+	[P_lights_specular] = 1 << 11,
+	[P_fog_screen] = 1 << 12,
+	[P_shadows] = 1 << 13,
+	[P_detail_objects] = 1 << 14,
+	[P_sky] = 1 << 15,
+	[P_reflection_masks] = 1 << 16,
+	[P_objects] = 1 << 17 };
+/* Direct3D changes the surface without waiting for the pixels of the last one. Once in about a hundred battles the chip then drew with the
+   line length of the small shadow picture beside the big one's address, reported a write past the end of memory and stopped (Direct3D's
+   answer to that is int 3). Its line length and place, sent a second time now that the format is known, stop that: 19000 pictures with 100
+   times the shadow switches, where it stopped after 5000 without. Waiting before the switch did not help */
 void port_surface_again(void)
 {
-	unsigned long *d = *(unsigned long **)0x192390, *p; IDirect3DSurface8 *c = *(IDirect3DSurface8 **)((char *)d + 0x40c), *z = *(IDirect3DSurface8 **)((char *)d + 0x410);
-	unsigned long a = ((unsigned long (__stdcall *)(void *))0x1811e0)(c), b = z ? ((unsigned long (__stdcall *)(void *))0x1811e0)(z) : a;
-	p = ((unsigned long *(__stdcall *)(void *))0x188660)(d); *p++ = 0xc020c; *p++ = a | b << 16; *p++ = c->Data; *p++ = z ? z->Data : 0; *d = (unsigned long)p;
-	port_xdk_forget();	/* after a change of surface everything goes out again, as without known_state: the constants and the viewport also make the chip finish what it has */
+	unsigned long *d = *(unsigned long **)0x192390, *p;
+	IDirect3DSurface8 *c = *(IDirect3DSurface8 **)((char *)d + 0x40c), *z = *(IDirect3DSurface8 **)((char *)d + 0x410);
+	unsigned long a = ((unsigned long(__stdcall *)(void *))0x1811e0)(c), b = z ? ((unsigned long(__stdcall *)(void *))0x1811e0)(z) : a;
+	p = ((unsigned long *(__stdcall *)(void *))0x188660)(d);
+	*p++ = 0xc020c;
+	*p++ = a | b << 16;
+	*p++ = c->Data;
+	*p++ = z ? z->Data : 0;
+	*d = (unsigned long)p;
+	port_xdk_forget(); /* after a change of surface everything goes out again, as without known_state: the constants and the viewport also
+	                      make the chip finish what it has */
 }
 static void port_block_set(int on)
 {
 	unsigned long *d = *(unsigned long **)0x192390, *p;
 	D3DVIEWPORT8 v = { 0, 0, PORT_OUT_W, PORT_OUT_H, 0.f, PORT_FAR };
 
-	/* Direct3D works out the viewport again whenever the kind of vertex shader changes, so it has to know: its own multisample type and scale */
-	*(unsigned long *)0x18F598 = on ? 0x1122 : 0x0011;                           /* D3DRS_MULTISAMPLETYPE: 2 x 2 samples */
-	*(unsigned long *)0x18F590 = 1;                                              /* D3DRS_MULTISAMPLEANTIALIAS */
-	((float *)d)[0x140] = ((float *)d)[0x141] = on ? .5f : 1.f;                  /* pixels per sample */
+	/* Direct3D works out the viewport again whenever the kind of vertex shader changes, so it has to know: its own multisample type and
+	   scale */
+	*(unsigned long *)0x18F598 = on ? 0x1122 : 0x0011; /* D3DRS_MULTISAMPLETYPE: 2 x 2 samples */
+	*(unsigned long *)0x18F590 = 1; /* D3DRS_MULTISAMPLEANTIALIAS */
+	((float *)d)[0x140] = ((float *)d)[0x141] = on ? .5f : 1.f; /* pixels per sample */
 	if (on && port_opt[O_block_depth_bias] >= 2 && port_opt[O_block_depth_bias] < 32)
-		v.MinZ = -(float)(1 << (port_opt[O_block_depth_bias] - 2)) / 16777215.f;             /* a hair nearer, so that the same surface passes */
+		v.MinZ = -(float)(1 << (port_opt[O_block_depth_bias] - 2)) / 16777215.f; /* a hair nearer, so that the same surface passes */
 	p = ((unsigned long *(__stdcall *)(void *))0x188660)(d);
-	*p++ = 0x40110; *p++ = 0;                                                    /* wait for idle */
-	*p++ = 0x80200; *p++ = (unsigned long)(PORT_OUT_W >> on) << 16; *p++ = (unsigned long)(PORT_OUT_H >> on) << 16;
-	*p++ = 0x40208; *p++ = (on ? 0x2128 : 0x0128) - (PORT_COLOR16 ? 5 : 0);      /* A8R8G8B8 (or R5G6B5), Z24S8, linear; 4 samples */
-	*p++ = 0x41D7C; *p++ = 0xffff0001;
+	*p++ = 0x40110;
+	*p++ = 0; /* wait for idle */
+	*p++ = 0x80200;
+	*p++ = (unsigned long)(PORT_OUT_W >> on) << 16;
+	*p++ = (unsigned long)(PORT_OUT_H >> on) << 16;
+	*p++ = 0x40208;
+	*p++ = (on ? 0x2128 : 0x0128) - (PORT_COLOR16 ? 5 : 0); /* A8R8G8B8 (or R5G6B5), Z24S8, linear; 4 samples */
+	*p++ = 0x41D7C;
+	*p++ = 0xffff0001;
 	*d = (unsigned long)p;
 	IDirect3DDevice8_SetViewport(global_d3d_device, &v);
 	port_block = on;
 	port_band_again();
 }
 static int port_in_holes;
-void port_block_end(void) { port_in_holes = 0; if (port_block) port_block_set(0); }
-void port_holes(int on)		/* only in passes over the level, which all want EQUAL and no bias */
+void port_block_end(void)
+{
+	port_in_holes = 0;
+	if (port_block) port_block_set(0);
+}
+void port_holes(int on) /* only in passes over the level, which all want EQUAL and no bias */
 {
 	if (on == port_in_holes || (on && (!port_block || !(port_opt[O_block_corrections] & 1)))) return;
-	port_block_set(!on); port_in_holes = on;
-	SetRenderStateSmart(D3DRS_ZFUNC, D3DCMP_EQUAL); SetRenderStateSmart(D3DRS_ZBIAS, 0);
+	port_block_set(!on);
+	port_in_holes = on;
+	SetRenderStateSmart(D3DRS_ZFUNC, D3DCMP_EQUAL);
+	SetRenderStateSmart(D3DRS_ZBIAS, 0);
 }
 unsigned port_mip_blend;
 void port_phase(int id)
 {
-	{	/* where textures jump from one mipmap to the next (option mip) the step can be seen on coarse grain, on sand most of all. blendmips: 1 grain of the level, 2 its base texture, 4 transparent things, 8 all others */
+	{ /* where textures jump from one mipmap to the next (option mip) the step can be seen on coarse grain, on sand most of all. blendmips:
+		 1 grain of the level, 2 its base texture, 4 transparent things, 8 all others */
 		int b = port_opt[O_blended_mipmaps];
-		port_mip_blend = id == P_diffuse_textures ? (b & 1 ? 14 : 0) | (b & 2 ? 1 : 0) : id == P_lightmaps ? (b & 1 ? 1 : 0) | (b & 2 ? 2 : 0) : id == P_transparent || id == P_glass || id == P_reflections ? (b & 4 ? 15 : 0) : b & 8 ? 15 : 0;
+		port_mip_blend = id == P_diffuse_textures                         ? (b & 1 ? 14 : 0) | (b & 2 ? 1 : 0)
+			: id == P_lightmaps                                           ? (b & 1 ? 1 : 0) | (b & 2 ? 2 : 0)
+			: id == P_transparent || id == P_glass || id == P_reflections ? (b & 4 ? 15 : 0)
+			: b & 8                                                       ? 15
+																		  : 0;
 	}
-	int i, on = 0, rate = port_opt[O_block_phases] | (port_step ? 0x10c71 : 0) | (port_level == 0 ? 0 : port_level == 1 ? port_opt[O_block_phases_step2] : PORT_1080 && !PORT_TRUE1080 ? 0x3ffff /* the blocks are only as large as single dots at 540 lines */ : port_opt[O_block_phases_step3]);
+	int i, on = 0,
+		   rate = port_opt[O_block_phases] | (port_step ? 0x10c71 : 0) |
+		(port_level == 0                      ? 0
+				: port_level == 1             ? port_opt[O_block_phases_step2]
+				: PORT_1080 && !PORT_TRUE1080 ? 0x3ffff /* the blocks are only as large as single dots at 540 lines */
+											  : port_opt[O_block_phases_step3]);
 	port_in_holes = 0;
 	if (!port_native) return;
 	on = (rate & port_block_bits[id]) != 0;
-	if (on && (global_window_parameters.rasterizer_target != _rasterizer_target_render_primary ||
-		global_window_parameters.camera.viewport_bounds.x1 - global_window_parameters.camera.viewport_bounds.x0 != 640 ||
-		global_window_parameters.camera.viewport_bounds.y1 - global_window_parameters.camera.viewport_bounds.y0 != 480)) on = 0;
+	if (on &&
+		(global_window_parameters.rasterizer_target != _rasterizer_target_render_primary ||
+			global_window_parameters.camera.viewport_bounds.x1 - global_window_parameters.camera.viewport_bounds.x0 != 640 ||
+			global_window_parameters.camera.viewport_bounds.y1 - global_window_parameters.camera.viewport_bounds.y0 != 480))
+		on = 0;
 	if (on != port_block) port_block_set(on);
-	{	/* a sharper mipmap for textures shaded in blocks */
-		static int was; int sharp = on && id == P_diffuse_textures ? port_opt[O_block_sharpness] : 0; float b = sharp * -.25f;
-		if (sharp != was) { was = sharp; for (i = 0; i < 4; i++) IDirect3DDevice8_SetTextureStageState(global_d3d_device, i, D3DTSS_MIPMAPLODBIAS, *(unsigned long *)&b); }
+	{ /* a sharper mipmap for textures shaded in blocks */
+		static int was;
+		int sharp = on && id == P_diffuse_textures ? port_opt[O_block_sharpness] : 0;
+		float b = sharp * -.25f;
+		if (sharp != was)
+		{
+			was = sharp;
+			for (i = 0; i < 4; i++) IDirect3DDevice8_SetTextureStageState(global_d3d_device, i, D3DTSS_MIPMAPLODBIAS, *(unsigned long *)&b);
+		}
 	}
 }
 int port_full_window(void)
@@ -156,29 +268,53 @@ void port_sky_depth(int on)
 }
 static struct port_tile port_tiles[4];
 void __stdcall port_BlockUntilIdle(void) __asm__("?KickOffAndWaitForIdle@D3D@@YGXXZ");
-/* 1920x1080: Direct3D leaves these two buffers without tiles. They lie one behind the other and are 67.5 rows of blocks each, 135 rows together: one tiled area over both never ends inside a row */
+/* 1920x1080: Direct3D leaves these two buffers without tiles. They lie one behind the other and are 67.5 rows of blocks each, 135 rows
+   together: one tiled area over both never ends inside a row */
 static void port_tile1080(void)
 {
-	static int on; struct port_tile t = { 0, 0, 0, 4096, 0, 0 }; unsigned long *s = *(unsigned long **)0x192390 + 0x2150 / 4, a = s[1], b = s[7], pitch = PORT_TRUE1080 ? 8192 : 4096, one = pitch * 1080;
+	static int on;
+	struct port_tile t = { 0, 0, 0, 4096, 0, 0 };
+	unsigned long *s = *(unsigned long **)0x192390 + 0x2150 / 4, a = s[1], b = s[7], pitch = PORT_TRUE1080 ? 8192 : 4096,
+				  one = pitch * 1080;
 	if (!PORT_1080 || !port_native || on == port_opt[O_one_tile_1080]) return;
-	on = port_opt[O_one_tile_1080]; if (a > b) { a = b; b = s[1]; }
-	if (b - a != one || a & 0x3fff) { port_log("1080: buffers at %08X %08X, no tiles", a, b); return; }
+	on = port_opt[O_one_tile_1080];
+	if (a > b)
+	{
+		a = b;
+		b = s[1];
+	}
+	if (b - a != one || a & 0x3fff)
+	{
+		port_log("1080: buffers at %08X %08X, no tiles", a, b);
+		return;
+	}
 	port_BlockUntilIdle();
-	t.memory = (void *)(a | 0x80000000); t.size = 2 * one; t.pitch = pitch;
-	port_SetTile(3, on ? &t : 0); port_tiles[3] = t; if (!on) port_tiles[3].memory = 0; port_log("1080: tiles %s at %08X", on ? "on" : "off", a);
+	t.memory = (void *)(a | 0x80000000);
+	t.size = 2 * one;
+	t.pitch = pitch;
+	port_SetTile(3, on ? &t : 0);
+	port_tiles[3] = t;
+	if (!on) port_tiles[3].memory = 0;
+	port_log("1080: tiles %s at %08X", on ? "on" : "off", a);
 	port_surface_again();
 }
-/* True 1080p leaves textures too little memory for a film (6 MB) or the copying of a map (5.3 MB). Neither needs depth, so they get its 8.7 MB. Its tiles are off meanwhile: the chip reads the pictures of a film from there.
-   Until port_depth_back nobody may draw with depth or clear it: rasterizer_set_target, port_after_present and the loading screen ask port_depth_lent */
-int port_depth_lent; void port_large_pause(void);
+/* True 1080p leaves textures too little memory for a film (6 MB) or the copying of a map (5.3 MB). Neither needs depth, so they get its 8.7
+   MB. Its tiles are off meanwhile: the chip reads the pictures of a film from there. Until port_depth_back nobody may draw with depth or
+   clear it: rasterizer_set_target, port_after_present and the loading screen ask port_depth_lent */
+int port_depth_lent;
+void port_large_pause(void);
 void *port_depth_lend(unsigned long size)
 {
-	struct port_tile *t = &port_tiles[1]; unsigned long *d = *(unsigned long **)0x192390;
+	struct port_tile *t = &port_tiles[1];
+	unsigned long *d = *(unsigned long **)0x192390;
 	if (!PORT_TRUE1080 || !port_native || port_depth_lent || !t->memory || size > t->size) return NULL;
 	port_depth_lent = 1;
-	IDirect3DDevice8_SetRenderTarget(global_d3d_device, *(IDirect3DSurface8 **)((char *)d + 0x40c), NULL); port_surface_again();
-	port_BlockUntilIdle(); port_SetTile(1, 0);
-	XPhysicalProtect(t->memory, t->size, PAGE_READWRITE); __asm__ volatile("wbinvd");
+	IDirect3DDevice8_SetRenderTarget(global_d3d_device, *(IDirect3DSurface8 **)((char *)d + 0x40c), NULL);
+	port_surface_again();
+	port_BlockUntilIdle();
+	port_SetTile(1, 0);
+	XPhysicalProtect(t->memory, t->size, PAGE_READWRITE);
+	__asm__ volatile("wbinvd");
 	port_log("depth buffer lent, %u KB of %u", size >> 10, t->size >> 10);
 	return t->memory;
 }
@@ -186,22 +322,37 @@ void port_depth_back(void)
 {
 	struct port_tile *t = &port_tiles[1];
 	if (!port_depth_lent) return;
-	port_BlockUntilIdle(); port_large_pause();	/* large pages switched on meanwhile would keep a cached view of it, and the zeros in the cache would come out over the new depth */
+	port_BlockUntilIdle();
+	port_large_pause(); /* large pages switched on meanwhile would keep a cached view of it, and the zeros in the cache would come out over
+	                       the new depth */
 	__asm__ volatile("wbinvd");
-	XPhysicalProtect(t->memory, t->size, PAGE_READWRITE | PAGE_WRITECOMBINE); memset(t->memory, 0, t->size);
-	port_SetTile(1, t); port_depth_lent = 0; port_log("depth buffer back");
+	XPhysicalProtect(t->memory, t->size, PAGE_READWRITE | PAGE_WRITECOMBINE);
+	memset(t->memory, 0, t->size);
+	port_SetTile(1, t);
+	port_depth_lent = 0;
+	port_log("depth buffer back");
 }
 static void port_experiments(void)
 {
 	port_tile1080();
-	static int lod, z, c; int i; float b;
-	if (lod != port_opt[O_test_mipmap_bias]) { lod = port_opt[O_test_mipmap_bias]; b = lod * .25f; for (i = 0; i < 4; i++) IDirect3DDevice8_SetTextureStageState(global_d3d_device, i, D3DTSS_MIPMAPLODBIAS, *(unsigned long *)&b); }
+	static int lod, z, c;
+	int i;
+	float b;
+	if (lod != port_opt[O_test_mipmap_bias])
+	{
+		lod = port_opt[O_test_mipmap_bias];
+		b = lod * .25f;
+		for (i = 0; i < 4; i++) IDirect3DDevice8_SetTextureStageState(global_d3d_device, i, D3DTSS_MIPMAPLODBIAS, *(unsigned long *)&b);
+	}
 	if (z != port_opt[O_test_depth_tile] || c != port_opt[O_test_color_tile])
 	{
 		struct port_tile t = port_tiles[1], u = port_tiles[2];
-		z = port_opt[O_test_depth_tile]; c = port_opt[O_test_color_tile];
-		port_BlockUntilIdle(); port_SetTile(1, 0); port_SetTile(2, 0);
-		if (z == 1) t.flags = 0x80000001;                                       /* 0 compressed, 1 plain depth tile, 2 none */
+		z = port_opt[O_test_depth_tile];
+		c = port_opt[O_test_color_tile];
+		port_BlockUntilIdle();
+		port_SetTile(1, 0);
+		port_SetTile(2, 0);
+		if (z == 1) t.flags = 0x80000001; /* 0 compressed, 1 plain depth tile, 2 none */
 		if (z != 2) port_SetTile(1, &t);
 		if (!c && u.memory) port_SetTile(2, &u);
 	}
@@ -210,18 +361,20 @@ static void port_experiments(void)
 #include "port/display/buffer_placement.h"
 static void *port_target(IDirect3DSurface8 *s, unsigned long format, unsigned long tile, unsigned long flags)
 {
-	unsigned long pitch = port_narrow && tile == 2 ? PORT_COLOR_PITCH : port_native ? PORT_DEPTH_PITCH : RASTERIZER_TARGET_RENDER_PRIMARY_WIDTH * 4;
+	unsigned long pitch = port_narrow && tile == 2 ? PORT_COLOR_PITCH
+		: port_native                              ? PORT_DEPTH_PITCH
+												   : RASTERIZER_TARGET_RENDER_PRIMARY_WIDTH * 4;
 	unsigned long size = (pitch * (port_native ? PORT_BUFFER_H : RASTERIZER_TARGET_RENDER_PRIMARY_HEIGHT) + 0x3fff) & ~0x3ffful;
 	struct port_tile t = { flags, 0, size, pitch, 0, 0 };
 	t.memory = MmAllocateContiguousMemoryEx(size + port_placement_extra(tile, pitch, size), 0, 0x3ffb000, 0x4000, 0x404);
 	if (!t.memory) return 0;
 	memset(t.memory, 0, size);
 	memset(s, 0, sizeof *s);
-	s->Common = 0x1050000 | 0x100;                                                /* a surface that is never released */
+	s->Common = 0x1050000 | 0x100; /* a surface that is never released */
 	s->Data = (unsigned long)t.memory & 0x3ffffff;
 	s->Format = (RASTERIZER_TARGET_RENDER_PRIMARY_FORMAT & ~0xff00ul) | format << 8;
 	s->Size = port_narrow && tile == 2 ? PORT_PRIMARY_SIZE : PORT_DEPTH_SIZE;
-	port_SetTile(tile, &t);                                                     /* what Direct3D does for its own buffers */
+	port_SetTile(tile, &t); /* what Direct3D does for its own buffers */
 	port_tiles[tile] = t;
 	return t.memory;
 }
@@ -231,35 +384,73 @@ static IDirect3DSurface8 port_middle, *port_whole;
 void port_middle_of(IDirect3DSurface8 *to, IDirect3DSurface8 const *whole)
 {
 	memset(to, 0, sizeof *to);
-	to->Common = 0x1050000 | 0x100; to->Format = whole->Format; to->Size = PORT_PRIMARY_SIZE; to->Data = whole->Data + port_side * (PORT_COLOR16 ? 2 : 4);
+	to->Common = 0x1050000 | 0x100;
+	to->Format = whole->Format;
+	to->Size = PORT_PRIMARY_SIZE;
+	to->Data = whole->Data + port_side * (PORT_COLOR16 ? 2 : 4);
 }
 static int port_create_targets(int float_z)
 {
 	void *c, *z;
 	port_mem("device created");
-	if (port_side && port_native) { port_whole = global_d3d_surface_render_primary; port_middle_of(&port_middle, port_whole); global_d3d_surface_render_primary = &port_middle; }
+	if (port_side && port_native)
+	{
+		port_whole = global_d3d_surface_render_primary;
+		port_middle_of(&port_middle, port_whole);
+		global_d3d_surface_render_primary = &port_middle;
+	}
 	c = port_native && !port_narrow ? (void *)global_d3d_surface_render_primary->Data : port_target(&port_color, D3DFMT_LIN_A8R8G8B8, 2, 0);
-	z = port_target(&port_depth, float_z ? 47 : 46, 1, 0x84000001);             /* compressed depth */
+	z = port_target(&port_depth, float_z ? 47 : 46, 1, 0x84000001); /* compressed depth */
 	port_mem("targets created");
-	port_log("targets %08X %08X, Direct3D front buffer format %08X size %08X", c, z, global_d3d_surface_render_primary->Format, global_d3d_surface_render_primary->Size);
+	port_log("targets %08X %08X, Direct3D front buffer format %08X size %08X", c, z, global_d3d_surface_render_primary->Format,
+		global_d3d_surface_render_primary->Size);
 	if (!c || !z) return 0;
 	port_placement_depth();
-	IDirect3DDevice8_SetRenderTarget(global_d3d_device, port_native && !port_narrow ? global_d3d_surface_render_primary : &port_color, &port_depth);
+	IDirect3DDevice8_SetRenderTarget(
+		global_d3d_device, port_native && !port_narrow ? global_d3d_surface_render_primary : &port_color, &port_depth);
 	return 1;
 }
 
 static void port_draw_overlay(IDirect3DSurface8 *screen);
-/* from the narrow picture (32 bits) to a screen buffer (16) and back. The chip must have finished the dots of the one before it hears of the other, and the format goes out once more with the rest */
+/* from the narrow picture (32 bits) to a screen buffer (16) and back. The chip must have finished the dots of the one before it hears of
+   the other, and the format goes out once more with the rest */
 static void port_narrow_target(IDirect3DSurface8 *s, unsigned long format)
 {
-	unsigned long *d = *(unsigned long **)0x192390, *p; int safe = port_opt[O_test_stretch] < 1000;
-	if (safe) { p = ((unsigned long *(__stdcall *)(void *))0x188660)(d); *p++ = 0x40110; *p++ = 0; *d = (unsigned long)p; }
-	IDirect3DDevice8_SetRenderTarget(global_d3d_device, s, NULL); port_surface_again();
-	if (safe) { p = ((unsigned long *(__stdcall *)(void *))0x188660)(d); *p++ = 0x40208; *p++ = format; *p++ = 0x40110; *p++ = 0; *d = (unsigned long)p; }
+	unsigned long *d = *(unsigned long **)0x192390, *p;
+	int safe = port_opt[O_test_stretch] < 1000;
+	if (safe)
+	{
+		p = ((unsigned long *(__stdcall *)(void *))0x188660)(d);
+		*p++ = 0x40110;
+		*p++ = 0;
+		*d = (unsigned long)p;
+	}
+	IDirect3DDevice8_SetRenderTarget(global_d3d_device, s, NULL);
+	port_surface_again();
+	if (safe)
+	{
+		p = ((unsigned long *(__stdcall *)(void *))0x188660)(d);
+		*p++ = 0x40208;
+		*p++ = format;
+		*p++ = 0x40110;
+		*p++ = 0;
+		*d = (unsigned long)p;
+	}
 }
 #ifndef PORT_PLAYER
 extern volatile unsigned port_count_cost[4];
-#define COUNT_TIME(n) do { unsigned t_; __asm__ volatile("rdtsc" : "=a"(t_) : : "edx"); port_count_at[n] = t_; if (n == 3) { port_count_cost[0] += t_ - port_count_at[0]; port_count_cost[1] += port_count_at[2] - port_count_at[1]; port_count_cost[2]++; } } while (0)
+#define COUNT_TIME(n) \
+	do { \
+		unsigned t_; \
+		__asm__ volatile("rdtsc" : "=a"(t_) : : "edx"); \
+		port_count_at[n] = t_; \
+		if (n == 3) \
+		{ \
+			port_count_cost[0] += t_ - port_count_at[0]; \
+			port_count_cost[1] += port_count_at[2] - port_count_at[1]; \
+			port_count_cost[2]++; \
+		} \
+	} while (0)
 static unsigned port_count_at[4];
 #else
 #define COUNT_TIME(n) (void)0
@@ -267,27 +458,40 @@ static unsigned port_count_at[4];
 static void port_scale_to_screen(void)
 {
 	extern int port_late, port_unsynced;
-	int now = port_opt[O_present_at_once] == 2 || (port_opt[O_present_at_once] && port_late && port_opt[O_test_benchmark] && port_opt[O_test_fixed_step] < 100);   /* only the benchmark shows late pictures at once: in play every picture waits for the screen, no cut across it */
-	*(volatile unsigned long *)(*(unsigned long *)0x192390 + 0x2b64) = now ? D3DPRESENT_INTERVAL_IMMEDIATE : D3DPRESENT_INTERVAL_ONE;	/* read by every Present */
-	if (PORT_1080) *(volatile unsigned long *)(*(unsigned long *)0x192390 + 0x2b64) = (now = port_opt[O_present_at_once] == 2) ? D3DPRESENT_INTERVAL_IMMEDIATE : D3DPRESENT_INTERVAL_ONE;	/* two buffers only: a picture shown before the refresh is half drawn */
+	int now = port_opt[O_present_at_once] == 2 ||
+		(port_opt[O_present_at_once] && port_late && port_opt[O_test_benchmark] &&
+			port_opt[O_test_fixed_step] <
+				100); /* only the benchmark shows late pictures at once: in play every picture waits for the screen, no cut across it */
+	*(volatile unsigned long *)(*(unsigned long *)0x192390 + 0x2b64) =
+		now ? D3DPRESENT_INTERVAL_IMMEDIATE : D3DPRESENT_INTERVAL_ONE; /* read by every Present */
+	if (PORT_1080)
+		*(volatile unsigned long *)(*(unsigned long *)0x192390 + 0x2b64) = (now = port_opt[O_present_at_once] == 2)
+			? D3DPRESENT_INTERVAL_IMMEDIATE
+			: D3DPRESENT_INTERVAL_ONE; /* two buffers only: a picture shown before the refresh is half drawn */
 	port_unsynced += now;
 
-	IDirect3DSurface8 *screen; COUNT_TIME(0);
+	IDirect3DSurface8 *screen;
+	COUNT_TIME(0);
 	int const to = port_narrow ? PORT_SCREEN_W : PORT_OUT_W, side = port_narrow ? port_narrow_side : 0, copy = !port_native || port_narrow;
 	D3DVIEWPORT8 v = { 0, 0, to, PORT_OUT_H, 0.f, PORT_FAR };
-	short const w = port_narrow ? PORT_OUT_W : RASTERIZER_TARGET_RENDER_PRIMARY_WIDTH, h = port_narrow ? PORT_OUT_H : RASTERIZER_TARGET_RENDER_PRIMARY_HEIGHT;
-	real c[VSH_CONSTANTS__SCREENPROJ_COUNT][4] = {
-		{2.f/to, 0.f, 0.f, port_narrow ? -1.f : -1.f - 1.f/to}, {0.f, -2.f/PORT_OUT_H, 0.f, port_narrow ? 1.f : 1.f + 1.f/PORT_OUT_H},
-		{0.f, 0.f, 0.f, .5f}, {0.f, 0.f, 0.f, 1.f}, {1.f, 1.f, 0.f, 1.f} };
+	short const w = port_narrow ? PORT_OUT_W : RASTERIZER_TARGET_RENDER_PRIMARY_WIDTH,
+				h = port_narrow ? PORT_OUT_H : RASTERIZER_TARGET_RENDER_PRIMARY_HEIGHT;
+	real c[VSH_CONSTANTS__SCREENPROJ_COUNT][4] = { { 2.f / to, 0.f, 0.f, port_narrow ? -1.f : -1.f - 1.f / to },
+		{ 0.f, -2.f / PORT_OUT_H, 0.f, port_narrow ? 1.f : 1.f + 1.f / PORT_OUT_H }, { 0.f, 0.f, 0.f, .5f }, { 0.f, 0.f, 0.f, 1.f },
+		{ 1.f, 1.f, 0.f, 1.f } };
 	D3DPIXELSHADERDEF ps;
 	int i;
 
 	if (port_narrow)
-	{	/* the picture is finished in memory of its own. Only the copy needs a screen buffer that is off the screen, so the chip waits here and not, as Direct3D has it, before the picture: until then
-		   it was already at work, and a quick picture's spare time covers a slow one after it, as with three buffers */
+	{ /* the picture is finished in memory of its own. Only the copy needs a screen buffer that is off the screen, so the chip waits here
+		 and not, as Direct3D has it, before the picture: until then it was already at work, and a quick picture's spare time covers a slow
+		 one after it, as with three buffers */
 		unsigned long *d = *(unsigned long **)0x192390, *p;
 		port_stamp(P_wait);
-		p = ((unsigned long *(__stdcall *)(void *))0x188660)(d); *p++ = 0x40130; *p++ = 0; *d = (unsigned long)p;
+		p = ((unsigned long *(__stdcall *)(void *))0x188660)(d);
+		*p++ = 0x40130;
+		*p++ = 0;
+		*d = (unsigned long)p;
 	}
 	port_stamp(P_scale);
 	IDirect3DDevice8_GetBackBuffer(global_d3d_device, 0, D3DBACKBUFFER_TYPE_MONO, &screen);
@@ -303,7 +507,8 @@ static void port_scale_to_screen(void)
 	SetRenderStateSmart(D3DRS_ALPHATESTENABLE, FALSE);
 	SetRenderStateSmart(D3DRS_ZENABLE, FALSE);
 	SetRenderStateSmart(D3DRS_ZBIAS, 0);
-	rasterizer_set_vertex_shader_permutation(_vertex_shader_screen, _rasterizer_vertex_type_dynamic_screen, _screen_vertex_shader_permutation_screen);
+	rasterizer_set_vertex_shader_permutation(
+		_vertex_shader_screen, _rasterizer_vertex_type_dynamic_screen, _screen_vertex_shader_permutation_screen);
 	IDirect3DDevice8_SetVertexShaderConstant(global_d3d_device, VSH_CONSTANTS__SCREENPROJ_OFFSET, c, VSH_CONSTANTS__SCREENPROJ_COUNT);
 	memset(&ps, 0, sizeof ps);
 	ps.PSTextureModes = PS_TEXTUREMODES(PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE);
@@ -311,16 +516,33 @@ static void port_scale_to_screen(void)
 	ps.PSFinalCombinerInputsABCD = PS_COMBINERINPUTS(PS_REGISTER_ZERO, PS_REGISTER_ZERO, PS_REGISTER_ZERO, PS_REGISTER_T0);
 	ps.PSFinalCombinerInputsEFG = PS_COMBINERINPUTS(PS_REGISTER_ZERO, PS_REGISTER_ZERO, PS_REGISTER_T0 | PS_CHANNEL_ALPHA, 0);
 	rasterizer_set_pixel_shader(&ps);
-	if (port_narrow) port_narrow_target(screen, 0x0123);
-	else { IDirect3DDevice8_SetRenderTarget(global_d3d_device, port_whole ? &port_middle : screen, NULL); port_surface_again(); }
+	if (port_narrow)
+		port_narrow_target(screen, 0x0123);
+	else
+	{
+		IDirect3DDevice8_SetRenderTarget(global_d3d_device, port_whole ? &port_middle : screen, NULL);
+		port_surface_again();
+	}
 	IDirect3DDevice8_SetViewport(global_d3d_device, &v);
 	rasterizer_set_stencil_mode(_rasterizer_stencil_mode_none);
 	if (copy)
 	{
-		static int sides = 8; if (side && sides) { sides--; IDirect3DDevice8_Clear(global_d3d_device, 0, NULL, D3DCLEAR_TARGET, 0, 1.f, 0); }
-		int n = port_opt[O_stretch_1080] % 100, k, m = port_opt[O_test_stretch] % 1000; if (n < 1) n = 1;
-		if (port_narrow) SetRenderStateSmart(D3DRS_DITHERENABLE, port_opt[O_stretch_1080] / 100 % 2 == 0);		/* 32 bits to 16: without it the sky shows steps */
-		if (port_narrow && port_opt[O_stretch_1080] >= 200) { SetTextureStageStateSmart(0, D3DTSS_MAGFILTER, D3DTEXF_POINT); SetTextureStageStateSmart(0, D3DTSS_MINFILTER, D3DTEXF_POINT); }
+		static int sides = 8;
+		if (side && sides)
+		{
+			sides--;
+			IDirect3DDevice8_Clear(global_d3d_device, 0, NULL, D3DCLEAR_TARGET, 0, 1.f, 0);
+		}
+		int n = port_opt[O_stretch_1080] % 100, k, m = port_opt[O_test_stretch] % 1000;
+		if (n < 1) n = 1;
+		if (port_narrow)
+			SetRenderStateSmart(
+				D3DRS_DITHERENABLE, port_opt[O_stretch_1080] / 100 % 2 == 0); /* 32 bits to 16: without it the sky shows steps */
+		if (port_narrow && port_opt[O_stretch_1080] >= 200)
+		{
+			SetTextureStageStateSmart(0, D3DTSS_MAGFILTER, D3DTEXF_POINT);
+			SetTextureStageStateSmart(0, D3DTSS_MINFILTER, D3DTEXF_POINT);
+		}
 		for (k = 0; k < n; k++)
 		{
 			IDirect3DDevice8_Begin(global_d3d_device, D3DPT_TRIANGLEFAN);
@@ -331,7 +553,13 @@ static void port_scale_to_screen(void)
 				IDirect3DDevice8_SetVertexData2s(global_d3d_device, VSDE_VERTEX, side + (to - 2 * side) * at / n, low ? PORT_OUT_H : 0);
 			}
 			IDirect3DDevice8_End(global_d3d_device);
-			if (port_narrow && k == n - 1 && m-- > 0) { port_narrow_target(&port_color, 0x0128); port_narrow_target(screen, 0x0123); IDirect3DDevice8_SetViewport(global_d3d_device, &v); k = -1; }
+			if (port_narrow && k == n - 1 && m-- > 0)
+			{
+				port_narrow_target(&port_color, 0x0128);
+				port_narrow_target(screen, 0x0123);
+				IDirect3DDevice8_SetViewport(global_d3d_device, &v);
+				k = -1;
+			}
 		}
 		if (port_narrow) SetRenderStateSmart(D3DRS_DITHERENABLE, FALSE);
 	}
@@ -341,15 +569,19 @@ static void port_scale_to_screen(void)
 	COUNT_TIME(2);
 	IDirect3DDevice8_SetTexture(global_d3d_device, 0, NULL);
 	IDirect3DSurface8_Release(screen);
-	/* Present tells the chip to wait until the new buffer has left the screen only when the target is Direct3D's own back buffer (0x18562e). With the middle as the
-	   target there was no wait: the next picture was drawn into the one being shown */
-	if (port_whole) { IDirect3DDevice8_SetRenderTarget(global_d3d_device, port_whole, NULL); port_surface_again(); }
-	if (port_narrow) port_narrow_target(&port_color, 0x0128);	/* and here no such wait: it stands before the copy */
+	/* Present tells the chip to wait until the new buffer has left the screen only when the target is Direct3D's own back buffer
+	   (0x18562e). With the middle as the target there was no wait: the next picture was drawn into the one being shown */
+	if (port_whole)
+	{
+		IDirect3DDevice8_SetRenderTarget(global_d3d_device, port_whole, NULL);
+		port_surface_again();
+	}
+	if (port_narrow) port_narrow_target(&port_color, 0x0128); /* and here no such wait: it stands before the copy */
 	COUNT_TIME(3);
 }
 
 #include "port/display/frame_counter.h"
-#ifndef PORT_PLAYER		/* lines of text for tests */
+#ifndef PORT_PLAYER /* lines of text for tests */
 #include "port/test/debug_font.h"
 static void port_text(float x, float y, float k, unsigned long color, char const *t)
 {
@@ -382,12 +614,22 @@ static void port_draw_overlay(IDirect3DSurface8 *screen)
 #ifndef PORT_PLAYER
 	if (port_opt[O_frame_counter] > 1)
 	{
-		static IDirect3DBaseTexture8 font; char b[80]; int i;
+		static IDirect3DBaseTexture8 font;
+		char b[80];
+		int i;
 		if (!font.Data)
 		{
 			unsigned short *m = MmAllocateContiguousMemoryEx(192 * 120 * 2, 0, 0x3ffb000, 0x1000, 0x404);
-			if (!m) { port_opt[O_frame_counter] = 1; return; }
-			for (i = 0; i < 192 * 120; i++) { int ink = port_font[i] >> 4, a = port_font[i] & 15; m[i] = a << 12 | ink << 8 | (ink * 14 / 15) << 4; }  /* yellow with a dark outline */
+			if (!m)
+			{
+				port_opt[O_frame_counter] = 1;
+				return;
+			}
+			for (i = 0; i < 192 * 120; i++)
+			{
+				int ink = port_font[i] >> 4, a = port_font[i] & 15;
+				m[i] = a << 12 | ink << 8 | (ink * 14 / 15) << 4;
+			} /* yellow with a dark outline */
 			port_count_texture(&font, m, 192, 120, 192 * 2, D3DFMT_LIN_A4R4G4B4);
 		}
 		IDirect3DDevice8_SetTexture(global_d3d_device, 0, &font);
@@ -396,26 +638,40 @@ static void port_draw_overlay(IDirect3DSurface8 *screen)
 #endif
 }
 
-static int port_bars = 8;		/* the sides are made black in every buffer, then never touched again */
+static int port_bars = 8; /* the sides are made black in every buffer, then never touched again */
 #include "port/display/third_buffer.h"
 static void port_after_present(void)
 {
 	D3DVIEWPORT8 v = { 0, 0, RASTERIZER_TARGET_RENDER_PRIMARY_WIDTH, RASTERIZER_TARGET_RENDER_PRIMARY_HEIGHT, 0.f, 1.f };
-	if (port_hd) { port_third_buffer_after_present(); port_placement_depth(); port_placement_shadow(); }
+	if (port_hd)
+	{
+		port_third_buffer_after_present();
+		port_placement_depth();
+		port_placement_shadow();
+	}
 	if (port_whole)
 	{
 		if (port_bars)
 		{
 			D3DVIEWPORT8 all = { 0, 0, PORT_SCREEN_W, PORT_OUT_H, 0.f, 1.f };
-			port_bars--; IDirect3DDevice8_SetRenderTarget(global_d3d_device, port_whole, NULL); port_surface_again();
-			IDirect3DDevice8_SetViewport(global_d3d_device, &all); IDirect3DDevice8_Clear(global_d3d_device, 0, NULL, D3DCLEAR_TARGET, 0, 1.f, 0);
+			port_bars--;
+			IDirect3DDevice8_SetRenderTarget(global_d3d_device, port_whole, NULL);
+			port_surface_again();
+			IDirect3DDevice8_SetViewport(global_d3d_device, &all);
+			IDirect3DDevice8_Clear(global_d3d_device, 0, NULL, D3DCLEAR_TARGET, 0, 1.f, 0);
 		}
 		port_middle_of(&port_middle, port_whole);
 	}
 	if (port_hd)
 	{
-		IDirect3DDevice8_SetRenderTarget(global_d3d_device, port_native && !port_narrow ? global_d3d_surface_render_primary : &port_color, port_depth_lent ? NULL : &port_depth); port_surface_again();
-		if (port_native) { v.Width = PORT_OUT_W; v.Height = PORT_OUT_H; }
+		IDirect3DDevice8_SetRenderTarget(global_d3d_device, port_native && !port_narrow ? global_d3d_surface_render_primary : &port_color,
+			port_depth_lent ? NULL : &port_depth);
+		port_surface_again();
+		if (port_native)
+		{
+			v.Width = PORT_OUT_W;
+			v.Height = PORT_OUT_H;
+		}
 		IDirect3DDevice8_SetViewport(global_d3d_device, &v);
 	}
 	port_experiments();
