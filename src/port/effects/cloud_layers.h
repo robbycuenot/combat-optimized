@@ -44,7 +44,14 @@ static int cloud_fits(struct transparent_geometry_group const *g)
 	if (blend != _shader_framebuffer_blend_function_alpha_blend && blend != _shader_framebuffer_blend_function_add && blend != _shader_framebuffer_blend_function_alpha_multiply_add) return CLOUD_WHY(4);
 	run = &smoke_runs[g->dynamic_vertex_buffer_index];
 	if (run->count <= 0 || run->count * 2 != g->triangle_count || run->last >= smoke_count) return CLOUD_WHY(5);
-	return run->small <= 24 || run->small * 4 <= run->squares || CLOUD_WHY(6);
+	return 1;
+}
+/* A group with too many sharp sprites ends a run, unless what the run has so far bears them: their squares are drawn as ever. Else one such spark in the middle of an explosion made
+   two runs of it that were both too small. Option sharp_in_clouds: at most so many hundredths of a run */
+static int cloud_bears(struct transparent_geometry_group const *g, int squares, int small)
+{
+	struct smoke_run const *run = &smoke_runs[g->dynamic_vertex_buffer_index];
+	return run->small <= 24 || run->small * 4 <= run->squares || (port_opt[O_sharp_in_clouds] && (small + run->small) * 100 <= squares * port_opt[O_sharp_in_clouds]) || CLOUD_WHY(6);
 }
 /* the last word on how a layer is written into the small picture; called when all else is set */
 static void cloud_states(int blend)
@@ -209,7 +216,7 @@ static __attribute__((noinline)) void cloud_fire_look(struct transparent_geometr
 int cloud_run(struct transparent_geometry_group const *groups, short const *sorted, int from, int count)
 {
 	/* a bit per square. seen: something of the run is seen there, bad: not all of it lies in front of the scene, or it is too sharp, gather: gathered. layers: how many sprites lie over each other in a square */
-	unsigned long seen[SMOKE_H], bad[SMOKE_H], gather[SMOKE_H], other[SMOKE_H], own[SMOKE_H]; static float layers[SMOKE_H + 1][SMOKE_W + 4] __attribute__((aligned(16))); int n, i, k, x, y, y0 = SMOKE_H, y1 = -1, squares = 0, rows = 0, some = 0, rest = 0, sum = 0, least = 127, windows, must; float solid = 0.f; __m128 const one = _mm_set1_ps(1.f);
+	unsigned long seen[SMOKE_H], bad[SMOKE_H], gather[SMOKE_H], other[SMOKE_H], own[SMOKE_H]; static float layers[SMOKE_H + 1][SMOKE_W + 4] __attribute__((aligned(16))); int n, i, k, x, y, y0 = SMOKE_H, y1 = -1, squares = 0, small = 0, rows = 0, some = 0, rest = 0, sum = 0, least = 127, windows, must; float solid = 0.f; __m128 const one = _mm_set1_ps(1.f);
 	static int cloud_before;		/* the last picture in which something was gathered */
 
 	if (from <= cloud_last || cloud_picture != rasterizer_globals.frame_index) cloud_next = 0;		/* another window or picture */
@@ -218,7 +225,7 @@ int cloud_run(struct transparent_geometry_group const *groups, short const *sort
 #ifndef PORT_PLAYER
 	{
 		struct transparent_geometry_group const *g = &groups[sorted[from]]; struct smoke_run const *run = (unsigned long)g->dynamic_vertex_buffer_index < SMOKE_BUFFERS ? &smoke_runs[g->dynamic_vertex_buffer_index] : 0;
-		if (from < 200) { cloud_why = 0; cloud_list[from].shader = g->shader; cloud_list[from].triangles = g->triangle_count; cloud_fits(g); cloud_list[from].why = cloud_why; cloud_list[from].squares = run ? run->squares : -1; cloud_list[from].least = run ? run->small : -1; cloud_list[from].run = 0; cloud_list[from].blend = g->shader && g->shader->base.type == _shader_type_effect ? ((struct shader_effect const *)g->shader)->effect.framebuffer_blend_function : -1; }
+		if (from < 200) { cloud_why = 0; cloud_list[from].shader = g->shader; cloud_list[from].triangles = g->triangle_count; if (cloud_fits(g)) cloud_bears(g, 0, 0); cloud_list[from].why = cloud_why; cloud_list[from].squares = run ? run->squares : -1; cloud_list[from].least = run ? run->small : -1; cloud_list[from].run = 0; cloud_list[from].blend = g->shader && g->shader->base.type == _shader_type_effect ? ((struct shader_effect const *)g->shader)->effect.framebuffer_blend_function : -1; }
 		cloud_list_count = count;
 	}
 #endif
@@ -226,7 +233,11 @@ int cloud_run(struct transparent_geometry_group const *groups, short const *sort
 	if (!smoke_on || !smoke_count || smoke_ready < 0) return CLOUD_NO(0);
 	if (port_block || port_band_on || cloud_secondary_used == rasterizer_globals.frame_index || !port_full_window() ||
 		global_window_parameters.rasterizer_target != _rasterizer_target_render_primary) return CLOUD_NO(1);
-	for (n = 0; n < CLOUD_RUN && from + n < count && cloud_fits(&groups[sorted[from + n]]); n++) squares += smoke_runs[groups[sorted[from + n]].dynamic_vertex_buffer_index].squares;
+	for (n = 0; n < CLOUD_RUN && from + n < count && cloud_fits(&groups[sorted[from + n]]) && cloud_bears(&groups[sorted[from + n]], squares, small); n++)
+	{
+		struct smoke_run const *run = &smoke_runs[groups[sorted[from + n]].dynamic_vertex_buffer_index];
+		squares += run->squares; small += run->small;
+	}
 	if (!n || !smoke_runs[groups[sorted[from]].dynamic_vertex_buffer_index].squares) return CLOUD_NO(2);
 	while (!smoke_runs[groups[sorted[from + n - 1]].dynamic_vertex_buffer_index].squares) n--;
 	if (port_camouflage_seen())		/* its copy of the scene lies in the small picture; made anew for every object, but not for further parts of the same one */
