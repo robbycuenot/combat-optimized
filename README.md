@@ -80,7 +80,8 @@ In the main menu under SETTINGS, DISPLAY SETTINGS. In the campaign, SETTINGS in 
 | `E:\combat-optimized\` | the redrawn logo, and the enhanced intro film if you want it |
 | `cache` in the game's folder | the campaign's levels, unpacked: up to about 2.3 GB, and only while 2 GB stay free. Not when the game runs from a disc |
 | `default-previous.xbe` in the game's folder | the version you had before an update |
-| `E:\halodbg.txt` | a log of the last start, with a report if the game crashed |
+| `E:\halodbg.txt`, `halodbg-1.txt` to `-4.txt` | logs of the last five starts, with a report if the game froze or crashed. SETTINGS, REPORT A PROBLEM sends them |
+| `E:\halo-reports.id` | a random number that keeps your reports together, made with the first one |
 
 You can delete all of them at any time; the game makes them again when it needs them. Saved games stay where they are and keep their form.
 

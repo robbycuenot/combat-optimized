@@ -16,6 +16,11 @@
 #define UPDATE_ADDRESS UPDATE_HOST
 #define UPDATE_PORT 443
 #endif
+#ifndef REPORT_HOST
+#define REPORT_HOST "combat-optimized-logs.cuenot.io"
+#define REPORT_ADDRESS REPORT_HOST
+#define REPORT_PORT 443
+#endif
 #define EXP __attribute__((stdcall))
 unsigned long EXP GetTickCount(void);
 int EXP XNetRandom(unsigned char *, unsigned);
@@ -103,7 +108,10 @@ static int secure_start(void)
 		if (mbedtls_x509_crt_parse_der_nocopy(&g_roots, test_root, sizeof test_root)) return 0;
 	}
 #endif
-	if (mbedtls_x509_crt_parse_der_nocopy(&g_roots, root_x1, sizeof root_x1) || mbedtls_x509_crt_parse_der_nocopy(&g_roots, root_x2, sizeof root_x2))
+#define TRUST(root) mbedtls_x509_crt_parse_der_nocopy(&g_roots, root, sizeof root)
+	/* each server only with its own authorities. The program is loaded anew for each job */
+	if (port_update_job == JOB_REPORT ? TRUST(root_amazon1) || TRUST(root_amazon2) || TRUST(root_amazon3) || TRUST(root_amazon4)
+									  : TRUST(root_x1) || TRUST(root_x2))
 		return 0;
 	if (mbedtls_ssl_config_defaults(&g_config, MBEDTLS_SSL_IS_CLIENT, MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT)) return 0;
 	mbedtls_ssl_conf_authmode(&g_config, MBEDTLS_SSL_VERIFY_REQUIRED);
@@ -137,47 +145,62 @@ static int get(unsigned char *to, size_t n)
 	return 1;
 }
 
-/* asks for /NAME.bin. Returns the size the server names, 0: failed */
-static size_t ask(char const *file)
+static int call(char const *address, int port, char const *host)
 {
-	static char const form[] = "GET /%s.bin HTTP/1.0\r\nHost: " UPDATE_HOST "\r\nUser-Agent: combat-optimized\r\nConnection: close\r\n\r\n";
-	static char line[2048], request[256];
-	static char const name[] = "\ncontent-length:";
 	unsigned long t = GetTickCount();
-	size_t size = 0;
-	int n = 0, i, r;
-	r = network_open(UPDATE_ADDRESS, UPDATE_PORT, &port_update_stop);
-	port_log("update: network %d, %u ms", r, GetTickCount() - t);
+	int r = network_open(address, port, &port_update_stop);
+	port_log("network: result %d, %u ms", r, GetTickCount() - t);
 	if (r) return failed(r == NETWORK_NONE ? WHY_NETWORK : r == NETWORK_ADDRESS ? WHY_ADDRESS : r == NETWORK_NAME ? WHY_NAME : r == NETWORK_MEMORY ? WHY_MEMORY : WHY_SERVER);
 	t = GetTickCount();
 	if (!secure_start()) return failed(WHY_MEMORY);
 	mbedtls_ssl_session_reset(&g_tls);
-	mbedtls_ssl_set_hostname(&g_tls, UPDATE_HOST);
+	mbedtls_ssl_set_hostname(&g_tls, host);
 	mbedtls_ssl_set_bio(&g_tls, 0, network_send, network_receive, 0);
 	while ((r = mbedtls_ssl_handshake(&g_tls)))
 		if (r != MBEDTLS_ERR_SSL_WANT_READ && r != MBEDTLS_ERR_SSL_WANT_WRITE)
 		{
-			port_log("!update: secure connection refused, -%x, %x", -r, mbedtls_ssl_get_verify_result(&g_tls));
+			port_log("!network: secure connection refused, -%x, %x", -r, mbedtls_ssl_get_verify_result(&g_tls));
 			return failed(WHY_SECURE);
 		}
-	port_log("update: secure, %u ms", GetTickCount() - t);
-	snprintf(request, sizeof request, form, file);
-	if (!put((unsigned char const *)request, strlen(request))) return failed(WHY_CUT);
+	port_log("network: secure, %u ms", GetTickCount() - t);
+	return 1;
+}
+/* the head of the answer: its number, as 200, and the size it names. 0: failed */
+static int answer(size_t *size)
+{
+	static char line[2048];
+	static char const name[] = "\ncontent-length:";
+	int n = 0, i;
+	*size = 0;
 	do
 	{
 		if (n == sizeof line - 1 || !get((unsigned char *)line + n, 1)) return failed(WHY_CUT);
 		if (line[n] >= 'A' && line[n] <= 'Z') line[n] += 32;
 		line[++n] = 0;
 	} while (n < 4 || memcmp(line + n - 4, "\r\n\r\n", 4));
-	if (n < 13 || memcmp(line, "http/1.", 7) || memcmp(line + 9, "200", 3)) return failed(WHY_FILE);
+	if (n < 13 || memcmp(line, "http/1.", 7)) return failed(WHY_FILE);
 	for (i = 0; i < n; i++)
 		if (!memcmp(line + i, name, sizeof name - 1))
 		{
 			for (i += sizeof name - 1; line[i] == ' '; i++);
-			while (line[i] >= '0' && line[i] <= '9' && size < 100000000) size = size * 10 + (line[i++] - '0');
+			while (line[i] >= '0' && line[i] <= '9' && *size < 100000000) *size = *size * 10 + (line[i++] - '0');
 			break;
 		}
-	return size < HEAD ? failed(WHY_FILE) : size;
+	for (n = 0, i = 9; i < 12 && line[i] >= '0' && line[i] <= '9'; i++) n = n * 10 + (line[i] - '0');
+	return n ? n : failed(WHY_FILE);
+}
+/* asks for /NAME.bin. Returns the size the server names, 0: failed */
+static size_t ask(char const *file)
+{
+	static char const form[] = "GET /%s.bin HTTP/1.0\r\nHost: " UPDATE_HOST "\r\nUser-Agent: combat-optimized\r\nConnection: close\r\n\r\n";
+	static char request[256];
+	size_t size;
+	int n;
+	if (!call(UPDATE_ADDRESS, UPDATE_PORT, UPDATE_HOST)) return 0;
+	snprintf(request, sizeof request, form, file);
+	if (!put((unsigned char const *)request, strlen(request))) return failed(WHY_CUT);
+	if (!(n = answer(&size))) return 0;
+	return n != 200 || size < HEAD ? failed(WHY_FILE) : size;
 }
 /* the versions to choose from. versions.bin is the heads of their files, one after the other: each has its own signature. The running version
    is put among them when it is not there, without a file */
@@ -326,6 +349,7 @@ static int whole_update(void)
 	port_update_done = 1000;
 	return port_update_state = UPDATE_READY;
 }
+#include "report.h"
 /* 0: this code must stay in memory */
 int port_update_work(unsigned long from, unsigned long to)
 {
@@ -333,7 +357,7 @@ int port_update_work(unsigned long from, unsigned long to)
 	g_end = (struct piece *)(to & ~15ul);
 	g_pool->size = (char *)g_end - (char *)g_pool;
 	g_pool->free = 1;
-	if (!whole_update())
+	if (port_update_job == JOB_REPORT ? !whole_report() : !whole_update())
 	{
 		port_log("update: over, reason %d, stopped %d", port_update_why, port_update_stop);
 		port_update_state = UPDATE_FAILED;

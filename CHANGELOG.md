@@ -2,6 +2,13 @@
 
 Releases are numbered 0.x.0 while this is being tested; x is the number of the build. The game shows this number under SETTINGS, ABOUT; up to 0.83.1 it showed r83 for 0.83.0. A release that only repairs one counts up the last number (r83.1 is 0.83.1). 0.83.0 is described in comparison with the original game. Details and measurements are in [docs/overview.md](docs/overview.md).
 
+## 0.86.0 (not released yet)
+
+### New
+
+- SETTINGS, REPORT A PROBLEM: sends the logs of the last five starts with one button and shows a code to name when talking about it. Nothing is sent without that. What is sent: [docs/reports.md](docs/reports.md)
+- The log has one form for every line, and the last five are kept ([docs/log.md](docs/log.md)). When the picture stands still for 15 seconds, it says where the game waits
+
 ## 0.85.2 (test release)
 
 ### Fixed

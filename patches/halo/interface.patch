@@ -765,7 +765,7 @@ index e9aeb20d31f7463a68912ec7f92855c06c5de75f..c91e625fdab2e55a6124039ad09c4e9f
 +++ b/source/interface/ui_widget.c
 @@ -493,2 +493,3 @@ struct widget_instance *ui_widget_load_by_name_or_tag(
  				widget_globals.active_widgets[widget_stack] = widget;
-+				{ extern void port_event(char, char const *, char const *, char const *, ...); port_event('D', "menu.screen", 0, "name=\"%s\"", tag_get_name(tag_index)); }
++				{ extern void port_event(char, char const *, char const *, char const *, ...); extern char const *port_screen_name(long); port_event('D', "menu.screen", 0, "name=\"%s\"", port_screen_name(tag_index)); }
  
 @@ -670,2 +671,5 @@ void ui_widget_delete(
  

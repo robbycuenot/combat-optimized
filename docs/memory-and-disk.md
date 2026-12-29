@@ -201,7 +201,7 @@ Measured on the console in two frozen battle scenes at 480 lines: at 233 MHz a p
 
 ### Log and crash report
 
-`port/system/log_and_crash.c` writes `E:\halodbg.txt`, new at each start. After a crash it adds the registers and the stack and leaves the game. Every address is checked before it is read. The players' build does this too. It sends nothing over the network.
+The game keeps the logs of its last five starts and writes down crashes and freezes: see [log.md](log.md). It sends nothing by itself; SETTINGS, REPORT A PROBLEM does, see [reports.md](reports.md).
 
 ## In the source, but not in use
 

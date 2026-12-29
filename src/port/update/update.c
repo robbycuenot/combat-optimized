@@ -21,6 +21,9 @@ __declspec(dllimport) long EXP NtFreeVirtualMemory(void **, u32 *, u32);
 void port_log(char const *, ...);
 int memcmp(void const *, void const *, unsigned);
 
+int volatile port_update_job;
+char const *port_report_problem;
+char port_report_id[33], port_report_code[16], port_report_message[161];
 int volatile port_update_state, port_update_why, port_update_done, port_update_go, port_update_stop, port_update_count;
 struct update_version port_update_list[UPDATE_VERSIONS + 1];
 char port_update_version[20];
@@ -43,11 +46,12 @@ static u32 EXP work(void *unused)
 	g_ended = r ? 1 : 2;
 	return 0;
 }
-void port_update_open(void)
+void port_update_open(int job)
 {
 	void *h = 0;
 	if (port_update_state) return;
-	port_log("update: page opened");
+	port_update_job = job;
+	port_log(job == JOB_REPORT ? "report: started" : "update: page opened");
 	port_update_state = UPDATE_LOOKING;
 	port_update_done = port_update_count = port_update_go = port_update_stop = g_ended = 0;
 	port_stall_give();
@@ -78,7 +82,7 @@ int port_update_over(void)
 	if (g_ended == 2) g_kept = 1;
 	else if (!g_kept) port_sections("Hupd", 0);
 	port_first_start_idle_end();
-	port_log("update: page closed, %d", g_ended);
+	port_log("%s: closed, %d", port_update_job == JOB_REPORT ? "report" : "update", g_ended);
 	port_update_state = UPDATE_NOTHING;
 	return 1;
 }
