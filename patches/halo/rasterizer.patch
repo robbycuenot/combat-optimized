@@ -963,7 +963,7 @@ index 609706bfa6e58fbae69a550c85cb0f99bce99fca..ee8b356619b845932c5a43b75ebda353
 +
  			if (local_framebuffer_blend_function != shader->framebuffer_blend_function)
 diff --git a/source/rasterizer/xbox/rasterizer_xbox_draw_primitives.c b/source/rasterizer/xbox/rasterizer_xbox_draw_primitives.c
-index 2e02d6637d72626aa42baf5a4908859c7f6d2bf4..107efe7ef19e9c2ce2284a4930250fd1745eb59c 100644
+index 2e02d6637d72626aa42baf5a4908859c7f6d2bf4..fbc194747acb6d861038646bcf8701a367e854c0 100644
 --- a/source/rasterizer/xbox/rasterizer_xbox_draw_primitives.c
 +++ b/source/rasterizer/xbox/rasterizer_xbox_draw_primitives.c
 @@ -20,2 +20,4 @@ RASTERIZER_XBOX_DRAW_PRIMITIVES.C
@@ -971,15 +971,22 @@ index 2e02d6637d72626aa42baf5a4908859c7f6d2bf4..107efe7ef19e9c2ce2284a4930250fd1
 +#include "port/models/slim_corners.h"
 +
  /* ---------- constants */
-@@ -77,3 +79,6 @@ static struct
+@@ -44,2 +46,3 @@ struct dynamic_vertex_buffer
+ 	void *data;
++	IDirect3DVertexBuffer8 *corners;	/* the one it lies in */
+ };
+@@ -77,3 +80,9 @@ static struct
  
 -static IDirect3DVertexBuffer8 *aux_dynamic_unlit_vb = NULL;
 +#include "port/memory/idle_memory.h"
 +static IDirect3DIndexBuffer8 port_index_buffer;
 +static IDirect3DVertexBuffer8 *aux_dynamic_unlit_vb = NULL, *port_third_unlit_vb = NULL; int port_two_corners;	/* the processor is up to two frames ahead of the chip */
-+static unsigned long port_corner_turn;	/* split screen: every window takes the next buffer. By pictures alone, each one waited for the chip to finish the window before it */
++/* split screen (window_savings, 1). The original begins the same buffer again for every window, and waits there until the chip has drawn the window before: with four players at 720 lines
++   10 ms of 28. Now a window goes on behind the corners of the one before. Only when the buffer is full the next one is taken, and that is waited for if need be. Every window may still use as many
++   corners as before. port_corner_turn: how often that was, port_window_corners: what this window has used */
++static unsigned long port_corner_turn; static long port_window_corners[NUMBER_OF_RASTERIZER_VERTEX_TYPES];
  
-@@ -90,3 +95,10 @@ boolean rasterizer_dynamic_geometry_initialize(
+@@ -90,3 +99,10 @@ boolean rasterizer_dynamic_geometry_initialize(
  
 -	D3DCALL(success, IDirect3DDevice8_CreateIndexBuffer(global_d3d_device,
 +	port_index_buffer.Data = (unsigned long)port_idle_memory_stack(IDLE_MEMORY_INDICES_AT, sizeof(struct rasterizer_triangle)*RASTERIZER_MAXIMUM_DYNAMIC_TRIANGLES);
@@ -991,15 +998,15 @@ index 2e02d6637d72626aa42baf5a4908859c7f6d2bf4..107efe7ef19e9c2ce2284a4930250fd1
 +	}
 +	else D3DCALL(success, IDirect3DDevice8_CreateIndexBuffer(global_d3d_device,
  		sizeof(struct rasterizer_triangle)*RASTERIZER_MAXIMUM_DYNAMIC_TRIANGLES,
-@@ -170,2 +182,5 @@ boolean rasterizer_dynamic_geometry_initialize(
+@@ -170,2 +186,5 @@ boolean rasterizer_dynamic_geometry_initialize(
  			&aux_dynamic_unlit_vb));
 +		/* option lead = 1: a picture is begun only when the chip has left the last but one (port_frame_end), whose buffer it then takes: two are enough */
 +		port_two_corners = port_opt[O_two_corner_buffers] != 0 && port_native && PORT_OUT_H >= 720;
 +		if (!port_two_corners) IDirect3DDevice8_CreateVertexBuffer(global_d3d_device, rasterizer_geometry_get_vertex_size(_rasterizer_vertex_type_dynamic_unlit)*RASTERIZER_MAXIMUM_DYNAMIC_UNLIT_VERTICES, RASTERIZER_DYNAMIC_BUFFER_USAGE, 0, RASTERIZER_DYNAMIC_BUFFER_POOL, &port_third_unlit_vb);
  
-@@ -194,3 +209,13 @@ void rasterizer_dynamic_geometry_begin(
+@@ -194,3 +213,13 @@ void rasterizer_dynamic_geometry_begin(
  	long vertex_type;
-+	if (WINDOW_SAVING(1) && global_window_parameters.window_index > 0) port_corner_turn++; else if (!WINDOW_SAVING(1)) port_corner_turn = 0;
++	memset(port_window_corners, 0, sizeof(port_window_corners));
 +#ifdef SLIM_TEST
 +	extern void port_slim_test(void); port_slim_test();
 +#endif
@@ -1011,7 +1018,13 @@ index 2e02d6637d72626aa42baf5a4908859c7f6d2bf4..107efe7ef19e9c2ce2284a4930250fd1
 +	memset((void *)dynamic_triangles.d3d_index_buffer->Data, 0xa7, sizeof(struct rasterizer_triangle)*RASTERIZER_MAXIMUM_DYNAMIC_TRIANGLES);
 +#endif
  	if (rasterizer_debug_options.splitscreen_VB_optimization_enabled)
-@@ -264,2 +289,7 @@ void rasterizer_dynamic_geometry_dispose(
+@@ -227,2 +256,5 @@ void rasterizer_dynamic_geometry_begin(
+ 		{
++			/* the flags' type has one buffer only: it goes on from picture to picture as well, while half of it is free */
++			if (WINDOW_SAVING(1) && (vertex_type == _rasterizer_vertex_type_dynamic_unlit ? global_window_parameters.window_index > 0 :
++				dynamic_vertices.groups[vertex_type].vertex_count <= dynamic_vertices.groups[vertex_type].total_vertex_count / 2)) continue;
+ 			dynamic_vertices.groups[vertex_type].vertex_count = 0;
+@@ -264,2 +296,7 @@ void rasterizer_dynamic_geometry_dispose(
  
 +	if (port_third_unlit_vb)
 +	{
@@ -1019,24 +1032,47 @@ index 2e02d6637d72626aa42baf5a4908859c7f6d2bf4..107efe7ef19e9c2ce2284a4930250fd1
 +		port_third_unlit_vb = NULL;
 +	}
  	if (aux_dynamic_unlit_vb)
-@@ -270,2 +300,3 @@ void rasterizer_dynamic_geometry_dispose(
+@@ -270,2 +307,3 @@ void rasterizer_dynamic_geometry_dispose(
  
 +	if (dynamic_triangles.d3d_index_buffer == &port_index_buffer) dynamic_triangles.d3d_index_buffer = NULL;
  	if (dynamic_triangles.d3d_index_buffer)
-@@ -402,2 +433,8 @@ void _rasterizer_dynamic_triangles_delete(
+@@ -402,2 +440,23 @@ void _rasterizer_dynamic_triangles_delete(
  
 +/* how many corners of this kind can be used up for something that could do without: half of the room stays */
 +long port_dynamic_vertices_spare(short type)
 +{
-+	return dynamic_vertices.groups[type].max_vertex_count / 2 - dynamic_vertices.groups[type].vertex_count;
++	return dynamic_vertices.groups[type].max_vertex_count / 2 - port_window_corners[type];
++}
++
++static IDirect3DVertexBuffer8 *rasterizer_dynamic_vertices_get_buffer(struct dynamic_vertex_buffer_group const *group);
++/* FALSE: this window has used all it may */
++static boolean port_corners_room(short type, long count)
++{
++	struct dynamic_vertex_buffer_group *group = &dynamic_vertices.groups[type]; long before = group->vertex_count - port_window_corners[type];
++
++	if (port_window_corners[type] >= group->max_vertex_count - count) return FALSE;
++	if (group->vertex_count < group->max_vertex_count - count) return TRUE;
++	if (type == _rasterizer_vertex_type_dynamic_unlit) port_corner_turn++;
++	else if (count > before) return FALSE;		/* the same buffer again: not over what this window has yet to draw */
++	group->vertex_count = 0;
++	group->first_lock = TRUE;
++	return TRUE;
 +}
 +
  long _rasterizer_dynamic_vertices_new(
-@@ -440,2 +477,3 @@ long _rasterizer_dynamic_vertices_new(
+@@ -419,3 +478,3 @@ long _rasterizer_dynamic_vertices_new(
+ 
+-		if (group->vertex_count >= group->max_vertex_count - count || dynamic_vertices.buffer_count >= RASTERIZER_MAXIMUM_DYNAMIC_VERTEX_BUFFERS - 1)
++		if (!port_corners_room(type, count) || dynamic_vertices.buffer_count >= RASTERIZER_MAXIMUM_DYNAMIC_VERTEX_BUFFERS - 1)
+ 		{
+@@ -439,3 +498,6 @@ long _rasterizer_dynamic_vertices_new(
+ 			group->vertex_count += count;
++			port_window_corners[type] += count;
++			dynamic_vertex_buffer->corners = rasterizer_dynamic_vertices_get_buffer(group);
  			dynamic_vertices.buffer_count++;
 +			{ extern unsigned char layer_pair_of[1024]; if (dynamic_vertex_buffer_index < 1024) layer_pair_of[dynamic_vertex_buffer_index] = 0; }
  
-@@ -482,3 +520,7 @@ static IDirect3DVertexBuffer8 *rasterizer_dynamic_vertices_get_buffer(
+@@ -482,3 +544,7 @@ static IDirect3DVertexBuffer8 *rasterizer_dynamic_vertices_get_buffer(
  
 -	if (group == &dynamic_vertices.groups[_rasterizer_vertex_type_dynamic_unlit] && (rasterizer_globals.frame_index & 1))
 +	if (group == &dynamic_vertices.groups[_rasterizer_vertex_type_dynamic_unlit] && port_third_unlit_vb && (rasterizer_globals.frame_index + port_corner_turn) % 3 != 0)
@@ -1045,17 +1081,42 @@ index 2e02d6637d72626aa42baf5a4908859c7f6d2bf4..107efe7ef19e9c2ce2284a4930250fd1
 +	}
 +	else if (group == &dynamic_vertices.groups[_rasterizer_vertex_type_dynamic_unlit] && !port_third_unlit_vb && ((rasterizer_globals.frame_index + port_corner_turn) & 1))
  	{
-@@ -755,3 +797,3 @@ void rasterizer_draw_dynamic_triangles_static_vertices(
+@@ -529,3 +595,3 @@ void *_rasterizer_dynamic_vertices_lock(
+ 		group = &dynamic_vertices.groups[dynamic_vertex_buffer->type];
+-		d3d_vertex_buffer = rasterizer_dynamic_vertices_get_buffer(group);
++		d3d_vertex_buffer = dynamic_vertex_buffer->corners;
+ 		match_assert("c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox_draw_primitives.c", 551, d3d_vertex_buffer);
+@@ -567,3 +633,3 @@ void _rasterizer_dynamic_vertices_unlock(
+ 
+-		d3d_vertex_buffer = rasterizer_dynamic_vertices_get_buffer(&dynamic_vertices.groups[buffer->type]);
++		d3d_vertex_buffer = buffer->corners;
+ 		match_assert("c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox_draw_primitives.c", 600, d3d_vertex_buffer);
+@@ -633,3 +699,3 @@ void rasterizer_draw_dynamic_vertices(
+ 		group = &dynamic_vertices.groups[dynamic_vertex_buffer->type];
+-		d3d_vertex_buffer = rasterizer_dynamic_vertices_get_buffer(group);
++		d3d_vertex_buffer = dynamic_vertex_buffer->corners;
+ 		match_assert("c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox_draw_primitives.c", 701, d3d_vertex_buffer);
+@@ -693,3 +759,3 @@ void rasterizer_draw_dynamic_triangles_dynamic_vertices(
+ 		group = &dynamic_vertices.groups[dynamic_vertex_buffer->type];
+-		d3d_vertex_buffer = rasterizer_dynamic_vertices_get_buffer(group);
++		d3d_vertex_buffer = dynamic_vertex_buffer->corners;
+ 
+@@ -755,3 +821,3 @@ void rasterizer_draw_dynamic_triangles_static_vertices(
  		dynamic_triangle_buffer = &dynamic_triangles.buffers[dynamic_triangle_buffer_index];
 -		vertex_size = rasterizer_geometry_get_vertex_size(vertex_buffer->type);
 +		vertex_size = SLIM(vertex_buffer) ? SLIM_STRIDE : rasterizer_geometry_get_vertex_size(vertex_buffer->type);
  
-@@ -954,3 +996,3 @@ void rasterizer_draw_static_triangles_static_vertices(
+@@ -883,3 +949,3 @@ void rasterizer_draw_static_triangles_dynamic_vertices(
+ 		group = &dynamic_vertices.groups[dynamic_vertex_buffer->type];
+-		d3d_vertex_buffer = rasterizer_dynamic_vertices_get_buffer(group);
++		d3d_vertex_buffer = dynamic_vertex_buffer->corners;
+ 		match_assert("c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox_draw_primitives.c", 991, d3d_vertex_buffer);
+@@ -954,3 +1020,3 @@ void rasterizer_draw_static_triangles_static_vertices(
  
 -		vertex_size = rasterizer_geometry_get_vertex_size(vertex_buffer->type);
 +		vertex_size = SLIM(vertex_buffer) ? SLIM_STRIDE : rasterizer_geometry_get_vertex_size(vertex_buffer->type);
  		local_triangle_count = MIN(triangle_count, RASTERIZER_MAXIMUM_PRIMITIVES_PER_DRAW_COMMAND);
-@@ -964,8 +1006,4 @@ void rasterizer_draw_static_triangles_static_vertices(
+@@ -964,8 +1030,4 @@ void rasterizer_draw_static_triangles_static_vertices(
  			0));
 -		D3DCALL(success, IDirect3DDevice8_DrawIndexedPrimitive(global_d3d_device,
 -			d3d_primitive_type_table[triangle_buffer->type],
