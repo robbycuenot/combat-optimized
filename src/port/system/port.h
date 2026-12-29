@@ -219,7 +219,6 @@ enum port_option {
 	O_all_scenery, /* 24,576 instead of 16,384 surfaces of the level in one picture: structure_visibility.c */
 	O_layer_pairs, /* the fire and the smoke of one puff drawn in one pass: port/effects/layer_pairs.h */
 	O_sprite_depths, /* soft smoke: the depth is replaced only for the sprites that need it: port/effects/sprite_depths.h. How many squares more are worth a draw */
-	O_sharp_in_clouds, /* so many hundredths of a gathered cloud may be sprites too sharp for it, drawn as ever: port/effects/cloud_layers.h */
 	NUMBER_OF_PORT_OPTIONS
 };
 #ifndef KEPT_GROUND
