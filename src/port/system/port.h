@@ -219,11 +219,6 @@ enum port_option {
 	O_all_scenery, /* 24,576 instead of 16,384 surfaces of the level in one picture: structure_visibility.c */
 	O_layer_pairs, /* the fire and the smoke of one puff drawn in one pass: port/effects/layer_pairs.h */
 	O_sprite_depths, /* soft smoke: the depth is replaced only for the sprites that need it: port/effects/sprite_depths.h. How many squares more are worth a draw */
-	O_particle_list, /* 1: which particles there are, and where, is noted while they are updated, for the drawing: port/effects/particle_list.h */
-	O_group_order, /* 1: the order of the transparent things is found on whole numbers beside each other, same order: port/effects/group_order.h */
-	O_light_fade, /* moving lights only as far as the picture that fades them out lets them reach: port/world/light_fade.h */
-	O_hidden_pieces, /* models that no single piece of the level hides, but several do: port/models/hidden_pieces.h. 1, or hundreds of
-	                    nodes of the tree for each picture */
 	NUMBER_OF_PORT_OPTIONS
 };
 #ifndef KEPT_GROUND

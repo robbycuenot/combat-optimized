@@ -344,7 +344,7 @@ index 4ede5302eff225996493161e5b46417b49167d69..607087c01fcb5be6a6e2a2ba0f55ba35
 +			hardware_character_cache.x0 += PORT_LETTER(font_character->bitmap_width);
  			hardware_character_cache.write_index = (hardware_character_cache.write_index+1)&MAXIMUM_HARDWARE_CHARACTER_MASK;
 diff --git a/source/rasterizer/rasterizer_transparent_geometry.c b/source/rasterizer/rasterizer_transparent_geometry.c
-index 447dd293365862bb56411d7c863944cdde6599cc..525bfa3422b4e02a0345da5a16669235a5a96250 100644
+index 447dd293365862bb56411d7c863944cdde6599cc..e3cfc40654cb11d124bdefcb062ba29ecd173199 100644
 --- a/source/rasterizer/rasterizer_transparent_geometry.c
 +++ b/source/rasterizer/rasterizer_transparent_geometry.c
 @@ -19,2 +19,4 @@ RASTERIZER_TRANSPARENT_GEOMETRY.C
@@ -393,7 +393,7 @@ index 447dd293365862bb56411d7c863944cdde6599cc..525bfa3422b4e02a0345da5a16669235
  #endif
 +		effect_run_loop = effect_run_valid = 0;
  		rasterizer_transparent_geometry_groups_end();
-@@ -347,3 +381,28 @@ __inline static void rasterizer_sort_internal(
+@@ -347,3 +381,26 @@ __inline static void rasterizer_sort_internal(
  
 -static long __cdecl group_sorted_indices_cmpfn(
 +/* what the comparison looks at, side by side: the groups are 200 bytes apart and their shaders elsewhere */
@@ -419,11 +419,9 @@ index 447dd293365862bb56411d7c863944cdde6599cc..525bfa3422b4e02a0345da5a16669235
 +	return port_sort_keys[i].source_object_index<port_sort_keys[k].source_object_index ? -1 : 0;
 +}
 +
-+#include "port/effects/group_order.h"
-+
 +__attribute__((unused)) static long __cdecl group_sorted_indices_cmpfn(
  	short const *group_index1,
-@@ -425,5 +484,11 @@ static void rasterizer_sort_external(
+@@ -425,5 +482,11 @@ static void rasterizer_sort_external(
  		transparent_geometry_group_sorted_indices[group_index] = group_index;
 +		port_sort_keys[group_index].z_sort = group->z_sort;
 +		port_sort_keys[group_index].source_object_index = group->source_object_index;
@@ -434,7 +432,7 @@ index 447dd293365862bb56411d7c863944cdde6599cc..525bfa3422b4e02a0345da5a16669235
  	}
  
 -	qsort(transparent_geometry_group_sorted_indices, transparent_geometry_group_count, sizeof(short), (int(__cdecl *)(const void *, const void *))group_sorted_indices_cmpfn);
-+	if (!GROUP_ORDER_ON || !group_order(transparent_geometry_group_sorted_indices, transparent_geometry_group_count)) qsort(transparent_geometry_group_sorted_indices, transparent_geometry_group_count, sizeof(short), port_sort_compare);
++	qsort(transparent_geometry_group_sorted_indices, transparent_geometry_group_count, sizeof(short), port_sort_compare);
  
 diff --git a/source/rasterizer/xbox/rasterizer_xbox.c b/source/rasterizer/xbox/rasterizer_xbox.c
 index e160c96fa4e556a3726ee23f94c524ac1202c6ee..3fd2ed24d1ca251c388f573fff210f2a3f134156 100644

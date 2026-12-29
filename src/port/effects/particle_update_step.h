@@ -178,7 +178,6 @@ static __attribute__((noinline)) void particle_step_update(real dt)
 	long slot;
 
 	port_wind_begin(&wind);
-	particle_list_begin();
 
 	if (particle_step_known[0] != dt || particle_step_known[1] != global_gravity || particle_step_known[2] != global_air_density || particle_step_known[3] != global_water_density || particle_step_forget)
 	{
@@ -397,8 +396,6 @@ static __attribute__((noinline)) void particle_step_update(real dt)
 		old:
 			particle_update_physics(particle_index, dt);
 		}
-
-		particle_list_add(particle, slot);
 	}
 
 	return;

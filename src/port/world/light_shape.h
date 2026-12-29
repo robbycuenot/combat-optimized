@@ -23,7 +23,6 @@ static float lamp_points(struct lamp_job const *job, float square, float radius)
 	most = 3.1416f * job->lens * job->lens * radius * radius / left;
 	return MIN(points, most);
 }
-#include "port/world/light_fade.h"
 /* option light_triangles: 1 on, 2 grazing light on flat walls (INEXACT: a point could lose one step of 255), 4 slices. 0: leave this light alone */
 int lamp_light_job(long light_index, int specular, long count, struct lamp_job *job)
 {
@@ -44,13 +43,12 @@ int lamp_light_job(long light_index, int specular, long count, struct lamp_job *
 	job->lens = global_window_parameters.frustum.projection_matrix[1][1]; if (job->lens < 0.f) job->lens = -job->lens; job->lens *= PORT_OUT_H * .5f;		/* pixels for something as wide as it is far away */
 	/* is it worth a look? Points that it can cover at most, against the surfaces to look at */
 	if (lamp_points(job, x*x + y*y + z*z, job->radius * 1.1f) < count * (float)LAMP_WORTH) return 0;
-	job->fade = 0; job->faint = 0.f; job->specular = specular; job->slices = (port_opt[O_light_triangles] & 4) != 0;
+	job->faint = 0.f; job->specular = specular; job->slices = (port_opt[O_light_triangles] & 4) != 0;
 	if (!specular && (port_opt[O_light_triangles] & 2) && port_plain_map(3))
 	{	/* a wall without a bump map gets colour * (n + .0055) * 8n, n: how steeply the light falls on it; the sum of the three colours decides about the alpha test. Below this n it is less than .45 / 255 */
 		float sum = light->color.red + light->color.green + light->color.blue; if (sum < 1.f) sum = 1.f;
 		job->faint = (square_root(.044f*.044f + 32.f * .00176f / sum) - .044f) * (.9f / 16.f);
 	}
-	if (port_opt[O_light_fade] && !specular) job->fade = light_fade_known();
 	return 1;
 }
 /* option lamp_shade: 1 on, 2 slices, 4 looks before the object is drawn (render_objects.c), 8 only blurs what was drawn */

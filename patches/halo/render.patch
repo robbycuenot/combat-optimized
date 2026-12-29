@@ -747,10 +747,10 @@ index 24d24f4989524c3ab2eed35f94618f6f0acdbc4f..96c25e29d67f8675103c18b22b5eab0a
 +	lamp_shadow_over();
  
 diff --git a/source/render/render_particles.c b/source/render/render_particles.c
-index b720246120d2cb81b988ca3ea262a9628a757dbf..25a28cd5e1a987610761caba300f66a7fe9c4075 100644
+index b720246120d2cb81b988ca3ea262a9628a757dbf..ba754d9a35de48bc3a9e0dcf2d61f52ea932be19 100644
 --- a/source/render/render_particles.c
 +++ b/source/render/render_particles.c
-@@ -22,2 +22,14 @@ RENDER_PARTICLES.C
+@@ -22,2 +22,10 @@ RENDER_PARTICLES.C
  
 +#if defined SMOKE_FORCE || defined SMOKE_FORCE_PARTICLES		/* for checks whose option list is older */
 +#define SMOKE_PARTICLES 1
@@ -760,12 +760,8 @@ index b720246120d2cb81b988ca3ea262a9628a757dbf..25a28cd5e1a987610761caba300f66a7
 +boolean smoke_particles_wanted(short orientation);
 +void smoke_particles(struct build_sprite_data *data, struct particle_definition const *definition, struct particle_datum *particles, long const (*records)[2], long const (*end)[2], long const (*last)[2], real *total_radius, short *rendered_count);
 +
-+/* port/effects/particle_list.h */
-+long particle_list_visible(long (*records)[2], short local_player_index);
-+short particle_list_drawn(void);
-+
  /* ---------- constants */
-@@ -35,6 +47,4 @@ struct rendered_particle_datum
+@@ -35,6 +43,4 @@ struct rendered_particle_datum
  {
 -	short particle_index;
 -	short definition_index;
@@ -774,32 +770,28 @@ index b720246120d2cb81b988ca3ea262a9628a757dbf..25a28cd5e1a987610761caba300f66a7
 +	long key;				/* definition, then cluster, then attached to first person weapon */
 +	long particle_index;
  };
-@@ -43,3 +53,3 @@ struct rendered_particle_datum
+@@ -43,3 +49,3 @@ struct rendered_particle_datum
  
 -static int __cdecl compare_rendered_particles(void const *a, void const *b);
 +static void sort_rendered_particles(struct rendered_particle_datum *base, long count);
  
-@@ -95,2 +105,4 @@ void render_particles(
+@@ -95,2 +101,4 @@ void render_particles(
  	short rendered_particle_count = 0;
 +	struct particle_datum *particles = (struct particle_datum *)particle_data->data;
 +	boolean const smoke = SMOKE_PARTICLES;
  
-@@ -102,3 +114,4 @@ void render_particles(
+@@ -102,3 +110,4 @@ void render_particles(
  	{
 -		long particle_index;
 +		long slot;
 +		long slot_count = particle_data->count;
  		short local_player_index = render.local_player_index;
-@@ -110,21 +123,36 @@ void render_particles(
+@@ -110,21 +119,32 @@ void render_particles(
  
 -		for (particle_index = data_next_index(particle_data, NONE);
 -			particle_index != NONE;
 -			particle_index = data_next_index(particle_data, particle_index))
-+		/* those that are noted first, the others here */
-+		slot = particle_list_visible((long (*)[2])rendered_particles, local_player_index);
-+		rendered_particle_count = particle_list_drawn();
-+
-+		for (; slot < slot_count; slot++)
++		for (slot = 0; slot < slot_count; slot++)
  		{
 -			struct particle_datum *particle = particle_get(particle_index);
 -			boolean local_particle = particle->local_player_index == local_player_index;
@@ -843,7 +835,7 @@ index b720246120d2cb81b988ca3ea262a9628a757dbf..25a28cd5e1a987610761caba300f66a7
 +				rendered_particles[rendered_particle_count].particle_index = slot;
 +				rendered_particle_count++;
  			}
-@@ -135,57 +163,21 @@ void render_particles(
+@@ -135,57 +155,21 @@ void render_particles(
  	{
 -		short sprite_groups[MAXIMUM_PARTICLE_SPRITE_GROUPS];
 -		struct rendered_particle_datum *rendered_particle;
@@ -889,13 +881,13 @@ index b720246120d2cb81b988ca3ea262a9628a757dbf..25a28cd5e1a987610761caba300f66a7
 -					break;
 -				}
 -			}
--
++		sort_rendered_particles(rendered_particles, rendered_particle_count);
+ 
 -			rendered_particle++;
 -		}
 -
 -		rendered_particle = rendered_particles;
-+		sort_rendered_particles(rendered_particles, rendered_particle_count);
- 
+-
 -		for (sprite_group_index = 0; sprite_group_index < sprite_group_count; sprite_group_index++)
 +		while (rendered_particle < last_rendered_particle && sprite_group_count++ < MAXIMUM_PARTICLE_SPRITE_GROUPS)
  		{
@@ -913,7 +905,7 @@ index b720246120d2cb81b988ca3ea262a9628a757dbf..25a28cd5e1a987610761caba300f66a7
 +				sprite_count++;
 +			}
  
-@@ -196,3 +188,10 @@ void render_particles(
+@@ -196,3 +180,10 @@ void render_particles(
  				&definition->shader,
 -				rendered_particle->attached_to_first_person_weapon ? FLAG(_build_sprites_first_person_bit) : 0);
 +				key & 1 ? FLAG(_build_sprites_first_person_bit) : 0);
@@ -925,7 +917,7 @@ index b720246120d2cb81b988ca3ea262a9628a757dbf..25a28cd5e1a987610761caba300f66a7
 +				sprite_count = 0;
 +			}
  
-@@ -203,4 +202,16 @@ void render_particles(
+@@ -203,4 +194,16 @@ void render_particles(
  				real pixels;
 -				struct particle_datum *particle = particle_get(rendered_particle->particle_index);
 -				real radius = particle_get_radius(rendered_particle->particle_index);
@@ -944,24 +936,24 @@ index b720246120d2cb81b988ca3ea262a9628a757dbf..25a28cd5e1a987610761caba300f66a7
 +					__builtin_prefetch(next + 0x6c, 0, 3);
 +				}
  
-@@ -220,3 +231,3 @@ void render_particles(
+@@ -220,3 +223,3 @@ void render_particles(
  					{
 -						particle_delete(rendered_particle->particle_index);
 +						particle_delete((short)rendered_particle->particle_index);
  						rendered_particle++;
-@@ -232,3 +243,2 @@ void render_particles(
+@@ -232,3 +235,2 @@ void render_particles(
  					world_direction = particle->direction;
 -					particle->object_index = NONE;
  				}
-@@ -264,2 +274,3 @@ void render_particles(
+@@ -264,2 +266,3 @@ void render_particles(
  					SET_FLAG(flags, _build_sprite_v_mirror_bit, TEST_FLAG(particle->flags, _particle_v_mirror_bit));
 +					port_puff = (unsigned long)particle;
  					build_sprite(
-@@ -276,2 +287,3 @@ void render_particles(
+@@ -276,2 +279,3 @@ void render_particles(
  						flags);
 +					port_puff = 0;
  					particle->last_rendered_frame_index = render.frame_index;
-@@ -294,17 +306,82 @@ void render_particles(
+@@ -294,17 +298,82 @@ void render_particles(
  
 -static int __cdecl compare_rendered_particles(
 -	void const *a,
@@ -979,11 +971,11 @@ index b720246120d2cb81b988ca3ea262a9628a757dbf..25a28cd5e1a987610761caba300f66a7
 +
 +	*a = *b;
 +	*b = t;
-+
-+	return;
-+}
  
 -	if (result == 0)
++	return;
++}
++
 +static void sort_rendered_particles(
 +	struct rendered_particle_datum *base,
 +	long count)
@@ -1054,7 +1046,7 @@ index b720246120d2cb81b988ca3ea262a9628a757dbf..25a28cd5e1a987610761caba300f66a7
 +			limit = *--sp;
 +			b = *--sp;
  		}
-@@ -312,3 +389,3 @@ static int __cdecl compare_rendered_particles(
+@@ -312,3 +381,3 @@ static int __cdecl compare_rendered_particles(
  
 -	return result;
 +	return;

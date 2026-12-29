@@ -81,6 +81,7 @@ int port_opt[256] = {
 	[O_no_color_clear] = 1,
 	[O_skip_empty_maps] = 1,
 	[O_cloud_layers] = 4,
+	[O_sprite_depths] = 4,
 	[O_block_sharpness] = 4,
 	[O_merged_reflection_masks] = 1,
 	[O_effect_alpha_cut] = 1,
