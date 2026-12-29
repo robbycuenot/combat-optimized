@@ -225,7 +225,7 @@ enum port_option {
 	O_one_screen_1080, /* start only: 1920x1080 with one 16-bit screen buffer, copied to behind the refresh: output.h */
 	O_slow_rate, /* 20 or 15: that many pictures per second as the target, with O_draw_60 = 0. 0: 30 */
 	O_test_pads, /* test: bits 0 to 3 controllers that are only pretended, bits 4 to 7 who gets the first one's buttons: input_xbox.c */
-	O_window_savings, /* split screen: 1 the windows share a buffer of corners without a wait, 2 groups before the fog, 4 kept triangle lists, for each
+	O_window_savings, /* split screen: 1 the windows share a buffer of corners without a wait, 8 sky last; 2 groups before the fog, 4 kept triangle lists, for each
 	                     window */
 	NUMBER_OF_PORT_OPTIONS
 };
@@ -344,7 +344,7 @@ extern int port_model_begin(char const *name, float pixels, int flags);
 extern void port_model_part(int kind, int triangles, int vertices);
 extern void port_sky_depth(int on);
 extern void port_sky_late(void);
-extern int port_full_window(void);
+extern int port_full_window(void), port_player_window(void);
 extern int port_sky_now;
 extern unsigned long port_puff; /* render_sprite.c, thin smoke: which particle is being drawn, 0: not one of render_particles.c */
 extern void port_unset_vector(float *v); /* a variable the original game never sets: cleared in the benchmark, left as it is in play */

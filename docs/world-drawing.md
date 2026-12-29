@@ -212,7 +212,7 @@ Triangles are grouped by material once per picture, and all passes use the resul
 | `O_no_color_clear` | The picture is always cleared | Not cleared if one particular sky is visible that covers everything | Not measured separately |
 | `O_film_bars` | Everything is drawn under the black bars of film scenes | Nothing is drawn there | 0.8% |
 
-- `O_sky_last` works in a full window only; split screen keeps the original order.
+- In split screen `O_sky_last` needs bit 8 of `O_window_savings`.
 - `O_no_color_clear` recognizes its sky by name. Skies with gaps, and places without a sky, are cleared as before.
 - `O_merged_unlit_masks` joins the reflection mask also on walls that no highlight reaches. About 0.2 ms on the console, and no dot was different where it was compared.
 - `O_merged_wall_passes` joins more passes. It is not exact to the pixel, so it is off.

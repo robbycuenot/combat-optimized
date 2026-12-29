@@ -267,10 +267,18 @@ int port_full_window(void)
 		global_window_parameters.camera.viewport_bounds.x1 - global_window_parameters.camera.viewport_bounds.x0 == 640 &&
 		global_window_parameters.camera.viewport_bounds.y1 - global_window_parameters.camera.viewport_bounds.y0 == 480;
 }
+/* the same for one player's part of a split screen */
+int port_player_window(void)
+{
+	return port_full_window() || (WINDOW_SAVING(8) && port_native && global_window_parameters.rasterizer_target == _rasterizer_target_render_primary);
+}
 int port_sky_now;
 void port_sky_depth(int on)
 {
-	D3DVIEWPORT8 v = { 0, 0, PORT_OUT_W, PORT_OUT_H, on ? 1.f : 0.f, on ? 1.f : PORT_FAR };
+	/* as rasterizer_set_target */
+	rectangle2d const *b = &global_window_parameters.camera.viewport_bounds;
+	D3DVIEWPORT8 v = { b->x0 * PORT_OUT_W / 640, b->y0 * PORT_OUT_H / 480, (b->x1 - b->x0) * PORT_OUT_W / 640, (b->y1 - b->y0) * PORT_OUT_H / 480,
+		on ? 1.f : 0.f, on ? 1.f : PORT_FAR };
 	port_sky_now = on;
 	IDirect3DDevice8_SetViewport(global_d3d_device, &v);
 	port_band_again();

@@ -1052,7 +1052,7 @@ index b720246120d2cb81b988ca3ea262a9628a757dbf..ba754d9a35de48bc3a9e0dcf2d61f52e
 +	return;
  }
 diff --git a/source/render/render_sky.c b/source/render/render_sky.c
-index 5fc1457600ba0ee84de557c7a3e2e0dc30dcc3bd..adda15f7869f9bdbc368822575d2a68f5d6c94b2 100644
+index 5fc1457600ba0ee84de557c7a3e2e0dc30dcc3bd..6316891979416ba223a28bdedce1a8026829a44b 100644
 --- a/source/render/render_sky.c
 +++ b/source/render/render_sky.c
 @@ -38,2 +38,27 @@ static struct
@@ -1095,7 +1095,7 @@ index 5fc1457600ba0ee84de557c7a3e2e0dc30dcc3bd..adda15f7869f9bdbc368822575d2a68f
  	short animation_index;
 @@ -181,2 +206,3 @@ void render_sky(
  
-+		if (port_opt[O_sky_last] && port_full_window()) { port_sky_model = sky->model.index; port_sky_matrices = node_matrices; port_sky_values = shader_values; return; }
++		if (port_opt[O_sky_last] && port_player_window()) { port_sky_model = sky->model.index; port_sky_matrices = node_matrices; port_sky_values = shader_values; return; }
  		rasterizer_models_begin(TRUE);
 diff --git a/source/render/render_sprite.c b/source/render/render_sprite.c
 index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..6809c06bf96cf9914cb4156f1ccd5f0552d68194 100644
