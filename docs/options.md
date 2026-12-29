@@ -80,6 +80,7 @@ Nobody needs to change these. Set to 0 in a test build they show the old way, fo
 | `O_kept_sound_lines` | 1 | answers kept for sounds |
 | `O_kept_ear_filters` | 1 | direction filters sent only when changed |
 | `O_scene_savings` | 15 | bits: 1 clusters not visited again, 2 groups of triangles before the fog, 4 openings and lists fetched ahead, 8 page directories not read whole in every picture |
+| `O_window_savings` | 7 | split screen, bits: 1 every window takes the next buffer of corners, 2 groups of triangles before the fog and 4 triangle lists are kept for each window |
 | `O_program_reuse` | 7 | 1 programs jumped to, 2 places from a table, 4 no light sent once |
 | `O_kept_ground_tree` | 1 | ground around bipeds kept |
 | `O_packed_spheres` | 1 | objects' spheres packed by cluster |

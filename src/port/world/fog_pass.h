@@ -9,7 +9,8 @@
 #ifndef PORT_FOG_PASS_NEW
 #define PORT_FOG_PASS_NEW 16		/* groups worked out in one picture */
 #endif
-static struct { long key[9], size; struct port_fog_pass_group { real x, y, z, r; unsigned long under, near_bits, need_bits; long pose; } *group; } port_fog_pass;		/* centre and radius; radius 0: not known yet. The last three: scene_savings */
+static struct port_fog_passes { long key[9], size; struct port_fog_pass_group { real x, y, z, r; unsigned long under, near_bits, need_bits; long pose; } *group; } port_fog_pass_of[4], *port_fog_pass_now = port_fog_pass_of;		/* centre and radius; radius 0: not known yet. The last three: scene_savings. In split screen every window has its own: with one for all, each camera threw away what the others had found */
+#define port_fog_pass (*port_fog_pass_now)
 enum { PORT_FOG_PASS_DROPPED = 128 };
 static struct rasterizer_triangle port_fog_pass_list[PORT_FOGLESS + PORT_FOG_PASS_DROPPED + 6];		/* the ones drawn without the limit, then the ones left out */
 static real const *port_fog_pass_corner(struct structure_material const *material, struct structure_surface const *s, long i)
@@ -82,7 +83,10 @@ static boolean port_fog_pass_room(struct structure_bsp *bsp, real_plane3d const 
    moves on: a kept answer is used while no point of the group can have come nearer or gone away by more than that. Too few before the fog, or too many under water, is always right. */
 #define PORT_SEEN_ROOM .5f
 enum { PORT_SEEN_POSES = 8 };
-static struct { real_plane3d u; real start; long number; real_plane3d turned; real turn, later; } port_seen_pose[PORT_SEEN_POSES]; static long port_seen_number;		/* turned: the difference to the camera of this picture; turn: its length, negative: not to be used; later: how far the start of the fog moved */
+static struct { real_plane3d u; real start; long number; real_plane3d turned; real turn, later; } port_seen_pose_of[4][PORT_SEEN_POSES]; static long port_seen_number_of[4], port_seen_window;
+#define port_seen_pose port_seen_pose_of[port_seen_window]
+#define port_seen_number port_seen_number_of[port_seen_window]
+		/* turned: the difference to the camera of this picture; turn: its length, negative: not to be used; later: how far the start of the fog moved */
 static void port_seen_poses(real_plane3d const *u, real start)
 {
 	long i;
@@ -130,6 +134,7 @@ static boolean port_fog_pass_fog(void)
 	struct structure_bsp *bsp = global_structure_bsp_get(); struct render_frustum const *f = &global_window_parameters.frustum; real_point3d const *eye = &global_window_parameters.camera.position;
 	real_plane3d u, v; real limit, start, nearest, wide = 1e6f; boolean v_matters; long index = 0, made = 0, index_of_all = structure_render_globals.environment_triangles_index; struct surface_run const *run = surface_runs, *last_run = run + surface_run_count;
 
+	port_seen_window = WINDOW_SAVING(2) && render.window_index > 0 ? render.window_index & 3 : 0; port_fog_pass_now = port_fog_pass_of + port_seen_window;
 	if (port_block || surface_run_count == NONE || port_fog_free(&u, &limit, &v, &v_matters) != 1) return FALSE;
 	if (!f->projection_valid || f->projection_matrix[0][2] != 0.f || f->projection_matrix[1][2] != 0.f || f->projection_matrix[2][3] != -1.f || !(f->projection_matrix[3][2] < 0.f)) return FALSE;
 	start = MIN(limit * .98f, f->z_far * .5f);		/* a little nearer than fog can be: many steps of the depth buffer */

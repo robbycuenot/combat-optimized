@@ -4,7 +4,7 @@
    Included by structure_render.c. Level data never changes while it is loaded; the mark is in the level itself, so another one, or the same loaded again, does not have it. */
 __declspec(dllimport) void *__stdcall MmAllocateContiguousMemoryEx(unsigned long, unsigned long, unsigned long, unsigned long, unsigned long);
 __declspec(dllimport) void __stdcall MmFreeContiguousMemory(void *);
-static struct
+static struct port_kept_lists
 {
 	struct structure_bsp *bsp; long mark, size, usable;
 	char *memory;
@@ -12,14 +12,16 @@ static struct
 	unsigned long *flags;						/* the surfaces that were visible when a material was copied */
 	long *counts;								/* for each material how many of them, NONE: nothing yet */
 	short *first_material;						/* for each lightmap */
-} port_kept;
+} port_kept_of[4], *port_kept_now = port_kept_of;		/* in split screen every window has lists of its own: four cameras never see the same */
+#define port_kept (*port_kept_now)
+enum { PORT_KEPT_LARGEST = 128 * 1024 };		/* the most for each window after the first: the large levels of co-op have no memory to spare */
 
 /* TRUE: there is room, and the level is what is expected: the materials share all surfaces between them, in order */
 static boolean port_kept_level(struct structure_bsp *bsp, struct rasterizer_triangle const *base)
 {
 	static long marks; long lightmap_index, material_index, surfaces = 0, materials = 0, size, words = BIT_VECTOR_SIZE_IN_LONGS(bsp->surfaces.count); char *p;
 
-	port_kept.bsp = bsp; port_kept.mark = bsp->render_unused[1] = 0x6b657000 + (++marks & 255); port_kept.usable = FALSE;
+	port_kept.bsp = bsp; port_kept.mark = bsp->render_unused[1] = (bsp->render_unused[1] & ~255) == 0x6b657000 ? bsp->render_unused[1] : 0x6b657000 + (++marks & 255); port_kept.usable = FALSE;
 
 	for (lightmap_index = 0; lightmap_index < bsp->lightmaps.count; lightmap_index++)
 	{
@@ -68,6 +70,7 @@ static boolean port_kept_make(struct structure_bsp *bsp, struct rasterizer_trian
 	struct surface_run *run = surface_runs, *last_run = run + surface_run_count; unsigned long const *flags = render.environment_surface_flags; unsigned long *kept;
 	struct structure_surface const *surfaces = (struct structure_surface const *)bsp->surfaces.address; long index = 0, away;
 
+	port_kept_now = port_kept_of + (WINDOW_SAVING(4) && render.window_index > 0 && bsp->surfaces.count * (long)sizeof(struct rasterizer_triangle) < PORT_KEPT_LARGEST ? render.window_index & 3 : 0);
 	if (port_marked.count == NONE || surface_run_count == NONE || !base) return FALSE;
 	if (port_kept.bsp != bsp || port_kept.mark != bsp->render_unused[1]) { port_kept_level(bsp, base); return FALSE; }		/* from the next picture on: the runs have no material numbers yet */
 	if (!port_kept.usable) return FALSE;

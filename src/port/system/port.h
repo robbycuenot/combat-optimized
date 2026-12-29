@@ -148,6 +148,8 @@ enum port_option {
 	O_kept_sound_lines,
 	O_kept_ear_filters,
 	O_scene_savings, /* see port/world/scene_savings.h */
+	O_window_savings, /* split screen: 1 every window takes the next buffer of corners, 2 groups before the fog, 4 kept triangle lists, for each
+	                     window */
 	O_program_reuse, /* program_reuse_options.h: 1 corner programs jumped to, 2 places from a table, 4 that there is no light is not sent
 	                    twice */
 	O_kept_ground_tree,
@@ -354,6 +356,7 @@ extern int port_view_changed; /* counts: global_window_parameters is new */
 #ifndef COLD_ON
 #define COLD_ON __builtin_expect(port_opt[O_test_probe], 0)
 #endif
+#define WINDOW_SAVING(bit) (port_opt[O_window_savings] & (bit))
 #ifndef HIDDEN_ON
 #define HIDDEN_ON port_opt[O_hidden_models] /* the offline check sets it to 1 */
 #endif
