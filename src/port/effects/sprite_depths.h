@@ -2,6 +2,7 @@
    group needs it, and then all of them pay for it: a few distant puffs that touch the ground make the near ones, which cover most of the picture, four times as dear.
    Here the group is cut into parts of sprites that follow each other. Every part has squares of its own; within one the plain and the other squares share no pixel, and the parts are
    drawn one after the other, so every pixel sees the same sprites in the same order. A sprite joins the part before it unless that would replace the depth in too many more squares.
+   cloud_layers.h does the same with the squares it leaves over (open: those).
    Option sprite_depths: how many squares more are worth a part (0: off, 2 suggested). Included by smoke_depth.h */
 enum { PART_SPRITES = 64, PART_ROWS = 512, PART_LEAST = 8 /* squares to be saved in a group */ };
 static struct part_row { unsigned long under, deep; } part_rows[PART_ROWS];
@@ -21,8 +22,8 @@ static int part_cost(int from, int to, unsigned long const *deep)
 	for (i = from; i < to; i++) { struct part_row const *row = part_rows + part_sprites[i].row - part_sprites[i].y0; for (y = part_sprites[i].y0; y <= part_sprites[i].y1; y++) if (row[y].under & deep[y]) sum += part_bits(row[y].under & deep[y]); }
 	return sum;
 }
-/* all: the squares in which some sprite of the group needs it */
-static __attribute__((noinline)) int part_make(struct transparent_geometry_group const *group, struct smoke_run const *run, unsigned long const *all, int y0, int y1)
+/* all: the squares in which some sprite of the group needs it; open: the only ones to draw in, or 0 */
+static __attribute__((noinline)) int part_make(struct transparent_geometry_group const *group, struct smoke_run const *run, unsigned long const *all, unsigned long const *open, int y0, int y1)
 {
 	unsigned long deep[SMOKE_H]; int i, x, y, n = 0, rows = 0, own = 0, first = 0, before = 0, now, whole, least = 0; __m128 const one = _mm_set1_ps(1.f);
 
@@ -30,7 +31,7 @@ static __attribute__((noinline)) int part_make(struct transparent_geometry_group
 	if (run->count < 2 || run->count > PART_SPRITES) return 0;
 	for (i = run->first; i <= run->last; i++) if (smoke_sprites[i].buffer == group->dynamic_vertex_buffer_index)
 	{
-		struct smoke_sprite const *s = &smoke_sprites[i]; struct part_sprite *to = &part_sprites[n]; struct part_row *row; float const w = s->w * 1.01f + .02f, hide = smoke_covers(s, group); __m128 const far_w = _mm_set1_ps(w); int const known = w < smoke_reach;
+		struct smoke_sprite const *s = &smoke_sprites[i]; struct part_sprite *to = &part_sprites[n]; struct part_row *row; float const w = s->w * 1.01f + .02f, hide = smoke_covers(s, group); __m128 const far_w = _mm_set1_ps(w); int const known = s->w <= smoke_far && w < smoke_reach;
 		if (n++ >= run->count) return 0;
 		to->row = rows; to->y0 = 0; to->y1 = -1;
 		if (s->x1 < s->x0 || s->y1 < s->y0) continue;
@@ -40,6 +41,7 @@ static __attribute__((noinline)) int part_make(struct transparent_geometry_group
 		{
 			unsigned long under = (0xffffffff >> (31 - s->x1)) & (0xffffffff << s->x0), behind = 0;
 			if (hide > 0.f && smoke_solid_most[y] * hide > 1.f) under &= ~smoke_hidden(s, y, hide);
+			if (open) under &= open[y];
 			row[y].under = under; row[y].deep = 0;
 			if (known && smoke_near_most[y] * w < 1.f) continue;
 			if (known) for (x = s->x0 >> 2; x <= s->x1 >> 2; x++) behind |= (unsigned long)_mm_movemask_ps(_mm_sub_ps(_mm_mul_ps(_mm_load_ps(smoke_near[y] + x * 4), far_w), one)) << x * 4;

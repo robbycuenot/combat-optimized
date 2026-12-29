@@ -570,7 +570,7 @@ __attribute__((used)) volatile short smoke_shares[1024][4];
 #ifndef SPRITE_DEPTHS		/* checks set it from outside */
 #define SPRITE_DEPTHS port_opt[O_sprite_depths]
 #endif
-static int part_make(struct transparent_geometry_group const *group, struct smoke_run const *run, unsigned long const *all, int y0, int y1);
+static int part_make(struct transparent_geometry_group const *group, struct smoke_run const *run, unsigned long const *all, unsigned long const *open, int y0, int y1);
 /* 0: as ever, 1: all of it plainly, 2: in two parts, 3: nothing of it can be seen */
 static int smoke_plan(struct transparent_geometry_group const *group)
 {
@@ -592,7 +592,7 @@ static int smoke_plan(struct transparent_geometry_group const *group)
 		if (y1 < 0) { y0 = y1 = s->y0; plain[y0] = deep[y0] = 0; }
 		while (y0 > s->y0) { y0--; plain[y0] = deep[y0] = 0; }
 		while (y1 < s->y1) { y1++; plain[y1] = deep[y1] = 0; }
-		if (!(w < smoke_reach)) { for (y = s->y0; y <= s->y1; y++) deep[y] |= hide > 0.f && smoke_solid_most[y] * hide > 1.f ? all & ~smoke_hidden(s, y, hide) : all; continue; }
+		if (!(s->w <= smoke_far && w < smoke_reach)) { for (y = s->y0; y <= s->y1; y++) deep[y] |= hide > 0.f && smoke_solid_most[y] * hide > 1.f ? all & ~smoke_hidden(s, y, hide) : all; continue; }
 		for (y = s->y0; y <= s->y1; y++)
 		{
 			unsigned long behind = 0;
@@ -609,7 +609,7 @@ static int smoke_plan(struct transparent_geometry_group const *group)
 	for (y = y0; y <= y1; y++) { plain[y] &= ~deep[y]; rest |= deep[y]; some |= plain[y] != 0; }
 	if (!rest && !some) { smoke_said[0]++; smoke_saved += run->squares; return 3; }
 	if (!rest) { smoke_said[0]++; smoke_saved += run->squares; return 1; }
-	if (SPRITE_DEPTHS && part_make(group, run, deep, y0, y1)) return 2;
+	if (SPRITE_DEPTHS && part_make(group, run, deep, 0, y0, y1)) return 2;
 	for (y = y0, k = i = 0; y <= y1 && some; y++) { unsigned long bits; for (bits = plain[y]; bits; bits &= bits - 1) k++; for (bits = deep[y]; bits; bits &= bits - 1) i++; }
 	if (k < 4 && !port_opt[O_covered_effects]) return 0;
 	if (k) smoke_saved += run->squares * k / (k + i);
@@ -654,7 +654,7 @@ extern int cloud_drawing;
 static void smoke_draw(struct transparent_geometry_group const *group)
 {
 	int kind, i; unsigned long *d, *p;
-	if (SPRITE_DEPTHS && part_plan.group == group && !cloud_drawing) { part_draw(group); return; }
+	if (SPRITE_DEPTHS && part_plan.group == group) { part_draw(group); return; }
 	for (kind = 0; kind < 2; kind++) for (i = 0; i < smoke_rects[kind]; i += 8)
 	{
 		smoke_windows(smoke_rect[kind] + i, MIN(smoke_rects[kind] - i, 8), kind && !i ? 1 : 0);

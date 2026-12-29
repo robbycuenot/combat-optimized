@@ -380,7 +380,15 @@ int cloud_run(struct transparent_geometry_group const *groups, short const *sort
 		struct cloud_group const *c = &cloud_groups[k]; struct cloud_row const *row = cloud_rows + c->row - c->y0; unsigned long deep[SMOKE_H], plain[SMOKE_H], some_deep = 0, some_plain = 0; struct transparent_geometry_group const *g = &groups[sorted[from + k]];
 		for (y = c->y0; y <= c->y1; y++) { unsigned long const open = row[y].under & ~gather[y]; some_deep |= deep[y] = row[y].deep & open; some_plain |= plain[y] = open & ~row[y].deep; }
 		if (!(some_deep | some_plain)) continue;
-		if (some_deep)
+		part_plan.group = 0;
+		if (some_deep && SPRITE_DEPTHS)
+		{
+			struct smoke_run const *run = &smoke_runs[g->dynamic_vertex_buffer_index]; unsigned long open[SMOKE_H];
+			for (y = c->y0; y <= c->y1; y++) open[y] = ~gather[y];
+			if (run->squares >= SMOKE_SQUARES) part_make(g, run, deep, open, c->y0, c->y1);
+		}
+		if (some_deep && part_plan.group) { cloud_drawing = 2; cloud_put(g); windows = 0; }
+		else if (some_deep)
 		{
 			int fits = 1;
 			for (y = c->y0; y <= c->y1; y++) other[y] = plain[y] | gather[y];
