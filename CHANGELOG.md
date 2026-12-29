@@ -4,7 +4,8 @@ Releases are numbered 0.x.0 while this is being tested; x is the number of the b
 
 ## 0.90.0 (test release)
 
-### Added
+### New
+
 - SETTINGS, UPDATE shows the release notes of the chosen version. Up and down scroll them.
 
 ## 0.89.0 (test release)

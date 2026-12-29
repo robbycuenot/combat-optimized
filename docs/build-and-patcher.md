@@ -154,7 +154,20 @@ To update, patch the **original** file again. A file made by an earlier release 
 The text of each GitHub release is also shown on the page (`notes.js`) and prepared for the updater in the game (`notes.bin`). `patcher/notes.py`
 makes both when the page is published. GitHub turns the Markdown into HTML; the script takes only the words and a few kinds of
 formatting from it (headings, lists, bold, code, links), so nothing in a release can put HTML into the page. Tables are left out.
-Everything from "To get it" on is left out too, since each release explains there how to install it.
+Everything from "Get it" on is left out too, since each release explains there how to install it.
+
+All releases have the same form. Leave out the sections that would be empty, and keep `### Get it`: the page and the game stop there.
+
+    One sentence that says it all.
+
+    ### New
+    - **What it is.** What it does for the player.
+    ### Improved
+    ### Fixed
+    ### Good to know
+
+    ### Get it
+    ### Checksums
 
 For the game the text becomes plain ASCII: emojis are dropped, accents and special signs are written another way, struck out words
 are removed. A version has 2 KB. Check with `python3 patcher/notes_test.py`. If this step fails, the page is still published, without notes.
