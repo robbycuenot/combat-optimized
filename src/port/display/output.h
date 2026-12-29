@@ -667,7 +667,7 @@ static void port_draw_overlay(IDirect3DSurface8 *screen)
 	if (port_opt[O_frame_counter] < 1 || (!port_count.made && !port_count_make()) || port_count.made < 0) return;
 	if (port_loading_now) port_count_keep(screen);
 	SetRenderStateSmart(D3DRS_ALPHABLENDENABLE, TRUE);
-	SetRenderStateSmart(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+	SetRenderStateSmart(D3DRS_SRCBLEND, D3DBLEND_ONE); /* as the game's own displays: their light is added to what they let through */
 	SetRenderStateSmart(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
 	SetRenderStateSmart(D3DRS_BLENDOP, D3DBLENDOP_ADD);
 	port_count_draw(port_overlay_fps());

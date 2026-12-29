@@ -23,6 +23,9 @@ enum {
 	PORT_EVENT_REPORT_GO,
 	PORT_EVENT_NOTES_UP,
 	PORT_EVENT_NOTES_DOWN,
+	PORT_EVENT_NEW_PROFILE,
+	PORT_EVENT_NEW_CAMPAIGN,
+	PORT_EVENT_UNLOCK_GO,
 	PORT_INPUT_SETTINGS = 200,
 	PORT_INPUT_DISPLAY,
 	PORT_INPUT_SETUP
@@ -58,6 +61,13 @@ enum {
 	W_report_row,
 	W_report_label,
 	W_report_choice,
+	W_unlock,
+	W_unlock_header,
+	W_unlock_text,
+	W_unlock_list,
+	W_unlock_row,
+	W_unlock_label,
+	W_unlock_choice,
 	W_display,
 	W_display_header,
 	W_display_list,
@@ -99,6 +109,9 @@ enum {
 	T_report,
 	T_report_label,
 	T_problems,
+	T_unlock,
+	T_unlock_label,
+	T_unlock_choice,
 	T_choice,
 	PORT_TAGS_USED = T_choice + PORT_ROWS
 };
@@ -109,10 +122,10 @@ void *port_tag_table[PORT_TAGS];
 static struct __declspec(align(4096)) {
 	struct ui_widget_definition widget[PORT_WIDGETS];
 	struct unicode_string_list_group_header list[PORT_TAGS_USED - PORT_WIDGETS];
-	struct unicode_string_list_string_reference ref[128];
-	wchar_t text[5700];
-	struct child_widget_reference child[112];
-	struct event_handler_reference event[52];
+	struct unicode_string_list_string_reference ref[140];
+	wchar_t text[6100];
+	struct child_widget_reference child[124];
+	struct event_handler_reference event[60];
 	struct game_data_input_reference input[3];
 	struct port_note { /* a piece of the release notes: letters of one kind on one line, or something drawn */
 		short at, letters, x, y, w;
@@ -152,6 +165,10 @@ static char const *const port_text_report[] = { PORT_SPACES PORT_SPACES PORT_SPA
 static char const *const port_text_report_label[] = { "PROBLEM:", NULL };
 static char const *const port_text_problems[] = { "FROZE", "CRASHED", "NO PICTURE", "SLOW", "GRAPHICS", "SOUND", "CONTROLS", "UPDATE", "OTHER", NULL };
 static char const *const port_problems[] = { "froze", "crashed", "no_picture", "slow", "graphics", "sound", "controls", "update", "other" }; /* the same for the server */
+static char const *const port_text_unlock[] = {
+	"NO: levels open one after another,\ras in the original game.\r \rYES: every level is open from the start,\ron all four difficulties.", NULL };
+static char const *const port_text_unlock_label[] = { "UNLOCK ALL LEVELS:", NULL };
+static char const *const port_text_unlock_choice[] = { "NO", "YES", NULL };
 static char const *const port_text_update_label[] = { "VERSION:", NULL };
 #define PORT_FOUR(x) x, x, x, x
 static char const *const port_text_versions[] = { PORT_FOUR(PORT_FOUR("                       ")), "                       ", NULL }; /* written when they are known */
@@ -327,6 +344,7 @@ static void port_hint_make(void) /* below the question */
 }
 #define PORT_LOADED(name) tag_loaded(UI_WIDGET_DEFINITION_TAG, name)
 /* before the main menu opens */
+static void port_unlock_make(void);
 static void port_screens_make(void)
 {
 	enum { run = 1 << _event_handler_run_function_bit, open = 1 << _event_handler_open_widget_bit };
@@ -444,6 +462,33 @@ static void port_screens_make(void)
 	port_label(W_report_label, T_report_label, 0);
 	port_copy(W_report_choice, PORT_PE "controller_edit\\joystick_config_spinner");
 	port_label(W_report_choice, T_problems, 0);
+	port_strings(T_unlock, port_text_unlock);
+	port_strings(T_unlock_label, port_text_unlock_label);
+	port_strings(T_unlock_choice, port_text_unlock_choice);
+	port_copy(W_unlock, PORT_PE "advanced_controls\\advanced_controls_screen")->flags |= 1 << _widget_dont_push_history_data_bit;
+	port_add(W_unlock, PORT_ID(W_unlock_list), 0, 0);
+	port_add(W_unlock, PORT_ID(W_unlock_header), 0, 0);
+	port_add(W_unlock, PORT_ID(W_unlock_text), 0, -160);
+	port_add(W_unlock, PORT_LOADED(PORT_MM "b_butn"), 374, 414);
+	port_add(W_unlock, PORT_LOADED(PORT_MM "=back"), 395, 414);
+	port_add(W_unlock, PORT_LOADED(PORT_MM "a_butn"), 471, 414);
+	port_add(W_unlock, PORT_LOADED(PORT_MM "=accept"), 492, 414);
+	port_on(W_unlock, _widget_event_button_b, 1 << _event_handler_go_back_to_previous_widget_bit, 0, NONE);
+	port_on(W_unlock, _widget_event_button_back, 1 << _event_handler_go_back_to_previous_widget_bit, 0, NONE);
+	port_copy(W_unlock_header, PORT_PE "header_profile_settings")->background_bitmap.index = NONE;
+	port_copy(W_unlock_text, PORT_PE "advanced_controls\\advanced_controls_help")->bounds.y1 += 60;
+	port_label(W_unlock_text, T_unlock, 0);
+	port_copy(W_unlock_list, PORT_PE "advanced_controls\\advanced_controls_menu");
+	port_on(W_unlock_list, _widget_event_button_a, run | open, PORT_EVENT_UNLOCK_GO, NONE);
+	port_on(W_unlock_list, _widget_event_button_start, run | open, PORT_EVENT_UNLOCK_GO, NONE);
+	port_add(W_unlock_list, PORT_ID(W_unlock_row), 54, 102);
+	port_copy(W_unlock_row, PORT_PE "controller_edit\\op_joystick_config");
+	port_add(W_unlock_row, PORT_ID(W_unlock_label), 0, 0);
+	port_add(W_unlock_row, PORT_ID(W_unlock_choice), 290, 1);
+	port_copy(W_unlock_label, PORT_PE "controller_edit\\joystick_config_label");
+	port_label(W_unlock_label, T_unlock_label, 0);
+	port_copy(W_unlock_choice, PORT_PE "controller_edit\\joystick_config_spinner");
+	port_label(W_unlock_choice, T_unlock_choice, 0);
 	port_strings(T_version, port_text_version);
 	port_copy(W_version, PORT_PE "advanced_controls\\advanced_controls_screen");
 	port_add(W_version, PORT_ID(W_version_header), 0, 0);
@@ -545,6 +590,7 @@ static void port_screens_make(void)
 		(int)NUMBEROF(port_text), port_children, (int)NUMBEROF(port_child), port_events, (int)NUMBEROF(port_handler));
 	if (port_screens_ok)
 	{
+		port_unlock_make();
 		struct ui_widget_definition *d = ui_widget_definition_get(item);
 		struct event_handler_reference *e = d->event_handler_references.address;
 		for (i = 0; i < d->event_handler_references.count; i++)
@@ -609,6 +655,7 @@ char const *port_screen_name(long tag)
 	case W_version: return "settings/about";
 	case W_update: return "settings/update";
 	case W_report: return "settings/report";
+	case W_unlock: return "new profile";
 	case W_display: return "settings/display";
 	case W_ask: return "settings/restart";
 	case W_setup: return "setup";
@@ -616,7 +663,67 @@ char const *port_screen_name(long tag)
 	}
 	return "own";
 }
-boolean port_screen_event(struct widget_instance *widget, short function, boolean *widget_deleted)
+/* A new profile: we ask first whether all levels should be open. The game's buttons for it lead to our question, and the answer does what
+   they did (event functions 80, a profile to edit, and 96, a name for a new campaign) */
+boolean port_unlock_all;
+boolean port_ask_unlock(boolean campaign)
+{
+	struct event_handler_reference *e = port_widget[W_unlock_list].event_handler_references.address;
+	short i;
+	port_unlock_all = FALSE;
+	if (!port_screens_ok) return FALSE;
+	for (i = 0; i < port_widget[W_unlock_list].event_handler_references.count; i++)
+		e[i].ui_widget_tag.index = campaign ? PORT_LOADED(PORT_MM "new_campaign_creating_profile")
+											: PORT_LOADED(PORT_MM "settings_select\\player_setup\\create_and_edit_player_profile_screen");
+	return TRUE;
+}
+static void port_unlock_make(void)
+{
+	static char const *const from[] = { PORT_MM "load_campaign_player_profile", PORT_MM "player_profiles_select\\empty_profile_selected_text",
+		PORT_MM "player_profiles_select\\empty_profile_selected_create_new_option", PORT_MP "coop\\player1_profile_select_screen",
+		PORT_MP "coop\\player2_profile_select_screen", PORT_MM "settings_select\\player_setup\\player_profile_select_screen" };
+	long to = PORT_LOADED(PORT_MM "new_campaign_creating_profile"), item = PORT_LOADED(PORT_MM "main_menu_item_load_camp"), tag;
+	struct conditional_widget_reference *c;
+	struct ui_widget_definition *d;
+	int i, k, found = 0;
+	for (i = 0; i < NUMBEROF(from); i++)
+	{
+		struct event_handler_reference *e;
+		if ((tag = PORT_LOADED(from[i])) == NONE) continue;
+		d = ui_widget_definition_get(tag);
+		for (e = d->event_handler_references.address, k = 0; k < d->event_handler_references.count; k++, e++)
+			if (TEST_FLAG(e->flags, _event_handler_run_function_bit) && (e->function == 80 || e->function == 96))
+			{
+				e->function = e->function == 96 ? PORT_EVENT_NEW_CAMPAIGN : PORT_EVENT_NEW_PROFILE;
+				e->ui_widget_tag.index = PORT_ID(W_unlock);
+				found++;
+			}
+	}
+	if (item != NONE) /* CAMPAIGN without any profile yet */
+		for (d = ui_widget_definition_get(item), c = d->conditional_widget_references.address, k = 0;
+			 k < d->conditional_widget_references.count; k++, c++)
+			if (c->ui_widget_tag.index == to)
+			{
+				c->ui_widget_tag.index = PORT_ID(W_unlock);
+				found++;
+			}
+	port_event('D', "menu.unlock", 0, "places=%d", found);
+}
+/* the first level begins by itself after a new campaign's name and its difficulty: with all open, the list of levels comes instead */
+static void port_unlock_next(void)
+{
+	long saving = PORT_LOADED(PORT_MM "new_campaign_saving_profile");
+	long list = PORT_LOADED(PORT_MM "solo_level_select\\solo_level_select_screen"),
+		 difficulty = PORT_LOADED(PORT_MM "difficulty_select\\difficulty_select_list_screen");
+	struct ui_widget_definition *d;
+	struct event_handler_reference *e;
+	int k;
+	if (saving == NONE || list == NONE || difficulty == NONE) return;
+	d = ui_widget_definition_get(saving);
+	for (e = d->event_handler_references.address, k = 0; k < d->event_handler_references.count; k++, e++)
+		if (TEST_FLAG(e->flags, _event_handler_open_widget_bit)) e->ui_widget_tag.index = port_unlock_all ? list : difficulty;
+}
+boolean port_screen_event(struct widget_instance *widget, struct event_record *event, short function, boolean *widget_deleted)
 {
 	struct widget_instance *row, *w;
 	short i;
@@ -729,6 +836,17 @@ boolean port_screen_event(struct widget_instance *widget, short function, boolea
 			widget_instance_go_back_to_previous(widget);
 			*widget_deleted = TRUE;
 		}
+	}
+	else if (function == PORT_EVENT_NEW_PROFILE || function == PORT_EVENT_NEW_CAMPAIGN)
+		return port_ask_unlock(function == PORT_EVENT_NEW_CAMPAIGN);
+	else if (function == PORT_EVENT_UNLOCK_GO)
+	{
+		struct event_handler_reference *e = port_widget[W_unlock_list].event_handler_references.address;
+		boolean campaign = e->ui_widget_tag.index == PORT_LOADED(PORT_MM "new_campaign_creating_profile");
+		w = widget->children ? port_spinner(widget->children) : NULL;
+		port_unlock_all = w && w->parameters.list_parameters.current_list_item_index == 1;
+		if (campaign) port_unlock_next();
+		return ui_widget_event_handler_function_invoke(widget, event, campaign ? 96 : 80, widget_deleted);
 	}
 	else if (function == PORT_EVENT_STOP)
 		port_first_start_stop();
@@ -1291,6 +1409,11 @@ static void port_screen_draw(struct widget_instance *widget, point2d offset)
 		}
 		break;
 	case W_update_text: port_update_say(); break;
+	case W_unlock_header: /* P R O F I L E */
+		port_piece(title, 0, 0, 0, 28, 59, x, y, 28, 59, a);
+		port_piece(title, 0, 112, 0, 138, 59, x + 28, y, 138, 59, a);
+		port_piece(title, 0, 415, 0, 40, 59, x + 166, y, 40, 59, a);
+		break;
 	case W_report_header: /* R E P O R T */
 		port_piece(title, 0, 0, 0, 28, 59, x, y, 28, 59, a);
 		port_piece(title, 0, 134, 0, 21, 59, x + 28, y, 21, 59, a);

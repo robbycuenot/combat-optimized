@@ -129,6 +129,12 @@ void port_log(char const *f, ...)
 	else
 		log_event(warn ? 'W' : 'I', name, n, 0, b + n + 2);
 }
+/* a line of the game's developers (terminal.c), which players do not see */
+void port_terminal_said(char const *b)
+{
+	static int said;
+	if (said++ < 40) port_log("terminal: %s", b);
+}
 void port_log_write(char const *b, int n)
 {
 	unsigned long io[2];

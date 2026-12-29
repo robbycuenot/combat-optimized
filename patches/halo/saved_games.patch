@@ -125,14 +125,14 @@ index 323575b3168c3b9676626751101d2fe65439ecf9..02d3492e8ac9fed8d124aabbb302991f
 +
  	if (file != INVALID_HANDLE_VALUE)
 diff --git a/source/saved games/player_profile.c b/source/saved games/player_profile.c
-index e86e5a94260485233427500101a8bf1ea609205c..23c97309247443a64333e9de07914847af6333bc 100644
+index e86e5a94260485233427500101a8bf1ea609205c..d7e4670333f64fe2c0f8852209704cb9edd87b5c 100644
 --- a/source/saved games/player_profile.c	
 +++ b/source/saved games/player_profile.c	
-@@ -734,3 +734,2 @@ long player_profile_new(
- 			error(_error_silent, "### DEBUG unlocking all solo levels for newly created profile");
+@@ -732,6 +732,3 @@ long player_profile_new(
+ 
+-#ifdef DEBUG
+-			error(_error_silent, "### DEBUG unlocking all solo levels for newly created profile");
 -#endif
- 
-@@ -747,2 +746,3 @@ long player_profile_new(
- 			}
-+#endif	/* the test version gives a new profile all levels, the game that was sold none */
- 
+-
++			if (port_unlock_all)	/* the player's answer to our question; the game that was sold unlocked nothing */
+ 			for (level = 0; level < NUMBER_OF_SINGLE_PLAYER_LEVELS; level++)

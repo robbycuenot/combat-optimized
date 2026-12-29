@@ -759,6 +759,22 @@ index 6048ed6bdf3b8621dc3125ec110b7bdf9d964cb8..55c18c0f9bc2962fdf0806edf145e98f
 -		IDirect3DDevice8_SetRenderTarget(global_d3d_device, back_buffer, depth_buffer);
 +		IDirect3DDevice8_SetRenderTarget(global_d3d_device, port_hd && (!port_native || port_narrow) ? &port_color : back_buffer, port_depth_lent ? NULL : port_hd ? &port_depth : depth_buffer);
  	}
+diff --git a/source/interface/terminal.c b/source/interface/terminal.c
+index 95ed150c7b32e164110f6e5b63305f7a396f4b17..4fa2b3b94d2d2882e6a7a66c00659889faaa42a8 100644
+--- a/source/interface/terminal.c
++++ b/source/interface/terminal.c
+@@ -69,3 +69,7 @@ static long terminal_new_line(void);
+ 
++#ifdef PORT_PLAYER
++boolean terminal_render_enable = FALSE;	/* the developers' lines, which covered the motion tracker: they go to the log */
++#else
+ boolean terminal_render_enable = TRUE;
++#endif
+ 
+@@ -306,2 +310,3 @@ void terminal_printf(
+ 			line->tabstop = strstr(line->buffer, "|t") != 0;
++			{ extern void port_terminal_said(char const *); port_terminal_said(line->buffer); }
+ #ifdef DEBUG
 diff --git a/source/interface/ui_widget.c b/source/interface/ui_widget.c
 index e9aeb20d31f7463a68912ec7f92855c06c5de75f..c91e625fdab2e55a6124039ad09c4e9fc2668028 100644
 --- a/source/interface/ui_widget.c
@@ -806,16 +822,18 @@ index e9aeb20d31f7463a68912ec7f92855c06c5de75f..c91e625fdab2e55a6124039ad09c4e9f
 +
  			switch (local_player_count)
 diff --git a/source/interface/ui_widget.h b/source/interface/ui_widget.h
-index 61b540a03952ed0c3b033ce44d5b6cb4414e73ba..f1d7701217ae6d2bafd2db627ebcac1372caf74d 100644
+index 61b540a03952ed0c3b033ce44d5b6cb4414e73ba..b76f9499da85bedcb8ca11d10142ac2e7a88c97c 100644
 --- a/source/interface/ui_widget.h
 +++ b/source/interface/ui_widget.h
-@@ -136,2 +136,4 @@ void set_ui_plasma_effect_color(real a, real r, real g, real b);
+@@ -136,2 +136,6 @@ void set_ui_plasma_effect_color(real a, real r, real g, real b);
  void ui_widgets_initialize(void);
-+boolean port_screen_event(struct widget_instance *widget, short function, boolean *widget_deleted);	/* port/menu/settings_screens.h */
++boolean port_screen_event(struct widget_instance *widget, struct event_record *event, short function, boolean *widget_deleted);	/* port/menu/settings_screens.h */
++boolean port_ask_unlock(boolean campaign);
++extern boolean port_unlock_all;
 +void port_screen_input(struct widget_instance *list, short function);
  void ui_widgets_dispose(void);
 diff --git a/source/interface/ui_widget_event_handler_functions.c b/source/interface/ui_widget_event_handler_functions.c
-index e1d3aec3e15d48f91e6de37c53df916a10e3f9a4..e62ae74d9bacfb30e097f4c360a97cffebf84b9c 100644
+index e1d3aec3e15d48f91e6de37c53df916a10e3f9a4..6e4b449f2a8293bc9fdc957cf4fdc5fb7ae362de 100644
 --- a/source/interface/ui_widget_event_handler_functions.c
 +++ b/source/interface/ui_widget_event_handler_functions.c
 @@ -641,3 +641,7 @@ boolean ui_widget_event_handler_function_invoke(
@@ -823,7 +841,7 @@ index e1d3aec3e15d48f91e6de37c53df916a10e3f9a4..e62ae74d9bacfb30e097f4c360a97cff
 -	if (function >= 0 && function < NUMBEROF(event_handler_function_list))
 +	if (function >= 200)
 +	{
-+		success = port_screen_event(widget, function, widget_deleted);
++		success = port_screen_event(widget, event, function, widget_deleted);
 +	}
 +	else if (function >= 0 && function < NUMBEROF(event_handler_function_list))
  	{
@@ -833,8 +851,13 @@ index e1d3aec3e15d48f91e6de37c53df916a10e3f9a4..e62ae74d9bacfb30e097f4c360a97cff
  	}
 @@ -4713,2 +4718,3 @@ static boolean new_campaign_decision(
  					main_defer_map_map_change();
-+					main_copy_early(1);
++					if (!port_unlock_all) main_copy_early(1);	/* otherwise the player picks a level next */
  				}
+@@ -4802,3 +4808,3 @@ static boolean new_campaign_if_no_custom_player_profiles_exist(
+ 		success = FALSE;
+-		new_campaign_chosen(widget, event, widget_deleted);
++		if (!port_ask_unlock(TRUE)) new_campaign_chosen(widget, event, widget_deleted);
+ 	}
 diff --git a/source/interface/ui_widget_game_data_input_functions.c b/source/interface/ui_widget_game_data_input_functions.c
 index ec6a598d9198e8e1159b08de60f334de9f64c5c7..2a932b44132cd4a85320e19e0de6ab73f0549223 100644
 --- a/source/interface/ui_widget_game_data_input_functions.c

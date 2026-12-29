@@ -88,7 +88,9 @@ static int port_count_make(void)
 			{
 				float v = (y + .5f) / sy, u = (x + .5f) / sx - (H - v) * COUNT_SLANT - .5f, ax = fabsf(u - W * .5f) - W * .5f + 2.f,
 					  ay = fabsf(v - H * .5f) - H * .5f + 2.f, d, in, rim, ink = 0.f, a, b[3];
-				static float const top[3] = { 74.f, 146.f, 222.f }, low[3] = { 38.f, 92.f, 168.f }, line[3] = { 176.f, 216.f, 255.f };
+				/* the light the ammunition's plate adds, measured over sky and rock; 36% of what is behind it shows through */
+				static float const top[3] = { 30.f, 114.f, 199.f }, low[3] = { 36.f, 105.f, 176.f }, line[3] = { 160.f, 205.f, 245.f },
+								   word_color[3] = { 212.f, 236.f, 255.f };
 				d = (ax > 0.f && ay > 0.f ? 2.f - sqrtf(ax * ax + ay * ay) : 2.f - (ax > ay ? ax : ay)) *
 					sy; /* dots inside the rounded plate */
 				in = port_count_edge(d);
@@ -102,10 +104,10 @@ static int port_count_make(void)
 				{
 					b[k] = top[k] + (low[k] - top[k]) * v / H;
 					b[k] += (line[k] - b[k]) * rim;
-					b[k] += (242.f - b[k]) * ink;
+					b[k] = (b[k] + (word_color[k] - b[k]) * ink) * in + .5f;
 				}
-				a = in * (.78f + .17f * rim);
-				a += (1.f - a) * ink;
+				a = .64f + .36f * (rim > ink ? rim : ink);
+				a *= in;
 				dot = (unsigned long)(a * 255.f + .5f) << 24 | (unsigned long)b[0] << 16 | (unsigned long)b[1] << 8 | (unsigned long)b[2];
 			}
 			else if (y >= port_count.h && x < 5 * port_count.dw)
@@ -114,8 +116,9 @@ static int port_count_make(void)
 				{
 					float v = ((y - port_count.h) % port_count.dh + .5f) / sy,
 						  u = (x % port_count.dw + .5f) / sx - (10.6f - v) * COUNT_SLANT - .5f;
-					dot =
-						(unsigned long)(port_count_ink(digit[i], u - .8f, v - .8f, 5.6f, 9.f, .8f, sx, sy) * 255.f + .5f) << 24 | 0xf4faff;
+					float c = port_count_ink(digit[i], u - .8f, v - .8f, 5.6f, 9.f, .8f, sx, sy);
+					dot = (unsigned long)(c * 255.f + .5f) << 24 | (unsigned long)(c * 212.f + .5f) << 16 |
+						(unsigned long)(c * 236.f + .5f) << 8 | (unsigned long)(c * 255.f + .5f);
 				}
 			}
 			m[y * pitch / 4 + x] = dot;
