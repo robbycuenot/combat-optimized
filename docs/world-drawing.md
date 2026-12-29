@@ -114,11 +114,20 @@ If the next transparent group uses the same effect, only what differs is sent. F
 - **Why the result is the same:** a dot is dropped only if every colour it adds is 0.
 - **Measured** on the console in the dust of a grenade: 2.6 ms less chip time, no dot different.
 
-### Clouds in a small picture (off)
+### Clouds in a small picture
 
-**File:** `port/effects/cloud_layers.h`. Option `O_cloud_layers`, off by default.
+**File:** `port/effects/cloud_layers.h`. Option `O_cloud_layers`.
 
-Dust close to the player is a few small pictures drawn very large, many on top of each other. With this option they are gathered in a picture of 320x240 and laid over the scene once, but only in squares where the scene lies behind all of them. In dust this saved 5 to 7 ms of chip time on the console. The picture differs by up to about 10 of 255, so it stays off until that has been judged. `O_covered_effects` leaves out squares of soft smoke that the level hides. It is off too.
+Dust close to the player is a few small pictures drawn very large, many on top of each other. With this option they are gathered in a picture of 320x240 and laid over the scene once, but only in squares where the scene lies behind all of them. In dust this saved 5 to 7 ms of chip time on the console. The picture differs by up to about 10 of 255. `O_covered_effects` leaves out squares of soft smoke that the level hides. It is off.
+
+### Smoke groups in parts
+
+**File:** `port/effects/sprite_depths.h`. Option `O_sprite_depths`.
+
+- **Before:** soft smoke is looked at in squares of 32x32 dots (`O_smoke_depth`). A square was drawn the expensive way for the whole group as soon as one sprite of it came near the ground there. A few distant puffs that touch the ground made the near ones, which cover most of the picture, just as expensive.
+- **Change:** the group is cut into parts of sprites that follow each other. Each part has squares of its own. The order of the sprites stays.
+- **Why the result is the same:** in every dot the same sprites are drawn in the same order. The depth is still replaced wherever a sprite may come near something.
+- **Measured** on the console at 266 MHz: up to 3.9 ms less chip time in heavy smoke, .16 ms on average over the whole battle, no dot different in frozen pictures.
 
 ### Trails out of the picture
 

@@ -90,12 +90,14 @@ Particles, smoke and other effects.
 |---|---|
 | `port/effects/batched_particles.h` | All particles of one kind placed in one go |
 | `port/effects/black_dots.h` | Dots of added effects that add nothing are dropped |
-| `port/effects/cloud_layers.h` | Clouds of dust gathered in a small picture (off) |
+| `port/effects/cloud_layers.h` | Clouds of dust gathered in a small picture |
 | `port/effects/effect_run_options.h` | The switch for effect_runs.h |
 | `port/effects/effect_runs.h` | Small effects that follow one another share what is set for them |
+| `port/effects/layer_pairs.h` | The fire and the smoke of one puff in one pass (off) |
 | `port/effects/particle_update.h` | Moving particles: declarations and switch |
 | `port/effects/particle_update_step.h` | Moving particles, three axes at a time, collision only where possible |
 | `port/effects/smoke_depth.h` | Soft smoke drawn plainly where nothing is near it |
+| `port/effects/sprite_depths.h` | The same for parts of a group, so that one far puff does not make all of them expensive |
 | `port/effects/wind_batch.h` | Wind for many points in one go |
 
 ### `port/film`
