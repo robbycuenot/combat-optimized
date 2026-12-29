@@ -1154,7 +1154,7 @@ index a23d257cc0a46bc5eafcac5e90fad6e8d629f776..6e20d92334d59fededfa72383cec1895
 +		port_wait_note(WAIT_LOG_STABBED, wait_log, sound->samples.size, sound->cache_tag_index);
  		sound_cache_last_blown_time = system_milliseconds();
 diff --git a/source/cache/xbox_texture_cache.c b/source/cache/xbox_texture_cache.c
-index 3b184bb450ea8dd6ba04ccd8489b09304a1f6f9a..47faf82956ea2df3c318a16cb3ceb5ec2da37b26 100644
+index 3b184bb450ea8dd6ba04ccd8489b09304a1f6f9a..7a821a10718a0a10f47d0db447e0a3fc11bba681 100644
 --- a/source/cache/xbox_texture_cache.c
 +++ b/source/cache/xbox_texture_cache.c
 @@ -34,3 +34,6 @@ enum
@@ -1175,7 +1175,7 @@ index 3b184bb450ea8dd6ba04ccd8489b09304a1f6f9a..47faf82956ea2df3c318a16cb3ceb5ec
  /* ---------- macros */
 @@ -77,2 +85,4 @@ static void render_inverse_transform_screen_point(real_point2d const *screen_pos
  
-+static void softer_idle(void); static boolean softer_load(struct bitmap_data *bitmap);		/* port/memory/softer_textures.h */
++static void softer_idle(void); static boolean softer_load(struct bitmap_data *bitmap); static void softer_miss(struct bitmap_data const *bitmap), softer_miss_small(struct bitmap_data const *bitmap);		/* port/memory/softer_textures.h */
 +
  /* ---------- globals */
 @@ -86,2 +96,11 @@ boolean debug_texture_cache = FALSE;
@@ -1224,18 +1224,22 @@ index 3b184bb450ea8dd6ba04ccd8489b09304a1f6f9a..47faf82956ea2df3c318a16cb3ceb5ec
  	void *hardware_format = NULL;
 +	unsigned stall_from = STALL_NOW();
  
-@@ -193,3 +227,4 @@ void *_texture_cache_bitmap_get_hardware_format(
+@@ -193,3 +227,7 @@ void *_texture_cache_bitmap_get_hardware_format(
  		{
 -			texture_cache_start_loading_bitmap((struct bitmap_data *)bitmap, block);
-+			if (!texture_cache_start_loading_bitmap((struct bitmap_data *)bitmap, block) && block) softer_load((struct bitmap_data *)bitmap);
++			if (!texture_cache_start_loading_bitmap((struct bitmap_data *)bitmap, block))
++			{
++				if (block) softer_load((struct bitmap_data *)bitmap); else softer_miss_small(bitmap);	/* the HUD does not wait, it leaves out what is not there */
++			}
 +			early_group(bitmap);
  		}
-@@ -241,10 +276,22 @@ void *_texture_cache_bitmap_get_hardware_format(
+@@ -241,10 +279,23 @@ void *_texture_cache_bitmap_get_hardware_format(
  
 +	port_wait_note(STALL_TEXTURE, stall_from, bitmap->pixels_size, bitmap->tag_index);
 +
  	if (block && !hardware_format)
  	{
++		softer_miss(bitmap);
 +#ifndef PORT_PLAYER
 +		{ static void const *port_said[16]; static int port_said_n; int k; for (k = 0; k<16 && port_said[k]!=bitmap; k++); if (k==16) { port_said[port_said_n++&15] = bitmap; port_log("!texture memory full: %s, %d KB", tag_get_name(bitmap->tag_index), bitmap->pixels_size>>10); } }
 +#endif
@@ -1254,11 +1258,11 @@ index 3b184bb450ea8dd6ba04ccd8489b09304a1f6f9a..47faf82956ea2df3c318a16cb3ceb5ec
 +#endif
 +			if (!(port_opt[O_quiet_disk] & 1)) lruv_debug_to_file(	/* the original reads its game from a disc and never can write this file; here it is on the disk */
  				"d:\\stabbed.txt",
-@@ -255,2 +302,3 @@ void *_texture_cache_bitmap_get_hardware_format(
+@@ -255,2 +306,3 @@ void *_texture_cache_bitmap_get_hardware_format(
  				texture_cache_name_block_proc);
 +			port_wait_note(WAIT_LOG_STABBED, wait_log, bitmap->pixels_size, bitmap->tag_index);
  			last_stabbed_time = system_milliseconds();
-@@ -265,2 +313,157 @@ void *_texture_cache_bitmap_get_hardware_format(
+@@ -265,2 +317,157 @@ void *_texture_cache_bitmap_get_hardware_format(
  
 +/* 2,900 times in a step and its two pictures, and all but never anything else: the texture is there and ready */
 +void *_texture_cache_bitmap_get_hardware_format(
@@ -1416,12 +1420,12 @@ index 3b184bb450ea8dd6ba04ccd8489b09304a1f6f9a..47faf82956ea2df3c318a16cb3ceb5ec
 +}
 +
  void *texture_cache_steal_memory(
-@@ -269,3 +472,3 @@ void *texture_cache_steal_memory(
+@@ -269,3 +476,3 @@ void *texture_cache_steal_memory(
  	long stolen_page_count = size / TEXTURE_CACHE_PAGE_SIZE + 1;
 -	long remaining_page_count = TEXTURE_CACHE_PAGE_COUNT - 2 * TEXTURE_CACHE_STOLEN_MEMORY_GUARD_SIZE / TEXTURE_CACHE_PAGE_SIZE - stolen_page_count;
 +	long remaining_page_count = port_texture_pages - 2 * TEXTURE_CACHE_STOLEN_MEMORY_GUARD_SIZE / TEXTURE_CACHE_PAGE_SIZE - stolen_page_count;
  	char *lower_guard_address = (char *)physical_memory_get_texture_cache_base_address() + (remaining_page_count << TEXTURE_CACHE_PAGE_SIZE_BITS);
-@@ -278,3 +481,25 @@ void *texture_cache_steal_memory(
+@@ -278,3 +485,25 @@ void *texture_cache_steal_memory(
  
 -	lruv_resize(xbox_texture_cache_globals.cache, remaining_page_count);
 +	/* lent twice, both would write to the same memory (a film is playing and the copy of a map starts) */
@@ -1448,7 +1452,7 @@ index 3b184bb450ea8dd6ba04ccd8489b09304a1f6f9a..47faf82956ea2df3c318a16cb3ceb5ec
 +	texmem_leave(0);
 +	lruv_resize(xbox_texture_cache_globals.cache, remaining_page_count * PORT_SMALL_PAGES);
  	XPhysicalProtect(stolen_address, stolen_size, PAGE_READWRITE);
-@@ -292,8 +517,16 @@ void texture_cache_return_memory(
+@@ -292,8 +521,16 @@ void texture_cache_return_memory(
  
 -	lruv_resize(xbox_texture_cache_globals.cache, TEXTURE_CACHE_PAGE_COUNT);
 +	if (port_depth_lent)
@@ -1467,7 +1471,7 @@ index 3b184bb450ea8dd6ba04ccd8489b09304a1f6f9a..47faf82956ea2df3c318a16cb3ceb5ec
  	xbox_texture_cache_globals.stolen_memory = FALSE;
 +	texmem_enter();
  
-@@ -305,5 +538,8 @@ void texture_cache_flush(
+@@ -305,5 +542,8 @@ void texture_cache_flush(
  {
 +	port_stall_finish();	/* its copies lie here */
  	IDirect3DDevice8_KickPushBuffer(global_d3d_device);
@@ -1476,12 +1480,12 @@ index 3b184bb450ea8dd6ba04ccd8489b09304a1f6f9a..47faf82956ea2df3c318a16cb3ceb5ec
  	lruv_flush(xbox_texture_cache_globals.cache);
 +	texmem_enter();
  
-@@ -325,3 +561,3 @@ static void texture_cache_delete_block_proc(
+@@ -325,3 +565,3 @@ static void texture_cache_delete_block_proc(
  
 -	while (texture_cache_locked_block_proc(block_index));
 +	{ unsigned stall_from = STALL_NOW(); while (texture_cache_locked_block_proc(block_index)) if (port_opt[O_ordered_reads]) SwitchToThread(); port_wait_note(STALL_TEXTURE_FREE, stall_from, texture->bitmap->pixels_size, texture->bitmap->tag_index); }
  
-@@ -349,3 +585,22 @@ static boolean texture_cache_start_loading_bitmap(
+@@ -349,3 +589,22 @@ static boolean texture_cache_start_loading_bitmap(
  	long cache_block_index;
 -	long size = rasterizer_xbox_bitmap_get_pixel_data_size(bitmap);
 +	long size;
@@ -1505,12 +1509,12 @@ index 3b184bb450ea8dd6ba04ccd8489b09304a1f6f9a..47faf82956ea2df3c318a16cb3ceb5ec
 +	}
 +	size = rasterizer_xbox_bitmap_get_pixel_data_size(bitmap);
  
-@@ -356,3 +611,3 @@ static boolean texture_cache_start_loading_bitmap(
+@@ -356,3 +615,3 @@ static boolean texture_cache_start_loading_bitmap(
  	{
 -		char *base_address = (char *)xbox_texture_cache_globals.base_address + lruv_block_get_address(xbox_texture_cache_globals.cache, cache_block_index);
 +		char *base_address = texmem_address(lruv_block_get_address(xbox_texture_cache_globals.cache, cache_block_index));
  		long new_texture_index = datum_new_at_index(xbox_texture_cache_globals.textures, cache_block_index);
-@@ -667 +922,3 @@ static void render_inverse_transform_screen_point(
+@@ -667 +926,3 @@ static void render_inverse_transform_screen_point(
  }
 +
 +#include "port/test/texture_pieces_test.h"

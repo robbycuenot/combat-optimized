@@ -2,6 +2,17 @@
 
 Releases are numbered 0.x.0 while this is being tested; x is the number of the build. The game shows this number under SETTINGS, ABOUT; up to 0.83.1 it showed r83 for 0.83.0. A release that only repairs one counts up the last number (r83.1 is 0.83.1). 0.83.0 is described in comparison with the original game. Details and measurements are in [docs/overview.md](docs/overview.md).
 
+## Next
+
+### New
+
+- DISPLAY SETTINGS in the pause menu of matches: split screen and system link, in the player's own part of the screen. The match goes on meanwhile, and one player at a time can have the page open. A new resolution or shape needs a restart, and then this console leaves the match
+- FIELD OF VIEW: 70 as in the original, 80, 90 or 100. It counts in first person and in vehicles; scopes and cutscenes stay as they were
+
+### Fixed
+
+- 1080P: parts of the HUD and of the pause menu could be missing for a while in places with many textures. One large texture is made softer instead
+
 ## 0.91.0 (test release)
 
 ### New

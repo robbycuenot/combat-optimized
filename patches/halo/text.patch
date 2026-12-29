@@ -15,7 +15,7 @@ index 175893d5461fd3890393a14118fbb3634330dc52..3a675a5a5bb28f9a5fcf28064232d957
  
 -#define unicode_string_list_definition_get(index) ((struct unicode_string_list_group_header *)tag_get(UNICODE_STRING_LISTS_GROUP_TAG, (index))) /* fake name */
 +/* menu pieces made in memory have tag numbers of their own: port/menu/settings_screens.h */
-+enum { PORT_TAG_BASE = 0x7EAD0000, PORT_TAGS = 128 };
++enum { PORT_TAG_BASE = 0x7EAD0000, PORT_TAGS = 136 };
 +extern void *port_tag_table[PORT_TAGS];
 +#define port_is_tag(index) ((unsigned long)(index) - PORT_TAG_BASE < PORT_TAGS)
 +#define port_tag(group, index) (port_is_tag(index) ? port_tag_table[(index) - PORT_TAG_BASE] : tag_get(group, index))

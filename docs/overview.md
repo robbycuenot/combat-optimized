@@ -123,7 +123,7 @@ One line for each change. The last column leads to the full description.
 | Idle tables | In memory all the time | Their pages are given back | Exact | 124 KB | `O_idle_pages` | `port/memory/idle_pages.h` | [details](memory-and-disk.md#tables-that-give-their-pages-back-o_idle_pages-default-3) |
 | Texture pages | 16 KB | 4 KB | Exact | about 12 % less for the same textures | – | `source/cache/xbox_texture_cache.c` | [details](memory-and-disk.md#smaller-pages) |
 | Texture cache | One block | Several pieces | Exact | 3,740 KB more on b30 | `O_texture_pieces` | `port/memory/texture_pieces.h` | [details](memory-and-disk.md#a-cache-made-of-several-pieces-o_texture_pieces-default-3) |
-| Full texture cache | Striped stand-in | The texture itself, softer for a while | Agreed | – | `O_softer_textures` | `port/memory/softer_textures.h` | [details](memory-and-disk.md#when-the-cache-is-full-o_softer_textures-default-1) |
+| Full texture cache | Striped stand-in | The texture itself, softer for a while | Agreed | – | `O_softer_textures` | `port/memory/softer_textures.h` | [details](memory-and-disk.md#when-the-cache-is-full-o_softer_textures-default-3) |
 | Page tables | 4 KB pages | 4 MB pages where possible | Exact | – | `O_large_pages` | `port/system/frame.c` | [details](memory-and-disk.md#large-pages-o_large_pages-default-1) |
 | Rarely used code | Built for speed | Built small, by a profile | Exact | about 180 KB | – | `build/build.py` | [details](build-and-patcher.md#the-steps) |
 | Code of the game step | Built for speed | Built small | Exact | 36 KB with the present profile | – | `build/build.py` | [details](build-and-patcher.md#the-steps) |

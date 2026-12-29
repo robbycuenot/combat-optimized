@@ -11,7 +11,7 @@ Words used here:
 - **Player build**: compiled with `PORT_PLAYER`. It has no debug link and no test player. Things marked *test build* are not in it.
 
 ## 1. Settings
-The settings are in the main menu under SETTINGS, DISPLAY SETTINGS. ABOUT, next to it, shows the version of the build (`port/system/version.h`). In the campaign, SETTINGS in the pause menu opens the same page without the film.
+The settings are in the main menu under SETTINGS, DISPLAY SETTINGS. ABOUT, next to it, shows the version of the build (`port/system/version.h`). In a level or a match, SETTINGS in the pause menu opens the same page without the film.
 
 | Setting | Choices | Default for players | Takes effect |
 |---|---|---|---|
@@ -22,14 +22,17 @@ The settings are in the main menu under SETTINGS, DISPLAY SETTINGS. ABOUT, next 
 | DETAIL | FULL, DYNAMIC, REDUCED | FULL | at once |
 | SMOKE | FULL, LIGHT | FULL | at once |
 | GRAPHICS CHIP | 233 MHZ, 266 MHZ | 233 MHZ, the original speed | at once |
+| FIELD OF VIEW | 70, 80, 90, 100 | 70, the original | at once |
 | ENHANCED INTRO | OFF, ON | OFF | at the next start; made first if needed |
 
 - DYNAMIC lowers the shading detail for a moment when the frame rate would be missed. REDUCED does so always for a fixed set of drawing steps. "Coarser" means that 2x2 dots share one shading result, while edges and depth keep every dot.
 - At 1080 lines only 15 and 30 can be chosen, because the output takes 30 pictures per second and 20 would not come out even. The choice for the other resolutions is kept.
-- The file is `E:\halo-display.cfg`: a mark, a count of 7, then nine whole numbers. The count stays 7 so that older builds can still read the file. A value outside its range is ignored.
+- The file is `E:\halo-display.cfg`: a mark, a count of 7, then ten whole numbers. The count stays 7 so that older builds can still read the file. A value outside its range is ignored.
 - A restart starts the same program file again. Before that the chip's clock is put back, a level copy that is under way is ended, and a checkpoint that is still being written is finished.
 - **A restart from inside a level** first stores the last checkpoint in the player's profile, exactly as SAVE AND QUIT does, so CAMPAIGN goes on from there. A level played by two is never stored, in the original either; the question says so.
 - **The pause menu's page** cannot use the main menu's pieces, because a level's file has none of them. It is made in memory from the pause menu's own box, bar and letters. In split screen it is laid out for half the height.
+- **In a match** (split screen, system link) every player has a pause menu of their own, and the game goes on behind it. The page is laid out for a whole, a half or a quarter of the screen when it is opened. There is one page and one set of choices, so a second player is turned away while it is open. The levels of matches have fewer menu pieces than those of the campaign; the page and the question are made from what is there. A restart first leaves the match as LEAVE GAME does, so the other consoles know. System link was not tried with a second console.
+- **FIELD OF VIEW** is counted as the game counts it: 70 is its own number for the Master Chief, and a 16:9 picture shows more to the sides at each of them. It changes the first person view, the view behind a vehicle and the one after a death. Through a scope everything is as large as ever, and cutscenes keep their cameras. The game itself allows 90 at most; the limit is 120 now (`source/camera/observer.h`). At 110 the ends of the arms can be seen, so 100 is the widest.
 - **Resetting with the buttons** (`port_settings_rescue`): BACK and the right stick pressed in, held for 5 seconds. Up to 0.84.1 it was both sticks. The game uses each of the two (scores, scope), but nobody holds both for that long. It is looked for whenever the controllers are read, so it also works during the intro film. Everything goes back: 480P, 4:3 DIRECT, 60 FPS, full detail, the original chip speed, the original film. 4:3 rather than 16:9, because 16:9 can be the 854x480 mode, which not every television knows. The first start uses the same shape for that reason. In a level the progress since the last SAVE AND QUIT is lost.
 
 Files: `port/menu/display_settings.c`, `port/menu/settings_screens.h` (menu pages), `port/menu/settings_panel.h` (pause menu), `port/system/port.h` (names of the settings).
@@ -71,7 +74,7 @@ All modes but the original one need an HD (component) cable, and the matching mo
 - The console's own 1080 mode is interlaced. Stellar's setting "Force 1080p30" sends it as 30 whole pictures per second. That is the most there can be, and a picture that is late waits for the next of the 30, so the rate drops from 30 to 15.
 - There is one screen buffer with 16-bit colour (`O_one_screen_1080`). The game draws into a 32-bit picture of its own, which is copied to the screen behind the refresh, so nothing tears. A second screen buffer would take 4 MB that textures need.
 - The chip shows a few dots from after the end of the buffer in the top line. That memory is kept black.
-- Textures have less room than at other resolutions. In places with many of them pieces of the HUD and of the pause menu can be missing for a while: seen inside the escape pod at the start of the level "Halo", right again outside.
+- Textures have less room than at other resolutions, so large ones are softer in places with many of them. See [when the cache is full](memory-and-disk.md#when-the-cache-is-full-o_softer_textures-default-3).
 - Options exist to draw fewer dots and stretch them (`O_narrow_1080`).
 
 ## 3. Showing the picture

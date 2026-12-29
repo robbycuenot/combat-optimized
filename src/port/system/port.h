@@ -188,7 +188,7 @@ enum port_option {
 	O_quiet_disk, /* 1 no d:\\stabbed.txt, 2 lines of the log to the disk only while the game reads nothing */
 	O_sharp_pictures, /* HUD at 540 and 720 lines: 1 meters with a smooth shape, 2 pictures redrawn at the size of the screen, 4 letters
 	                     too: port/hud/sharp_shapes_draw.h */
-	O_softer_textures, /* texture memory full: load a texture without its finest levels: port/memory/softer_textures.h */
+	O_softer_textures, /* texture memory full: 1 load a texture without its finest levels, 2 a large one gives way to what found no place: port/memory/softer_textures.h */
 	O_early_level_copy, /* a level that is not in the cache is copied behind the menu: 1 from the choice of the level on, 2 while the menu
 	                       fades out: main_copy_early */
 	O_level_cache, /* levels of the campaign are kept in D:\\cache: port/disk/level_cache.h */
@@ -224,6 +224,7 @@ enum port_option {
 	O_flat_mirrors, /* reflections on bumpy walls: direction worked out in the corners, not in every dot. Not the same picture: rasterizer_xbox_environment.c */
 	O_one_screen_1080, /* start only: 1920x1080 with one 16-bit screen buffer, copied to behind the refresh: output.h */
 	O_slow_rate, /* 20 or 15: that many pictures per second as the target, with O_draw_60 = 0. 0: 30 */
+	O_test_pads, /* test: bits 0 to 3 controllers that are only pretended, bits 4 to 7 who gets the first one's buttons: input_xbox.c */
 	NUMBER_OF_PORT_OPTIONS
 };
 /* pictures lie between two steps of the game: at 60, and at 20, where every second one falls halfway */
@@ -297,6 +298,7 @@ enum {
 	S_clock,
 	S_trial,
 	S_film, /* the intro film: 0 the original, 1 enhanced */
+	S_fov, /* how wide the view is: 0 the original 70, then 80, 90, 100 */
 	PORT_SETTINGS
 }; /* display_settings.c, the player's display settings */
 #ifdef __cplusplus
@@ -307,6 +309,8 @@ extern int port_mhz; /* frame.c: clocks of the processor in a microsecond */
 void port_refresh_measure(long count); /* frame.c: how often a second the screen really takes a picture, 60 or 30 */
 extern int port_set[PORT_SETTINGS], port_running[2], port_out_w, port_out_h, port_screen_w, port_side;
 extern float port_wide;
+extern float port_view_wider; /* the player's field of view: how many times wider the picture's half is than at 70 */
+#define PORT_VIEW(angle) (port_view_wider == 1.f ? (angle) : 2.f * arctangent(tangent((angle) * .5f) * port_view_wider, 1.f))
 extern float port_letter_lean, port_letter_base, port_letter_shift; /* the next letters: how much they lean, from which line, and how far to the right */
 extern int port_hd;
 int port_size_shown(void);

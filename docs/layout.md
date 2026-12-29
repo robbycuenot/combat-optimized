@@ -272,6 +272,7 @@ Drawing the level, lights, shadows and fog.
 | `source/bitmaps` | `bitmap_drawing.c`, `bitmap_group.c` |
 | `source/bungie_net` | `network/transport_endpoint_winsock.c` |
 | `source/cache` | `cache_files.c`, `cache_files_decompress_windows.c`, `cache_files_windows.c`, `physical_memory_map.c`, `xbox_sound_cache.c`, `xbox_texture_cache.c` |
+| `source/camera` | `dead_camera.c`, `following_camera.c`, `observer.c`, `observer.h` |
 | `source/cseries` | `cseries.h`, `errors.c` |
 | `source/cutscene` | `cinematics.c` |
 | `source/effects` | `contrails.c`, `decals.c`, `particle_systems.c`, `particles.c`, `weather_particle_systems.c` |

@@ -76,11 +76,12 @@ The original hands out 16 KB at a time and wastes the end of the last page. With
 - **Limits:** the pieces must be given back before a new level loads or the section changes. The game then waits until the chip is idle and reads those textures again. Films and the copying of maps take the pieces out for that time.
 - **Files:** `port/memory/texture_pieces.h`, `port/memory/texture_pieces_code.h`. `port/test/texture_pieces_test.h` is for offline tests only.
 
-### When the cache is full (`O_softer_textures`, default 1)
+### When the cache is full (`O_softer_textures`, default 3)
 
 - **Original:** a texture without room is drawn as a striped stand-in.
 - **Now:** it is loaded without its finest level, or without two, which takes a quarter or a sixteenth of the room. As soon as there is room, the whole texture is read in the background and takes over.
 - **What differs:** a texture may look soft for a moment. This is an agreed difference. Textures under 64 dots stay as in the original.
+- **What has no smaller level** (bit 2), such as the pieces of the HUD and of the menus: they are drawn last, when every texture is in use, and were missing as long as the view stayed. Now each picture notes what was missing. Before the next one, one large texture is loaded again without its finest level and the missing piece gets the place. Seen in the escape pod at the start of the level "Halo" at 1080 lines when the cutscene is skipped at once: ammunition, shield bar and the pause menu's box were gone before, all are there now.
 - **File:** `port/memory/softer_textures.h`.
 
 ### A third picture buffer (`O_third_buffer`, default 225; `O_two_corner_buffers`, default 1)

@@ -13,10 +13,45 @@ index ae37869bf3668fb95ce570e16d61a1d6e7afda1c..5d5a3359fa5e9739f78e53ef4b172406
 +		if (device_change_flags && !(port_intro_film && bink_playback_active()) &&
  			(system_milliseconds() - input_abstraction_globals.device_enumeration_startup_timer >= 2*MILLISECONDS_PER_SECOND ||
 diff --git a/source/input/input_xbox.c b/source/input/input_xbox.c
-index 972e9e6b371ec85bba604ac2a5b8640dff745cfb..aa0bcc252cf7b337b7ede7c0743773cce46c8086 100644
+index 972e9e6b371ec85bba604ac2a5b8640dff745cfb..9565976549bc47eaf15f17156ea64d4dcda498fa 100644
 --- a/source/input/input_xbox.c
 +++ b/source/input/input_xbox.c
-@@ -983,2 +983,15 @@ static void input_update_gamepads(
+@@ -13,2 +13,3 @@ INPUT_XBOX.C
+ #include "player_ui.h"
++#include "port/system/port.h"
+ 
+@@ -709,2 +710,14 @@ boolean input_mouse_button_is_down(
+ 
++#ifndef PORT_PLAYER
++static short port_real_pad(	/* the first that is really there */
++	void)
++{
++	short gamepad_index;
++
++	for (gamepad_index = 0; gamepad_index < MAXIMUM_GAMEPADS - 1 && !input_globals.gamepad_handles[gamepad_index]; gamepad_index++);
++
++	return gamepad_index;
++}
++#endif
++
+ boolean input_has_gamepad(
+@@ -714,2 +727,5 @@ boolean input_has_gamepad(
+ 
++#ifndef PORT_PLAYER
++	if (port_opt[O_test_pads]) return port_opt[O_test_pads] >> gamepad_index & 1;
++#endif
+ 	return input_globals.gamepad_handles[gamepad_index] != NULL;
+@@ -724,2 +740,9 @@ const struct gamepad_state *input_get_gamepad_state(
+ 
++#ifndef PORT_PLAYER
++	if (port_opt[O_test_pads])
++	{
++		if (!input_has_gamepad(gamepad_index)) return NULL;
++		return port_opt[O_test_pads] >> 4 >> gamepad_index & 1 && !input_globals.suppressed ? &input_globals.gamepads[port_real_pad()] : &input_globals.suppressed_gamepad;
++	}
++#endif
+ 	if (input_globals.gamepad_handles[gamepad_index])
+@@ -983,2 +1006,15 @@ static void input_update_gamepads(
  
 +	{
 +		extern void port_settings_rescue(int held); boolean held = FALSE;

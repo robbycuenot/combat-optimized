@@ -103,7 +103,7 @@ Nobody needs to change these. Set to 0 in a test build they show the old way, fo
 | `O_texture_pieces` | 3 | before a level loads: free pieces of memory for textures |
 | `O_quiet_disk` | 1 | sum: 1 no `stabbed.txt`, 2 the log is only written while nothing is read (off) |
 | `O_sharp_pictures` | 15 | 1 meters, 2 HUD pictures, 4 letters, 8 menu pictures |
-| `O_softer_textures` | 1 | softer textures when the memory is full |
+| `O_softer_textures` | 3 | when the memory is full: 1 softer textures, 2 a large one gives way to a picture of the HUD or a menu that found no room |
 | `O_level_cache` | 1 | unpacked campaign levels are kept in `cache` beside the game |
 | `O_merged_unlit_masks` | 1 | the reflection mask is joined also on walls no highlight reaches |
 | `O_idle_pages` | 3 | start only; bits: 1 our menus' tables only in memory while a menu can open, 2 the list for limp bodies on the stack, 4 textures get what that saves (off) |

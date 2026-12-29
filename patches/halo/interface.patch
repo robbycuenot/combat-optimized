@@ -776,7 +776,7 @@ index 95ed150c7b32e164110f6e5b63305f7a396f4b17..4fa2b3b94d2d2882e6a7a66c00659889
 +			{ extern void port_terminal_said(char const *); port_terminal_said(line->buffer); }
  #ifdef DEBUG
 diff --git a/source/interface/ui_widget.c b/source/interface/ui_widget.c
-index e9aeb20d31f7463a68912ec7f92855c06c5de75f..c91e625fdab2e55a6124039ad09c4e9fc2668028 100644
+index e9aeb20d31f7463a68912ec7f92855c06c5de75f..2fa77b1dd3356dbd8d8cdfd386aae31a063042fd 100644
 --- a/source/interface/ui_widget.c
 +++ b/source/interface/ui_widget.c
 @@ -493,2 +493,3 @@ struct widget_instance *ui_widget_load_by_name_or_tag(
@@ -813,11 +813,20 @@ index e9aeb20d31f7463a68912ec7f92855c06c5de75f..c91e625fdab2e55a6124039ad09c4e9f
 +		port_screen_draw(widget, offset);
 +
  		switch (widget->widget_type)
-@@ -4903,2 +4912,7 @@ static boolean ui_check_for_pause_game(
+@@ -4860,2 +4869,3 @@ static boolean ui_check_for_pause_game(
+ 					network_game_client_get_machine_index(client);
++					port_pause_make(PORT_PAUSE_MATCH);
+ 
+@@ -4897,3 +4907,3 @@ static boolean ui_check_for_pause_game(
+ 				{
+-					ui_widget_delete(widget_globals.active_widgets[(short)gamepad_index]);
++					ui_widgets_close_all_for_local_player((short)gamepad_index);	/* the pages of our settings know the way back */
+ 				}
+@@ -4903,2 +4913,7 @@ static boolean ui_check_for_pause_game(
  		{
 +			if (!game_time_get_paused())
 +			{
-+				port_pause_make(local_player_count == 2);
++				port_pause_make(local_player_count == 2 ? PORT_PAUSE_HALF : PORT_PAUSE_ALONE);
 +			}
 +
  			switch (local_player_count)

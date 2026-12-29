@@ -2,6 +2,7 @@
    sixteenth of the place, only softer. Before, the game's striped stand-in was drawn. As soon as there is a place where nothing was drawn
    for two seconds, the whole texture is read beside it, without waiting, and takes over. Part of cache/xbox_texture_cache.c. Its descriptor
    always says what the whole texture is; only the loaded one is smaller. */
+#define SOFTER_CAN(bitmap) ((bitmap)->mipmap_count > 1 && MIN((bitmap)->width, (bitmap)->height) >= 64)
 enum { SOFTER_KEPT = 128 };
 static struct softer_texture {
 	struct bitmap_data *bitmap; /* NULL: free as soon as copy has no block */
@@ -10,7 +11,19 @@ static struct softer_texture {
 	struct bitmap_data copy; /* first the whole texture on its way, after the exchange the small one, until its place is needed */
 } softer[SOFTER_KEPT];
 extern int port_pictures, hud_sharp_rest;
-int softer_made, softer_whole;
+int softer_made, softer_whole, softer_gave_way;
+/* What was drawn without its texture in this picture. Pieces of the HUD and of the menus come last, when every texture is in use, and have no
+   smaller level to load instead: without this they were missing as long as the view stayed */
+enum { SOFTER_MISSING = 32 };
+static struct bitmap_data const *softer_missing[SOFTER_MISSING];
+static int softer_missed;
+static void softer_miss(struct bitmap_data const *bitmap)
+{
+	int i;
+	for (i = 0; i < softer_missed; i++)
+		if (softer_missing[i] == bitmap) return;
+	if (softer_missed < SOFTER_MISSING) softer_missing[softer_missed++] = bitmap;
+}
 
 /* the texture without its finest level(s), read at once; FALSE: not even that fits, or it has no smaller one */
 static boolean softer_load(struct bitmap_data *bitmap)
@@ -30,7 +43,7 @@ static boolean softer_load(struct bitmap_data *bitmap)
 		}
 	if (!e) return FALSE;
 	hud_sharp_rest = port_pictures + 1200; /* the redrawn pictures of the HUD make room */
-	for (k = 0; k < (PORT_1080 ? 4 : 2) && !loaded && bitmap->mipmap_count > 1 && MIN(bitmap->width, bitmap->height) >= 64; k++)
+	for (k = 0; k < (PORT_1080 ? 4 : 2) && !loaded && SOFTER_CAN(bitmap); k++)
 	{
 		long finest = bitmap_mipmap_get_pixel_data_size(bitmap, 0);
 
@@ -88,12 +101,59 @@ boolean port_texture_readable(struct bitmap_data **asked, struct bitmap_data *ro
 	return TRUE;
 }
 
+/* asked for without waiting: only what has no smaller level, the rest is loaded smaller when it is drawn */
+static void softer_miss_small(struct bitmap_data const *bitmap)
+{
+	if (!SOFTER_CAN(bitmap)) softer_miss(bitmap);
+}
+/* between two pictures: one large texture is read again without its finest level, and its place is there for what was missing. The smallest that
+   is enough, else the largest there is; then the next picture asks again */
+static void softer_give_way(void)
+{
+	struct data_iterator iterator;
+	struct texture_datum *texture;
+	struct bitmap_data *best = NULL;
+	long wanted = 0, most = 0;
+	int i;
+
+	for (i = 0; i < softer_missed; i++)
+		if (softer_missing[i]->cache_block_index == NONE) wanted += softer_missing[i]->pixels_size + 4095 & ~4095;
+	softer_missed = 0;
+	if (!wanted || !(port_opt[O_softer_textures] & 2) || xbox_texture_cache_globals.stolen_memory || port_loan_count) return;
+	data_iterator_new(&iterator, xbox_texture_cache_globals.textures);
+	while ((texture = data_iterator_next(&iterator)))
+	{
+		struct bitmap_data *bitmap = texture->bitmap;
+		long finest;
+
+		if (!texture->available || !texture->postprocessed || !bitmap || bitmap->type != _bitmap_type_2d ||
+			TEST_FLAG(bitmap->flags, _bitmap_linear_bit) || bitmap->mipmap_count < 2 || MIN(bitmap->width, bitmap->height) < 128)
+			continue;
+		finest = bitmap_mipmap_get_pixel_data_size(bitmap, 0);
+		if (finest & 511) continue;
+		for (i = 0; i < SOFTER_KEPT && softer[i].bitmap != bitmap && &softer[i].copy != bitmap; i++);
+		if (i < SOFTER_KEPT) continue; /* small already */
+		if (best && (most >= wanted ? finest < wanted || finest >= most : finest <= most)) continue;
+		best = bitmap;
+		most = finest;
+	}
+	if (!best) return;
+	port_texture_let_go();
+	lruv_block_delete(xbox_texture_cache_globals.cache, best->cache_block_index);
+	softer_load(best);
+	softer_gave_way++;
+#ifndef PORT_PLAYER
+	port_log("!texture memory full: %d KB missing, %d KB from %s", (int)(wanted >> 10), (int)(most >> 10), tag_get_name(best->tag_index));
+#endif
+}
+
 /* once in every picture */
 static void softer_idle(void)
 {
 	static int when;
 	int i, busy = FALSE;
 
+	softer_give_way();
 	for (i = 0; i < SOFTER_KEPT; i++)
 	{
 		struct softer_texture *e = &softer[i];
@@ -144,6 +204,7 @@ static void softer_idle(void)
 void softer_forget(void) /* another level */
 {
 	int i;
+	softer_missed = 0;
 	for (i = 0; i < SOFTER_KEPT; i++)
 	{
 		softer[i].bitmap = NULL;

@@ -8,10 +8,11 @@
 #define PORT_MP PORT_MM "multiplayer_type_select\\"
 #define PORT_PE PORT_MM "settings_select\\player_setup\\player_profile_edit\\"
 enum {
-	PORT_ROWS = 8,
+	PORT_ROWS = 9,
 	PORT_EVENT_CREATED = 200,
 	PORT_EVENT_ACCEPT,
 	PORT_EVENT_RESTART,
+	PORT_EVENT_PANEL,
 	PORT_EVENT_SETUP_CREATED,
 	PORT_EVENT_SETUP_START,
 	PORT_EVENT_NOTHING,
@@ -122,9 +123,9 @@ void *port_tag_table[PORT_TAGS];
 static struct __declspec(align(4096)) {
 	struct ui_widget_definition widget[PORT_WIDGETS];
 	struct unicode_string_list_group_header list[PORT_TAGS_USED - PORT_WIDGETS];
-	struct unicode_string_list_string_reference ref[140];
-	wchar_t text[6100];
-	struct child_widget_reference child[124];
+	struct unicode_string_list_string_reference ref[160];
+	wchar_t text[6800];
+	struct child_widget_reference child[136];
 	struct event_handler_reference event[60];
 	struct game_data_input_reference input[3];
 	struct port_note { /* a piece of the release notes: letters of one kind on one line, or something drawn */
@@ -178,7 +179,7 @@ static char const *const port_text_version[] = { "COMBAT-OPTIMIZED",
 	"\rStellar display modes by MakeMHz / LoveMHz.",
 	NULL };
 static char const *const port_text_labels[] = {
-	"RESOLUTION:", "SHAPE:", "FRAME COUNTER:", "TARGET FRAME RATE:", "DETAIL:", "SMOKE:", "GRAPHICS CHIP:", "ENHANCED INTRO:", NULL
+	"RESOLUTION:", "SHAPE:", "FRAME COUNTER:", "TARGET FRAME RATE:", "DETAIL:", "SMOKE:", "GRAPHICS CHIP:", "FIELD OF VIEW:", "ENHANCED INTRO:", NULL
 };
 #define PORT_IS_1080(choice) ((choice) == 0)
 enum { PORT_SIZES = 4 };
@@ -186,6 +187,7 @@ enum { PORT_SIZES = 4 };
 #define PORT_TEXT_720 "Note: lock to 30FPS for\rthe most consistent gameplay experience."
 #define PORT_TEXT_540 "Perfect integer scaling for 1080p / 4K TVs."
 #define PORT_TEXT_480 "The recommended setting for\rconsistent 60FPS gameplay."
+#define PORT_TEXT_FOV "Shows more to the sides, all of it smaller.\rScopes and cutscenes stay as they were."
 #define PORT_TEXT_FILM \
 	"The film before the menu, as it always was.", \
 		"Frame-interpolated and upscaled\rintro video.",
@@ -201,15 +203,17 @@ static char const *const port_text_help[] = {
 	"Always full detail.\rCan slow down in big fights.", "Full detail, but coarser for a moment\rwhen it would miss the target frame rate.",
 	"Coarser shading all the time.\rThe steadiest frame rate.", "All of the smoke.", "Thinner smoke. Faster in big fights.",
 	"The original speed.", "Overclocked GPU. Thermal paste\rreplacement recommended before use.",
+	"The original field of view.", PORT_TEXT_FOV, PORT_TEXT_FOV, PORT_TEXT_FOV,
 	PORT_TEXT_FILM "The most 1080p allows.\rDrops to 15 when a picture is late.", NULL
 };
 static char const *const port_text_ask[] = { "The game must restart\rto make this change.\rRestart now?", NULL };
 static char const *const port_text_hint[] = {
-	"No picture after that? Hold BACK and press the right stick in\rfor 5 seconds to reset these settings.", NULL
+	"No picture after that? Hold BACK and press the right stick in\rfor 5 seconds to reset these settings.",
+	"No picture? Hold BACK and the\rright stick in for 5 seconds.", NULL
 };
 static char const *const port_text_choice[PORT_ROWS][6] = { { "1080P", "720P", "540P", "480P", NULL },
 	{ "16:9", "4:3 BARS", "4:3 DIRECT", NULL }, { "OFF", "ON", NULL }, { "15 FPS", "20 FPS", "30 FPS", "60 FPS", NULL }, { "FULL", "DYNAMIC", "REDUCED", NULL },
-	{ "FULL", "LIGHT", NULL }, { "233 MHZ", "266 MHZ", NULL }, { "OFF", "ON", NULL } };
+	{ "FULL", "LIGHT", NULL }, { "233 MHZ", "266 MHZ", NULL }, { "70", "80", "90", "100", NULL }, { "OFF", "ON", NULL } };
 
 /* ---- the setup before the first menu, port/menu/first_start.c */
 extern int port_first_start_holds;
@@ -239,7 +243,7 @@ static char const *const port_text_work[] = { "Drawing the menu's logo for 480p.
 static short const port_setup_sizes[3] = { 1, 2, 0 }; /* the rows, as numbers of the setting */
 
 /* the rows are the settings in their order; only the sizes are listed from large to small: 1080, 720, 540, 480 */
-enum { PORT_ROW_FILM = 7 }; /* the only row whose setting has another number */
+enum { PORT_ROW_FOV = 7, PORT_ROW_FILM = 8 }; /* the first is the only row whose setting has another number */
 static short const port_sizes[PORT_SIZES] = { 3, 0, 2, 1 };
 static short const port_rates[4] = { 3, 2, 0, 1 }; /* 15, 20, 30, 60: the file had 0 for 30 and 1 for 60 before there were more */
 static short port_choice_get(short row)
@@ -250,13 +254,13 @@ static short port_choice_get(short row)
 		for (i = 0; i < 3 && port_rates[i] != port_set[S_smooth]; i++);
 		return i;
 	}
-	if (row) return port_set[row == PORT_ROW_FILM ? S_film : row];
+	if (row) return port_set[row == PORT_ROW_FOV ? S_fov : row];
 	for (i = 0; i < PORT_SIZES - 1 && port_sizes[i] != port_set[S_size]; i++);
 	return i;
 }
 static void port_choice_set(short row, short value) 
 {
-	port_set[row == PORT_ROW_FILM ? S_film : row] = row == S_smooth ? port_rates[value & 3] : row ? value : port_sizes[value];
+	port_set[row == PORT_ROW_FOV ? S_fov : row] = row == S_smooth ? port_rates[value & 3] : row ? value : port_sizes[value];
 }
 static struct ui_widget_definition *port_copy(short n, char const *name)
 {
@@ -506,7 +510,7 @@ static void port_screens_make(void)
 	port_on(W_display_list, _widget_event_created, run, PORT_EVENT_CREATED, NONE);
 	port_on(W_display_list, _widget_event_button_a, run, PORT_EVENT_ACCEPT, NONE);
 	port_on(W_display_list, _widget_event_button_start, run, PORT_EVENT_ACCEPT, NONE);
-	for (i = 0; i < PORT_ROWS; i++) port_add(W_display_list, PORT_ID(W_row + i), 54, 74 + 28 * i);
+	for (i = 0; i < PORT_ROWS; i++) port_add(W_display_list, PORT_ID(W_row + i), 54, 74 + 25 * i);
 	for (i = 0; i < PORT_ROWS; i++)
 	{
 		port_copy(W_row + i, PORT_PE "controller_edit\\op_joystick_config");
@@ -595,7 +599,7 @@ static void port_screens_make(void)
 }
 /* 1080P is sent 30 times per second: only 15 and 30 come out even. What was chosen for the other resolutions is kept (20 runs as 15, 60 as 30),
    and comes back with them. port_rate_wish: the place in the whole list */
-enum { PORT_ROW_RATE = 3, PORT_HELP_1080 = 22 };
+enum { PORT_ROW_RATE = 3, PORT_HELP_1080 = 26 };
 static short port_rate_wish;
 static struct widget_instance *port_spinner(struct widget_instance *row)
 {
@@ -717,6 +721,8 @@ static void port_unlock_next(void)
 	for (e = d->event_handler_references.address, k = 0; k < d->event_handler_references.count; k++, e++)
 		if (TEST_FLAG(e->flags, _event_handler_open_widget_bit)) e->ui_widget_tag.index = port_unlock_all ? list : difficulty;
 }
+static boolean port_panel_make(struct widget_instance *widget); /* settings_panel.h */
+static void port_match_leave(void);
 boolean port_screen_event(struct widget_instance *widget, struct event_record *event, short function, boolean *widget_deleted)
 {
 	struct widget_instance *row, *w;
@@ -755,6 +761,17 @@ boolean port_screen_event(struct widget_instance *widget, struct event_record *e
 		}
 		ui_play_audio_feedback_sound(_audio_feedback_forward);
 		*widget_deleted = TRUE;
+	}
+	else if (function == PORT_EVENT_PANEL)
+	{
+		if (port_panel_make(widget))
+		{
+			ui_widget_launch_widget(widget, PORT_ID(W_display));
+			*widget_deleted = TRUE;
+			ui_play_audio_feedback_sound(_audio_feedback_forward);
+		}
+		else
+			ui_play_audio_feedback_sound(_audio_feedback_failure); /* another player has the page open */
 	}
 	else if (function == PORT_EVENT_SETUP_CREATED)
 	{
@@ -850,7 +867,12 @@ boolean port_screen_event(struct widget_instance *widget, struct event_record *e
 		for (i = 0; i < PORT_ROWS; i++) port_choice_set(i, port_choice[i]);
 		port_settings_save();
 		if (!we_are_at_the_main_menu)
-			game_state_save_to_persistent_storage(); /* as SAVE AND QUIT does: without it the level would start over */
+		{
+			if (network_game_is_active())
+				port_match_leave();
+			else
+				game_state_save_to_persistent_storage(); /* as SAVE AND QUIT does: without it the level would start over */
+		}
 		port_settings_restart();
 	}
 	return TRUE;

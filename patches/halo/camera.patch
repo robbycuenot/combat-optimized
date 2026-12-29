@@ -1,0 +1,45 @@
+diff --git a/source/camera/dead_camera.c b/source/camera/dead_camera.c
+index 82ab5e4c2148e45bc94d31a92110bb6901370c26..648feed34213092a002d6f4c154d15ef00549b7c 100644
+--- a/source/camera/dead_camera.c
++++ b/source/camera/dead_camera.c
+@@ -13,2 +13,3 @@ DEAD_CAMERA.C
+ #include "players.h"
++#include "port/system/port.h"
+ 
+@@ -38,3 +39,3 @@ void dead_camera_new(
+ 	camera->position = observer->position;
+-	camera->field_of_view = DEGREES_TO_RADIANS(DEFAULT_HORIZONTAL_FIELD_OF_VIEW);
++	camera->field_of_view = PORT_VIEW(DEGREES_TO_RADIANS(DEFAULT_HORIZONTAL_FIELD_OF_VIEW));
+ 	camera->distance = (real_local_random_range(2.f, 6.f));
+diff --git a/source/camera/following_camera.c b/source/camera/following_camera.c
+index 8ce2f7b79a5779f1ba5f2c0e74bf1968eded6f0c..c21ce2e0e4e44059d2fc4ea1fe6a164fcdcaa1f9 100644
+--- a/source/camera/following_camera.c
++++ b/source/camera/following_camera.c
+@@ -20,2 +20,3 @@ FOLLOWING_CAMERA.C
+ #include "scenario.h"
++#include "port/system/port.h"
+ 
+@@ -98,3 +99,3 @@ void following_camera_update(
+ 	result->flags = 0;
+-	result->field_of_view = DEGREES_TO_RADIANS(DEFAULT_HORIZONTAL_FIELD_OF_VIEW);
++	result->field_of_view = PORT_VIEW(DEGREES_TO_RADIANS(DEFAULT_HORIZONTAL_FIELD_OF_VIEW));	/* the player's choice, as in first person */
+ 
+diff --git a/source/camera/observer.c b/source/camera/observer.c
+index 7f2bde84c4c692e448320e6d266745f338f14c51..4429b3992fe93a11c90dbfce24e107f8f39ca9c3 100644
+--- a/source/camera/observer.c
++++ b/source/camera/observer.c
+@@ -725,3 +725,3 @@ static void observer_postcheck(
+ 
+-	observer->field_of_view = PIN(observer->field_of_view, 0.001f, _pi2);
++	observer->field_of_view = PIN(observer->field_of_view, 0.001f, MAXIMUM_FIELD_OF_VIEW);
+ 	focus_position.x = PIN(focus_position.x, -MAXIMUM_WORLD_COORDINATE, MAXIMUM_WORLD_COORDINATE);
+diff --git a/source/camera/observer.h b/source/camera/observer.h
+index ed2cd510f75127e6ca2d204b6a02da0d490a8c19..44e1a321fb7811cf2a28e0d8b1bf63b569396ab3 100644
+--- a/source/camera/observer.h
++++ b/source/camera/observer.h
+@@ -68,3 +68,4 @@ enum
+ #define valid_focus_distance(distance) (valid_real(distance) && (distance) >= 0.f && (distance) <= MAXIMUM_WORLD_COORDINATE)
+-#define valid_field_of_view(field_of_view) (valid_real(field_of_view) && (field_of_view) >= 0.001f && (field_of_view) <= _pi2)
++#define MAXIMUM_FIELD_OF_VIEW DEGREES_TO_RADIANS(120)	/* 90 in the original; the player can choose more */
++#define valid_field_of_view(field_of_view) (valid_real(field_of_view) && (field_of_view) >= 0.001f && (field_of_view) <= MAXIMUM_FIELD_OF_VIEW)
+ #define valid_timer(time) (valid_real(time) && (time) >= 0.f && (time) <= MAXIMUM_OBSERVER_TIMER)
