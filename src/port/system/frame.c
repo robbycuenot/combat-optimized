@@ -44,7 +44,7 @@ void port_processor_measure(void)
 	while ((to = GetTickCount()) - from < 20);
 	n = (tsc() - t) / ((to - from) * 1000);
 	if (n < 700 || n > 770) port_mhz = n < 300 ? 733 : n;
-	port_log("processor: %d MHz", n);
+	port_event('I', "system.processor", 0, "mhz=%d", n);
 }
 /* The game keeps its time by counting refreshes of the screen, 60 a second. 1920x1080 progressive has 30. Measured, over half a second to
    two; changed when two in a row say so. By the kernel's milliseconds: by the processor's clocks one of 1000 MHz or more gave 30 for 60,
@@ -270,7 +270,7 @@ void port_stamp(int id)
 		if (!g_reports)
 		{
 			port_opt[O_gpu_timing] = 0;
-			port_log("no memory for GPU time stamps");
+			port_log("!no memory for GPU time stamps");
 			return;
 		}
 	}
@@ -793,7 +793,7 @@ static void large_pages(void)
 	if (!mine && !(mine = port_large_dir = MmAllocateContiguousMemoryEx(4096, 0, 0xffffffff, 0, 4)))
 	{
 		port_opt[O_large_pages] = 0;
-		port_log("no memory for a page directory");
+		port_log("!no memory for a page directory");
 		return;
 	}
 	guard_start();
@@ -849,7 +849,7 @@ static void samples(void)
 		if (!(g_sampled = port_tool_memory(256 * 64)))
 		{
 			port_opt[O_test_profiler] = 0;
-			port_log("no memory for samples");
+			port_log("!no memory for samples");
 			return;
 		}
 		started = 1;
@@ -858,7 +858,7 @@ static void samples(void)
 		if (h)
 			XAPI_SET_THREAD_PRIORITY(h, 15);
 		else
-			port_log("no sampler thread");
+			port_log("!no sampler thread");
 	}
 	while (g_sample_out != g_sample_in)
 	{
@@ -1060,6 +1060,17 @@ void port_frame_end(void)
 	port_refused_on();
 	port_cold_picture();
 	port_pictures++;
+	{
+		static u32 before;
+		u32 us = (p6 - before) / MHZ;
+		before = p6;
+		if (port_picture_pace.reset) memset(&port_picture_pace, 0, sizeof port_picture_pace);
+		port_picture_pace.pictures++;
+		port_picture_pace.over[0] += us > 20000;
+		port_picture_pace.over[1] += us > 40000;
+		port_picture_pace.over[2] += us > 100000;
+		if (us > port_picture_pace.worst) port_picture_pace.worst = us;
+	}
 	if (g_phase == P_overlay) port_stall_note(STALL_PRESENT, g_last, 0);
 	phase_only(P_present); /* waiting for the chip is not work */
 	if (D3D_DEVICE && *D3D_DEVICE)

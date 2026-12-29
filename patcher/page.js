@@ -8,8 +8,7 @@
 	// versions.js: the versions there are, newest first, made when the page is published. Without it there is only the newest, patch-data.js
 	const versions = window.VERSIONS || [], loading = {};
 	let url, last, turn = 0, chosen = versions[0] || '';
-	const load = () => {
-		const v = chosen;
+	const load = (v = chosen) => {
 		return loading[v] || (loading[v] = new Promise((ok, no) => {
 			const s = document.createElement('script'), fail = () => { delete loading[v]; s.remove(); no(new Error('no patch')); }; s.src = v ? 'patch-' + v + '.js' : 'patch-data.js'; s.onerror = fail;
 			s.onload = () => { const p = window.PATCH; window.PATCH = null; if (!p || v && p.version !== v) return fail(); ok(p); };
@@ -19,12 +18,18 @@
 	const sums = async () => {
 		const v = chosen, show = (a, b) => { if (v === chosen) { $('before').textContent = a; $('after').textContent = b; } };
 		show('Loading…', 'Loading…');
-		try { const p = await load(); show(p.from_sha256, p.to_sha256); } catch { show('Could not be loaded. Close and open this again.', ''); }
+		try { const p = await load(); show(CombatPatch.known(p).join('\n'), p.to_sha256); } catch { show('Could not be loaded. Close and open this again.', ''); }
 	};
 	const choose = v => {
 		chosen = v; $('version').textContent = v && ' ' + v; $('old').textContent = v === versions[0] ? '' : 'Older. The newest is ' + versions[0] + '.';
 		if ($('sums').open) sums();
 	};
+	// counts visits and finished patches without cookies; nothing of the file is sent. Only on the real page, not in copies of it
+	const count = path => {
+		if (location.hostname !== 'combat-optimized.cuenot.io' || navigator.webdriver) return;
+		try { navigator.sendBeacon('https://cuenot.io/api/event', JSON.stringify({ s: 'combat-optimized', u: path, r: document.referrer, w: innerWidth, q: location.search })); } catch {}
+	}, counted = {};
+	count('/');
 	const early = () => load().catch(() => {}), painted = () => new Promise(ok => setTimeout(ok, 30));
 
 	async function take(file) {
@@ -40,12 +45,15 @@
 		if (!bytes.byteLength) return tell('bad', 'This file is empty: copy default.xbe from the Xbox again.');
 		try { patch = await load(); } catch { return tell('bad', 'The patch could not be loaded: check your connection, then choose the file again.'); }
 		try { r = await CombatPatch.run(patch, bytes, () => { tell('busy', 'Patching…'); return painted(); }); } catch (e) { console.error(e); return tell('bad', 'Patching failed: reload the page and try again.'); }
+		let newest; // an older version may not know this printing of the disc yet
+		if (r.why === 'version' && chosen !== versions[0]) try { newest = CombatPatch.known(await load(versions[0])).includes(r.sha); } catch {}
 		if (mine !== turn) return;
-		if (r.ok) { url = URL.createObjectURL(new Blob([r.bytes], { type: 'application/octet-stream' })); $('save').href = url; tell('done', 'Version ' + patch.version + ' is done and checked.', 'Save it, then follow the steps below.'); $('save').focus({ preventScroll: true }); }
+		if (r.ok) { url = URL.createObjectURL(new Blob([r.bytes], { type: 'application/octet-stream' })); $('save').href = url; tell('done', 'Version ' + patch.version + ' is done and checked.', 'Save it, then follow the steps below.'); $('save').focus({ preventScroll: true }); if (!counted[patch.version]) { counted[patch.version] = true; count('/patched/' + patch.version); } }
 		else if (r.why === 'patched') tell('bad', 'This file is already patched with this version.');
 		else if (r.why === 'not-xbe') tell('bad', 'This is not an Xbox program: choose default.xbe from the game\'s folder.');
 		else if (r.why === 'cut') tell('bad', 'This file is incomplete: copy default.xbe from the Xbox again.');
-		else tell('bad', 'This is not the supported version, or it was already changed: choose your original default.xbe.', 'If this is your original, your version of the game is not supported yet.', 'SHA-256 needed: ' + patch.from_sha256, 'Yours: ' + r.sha);
+		else if (newest) tell('bad', 'Version ' + patch.version + ' does not support your printing of the disc yet: choose ' + versions[0] + '.');
+		else tell('bad', 'This is not a supported version, or it was already changed: choose your original default.xbe.', 'If this is your original, your version of the game is not supported yet.', 'Yours, SHA-256: ' + r.sha);
 	}
 
 	$('file').onchange = e => { take(e.target.files[0]); e.target.value = ''; };

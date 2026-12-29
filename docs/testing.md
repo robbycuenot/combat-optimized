@@ -81,7 +81,6 @@ Much was checked on a PC. The memory of a running console was saved in the middl
 
 | Macro | What it does |
 |---|---|
-| `PORT_WATCH` | logs the free memory and where every thread waits when the pictures stand still |
 | `PORT_BALLAST` | takes that many bytes of memory, to see how the game behaves with less |
 
 What the offline checks do not show: the comparison is with our own first build, not with the original program. The images are all from one battle on one level. The main loop and the controllers are not part of the run.

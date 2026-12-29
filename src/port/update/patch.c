@@ -136,7 +136,7 @@ u_result update_head(const uint8_t head[HEAD], struct update *u)
 	u->build = u32(head + 8);
 	memcpy(u->version, head + 12, 20);
 	u->from_size = u32(head + 32), u->to_size = u32(head + 36), u->data_size = u32(head + 40), u->ops_size = u32(head + 44);
-	memcpy(u->from_sha, head + 48, 32), memcpy(u->to_sha, head + 80, 32), memcpy(u->data_sha, head + 112, 32);
+	memcpy(u->from_sha, head + 48, 32), memcpy(u->to_sha, head + 80, 32), memcpy(u->data_sha, head + 112, 32), memcpy(u->also_sha, head + 144, 96);
 	if (!u->from_size || !u->to_size || !u->data_size || !u->ops_size) return U_DAMAGED;
 	if (u->from_size > LARGEST || u->to_size > LARGEST || u->data_size > LARGEST || u->ops_size > LARGEST) return U_DAMAGED;
 	return U_OK;
@@ -176,6 +176,11 @@ static int apply(const uint8_t *ops, uint32_t n, const uint8_t *from, uint32_t f
 	return 1;
 }
 
+int update_from(const struct update *u, const uint8_t sha[32])
+{
+	return !memcmp(sha, u->from_sha, 32) || !memcmp(sha, u->also_sha[0], 32) || !memcmp(sha, u->also_sha[1], 32) || !memcmp(sha, u->also_sha[2], 32);
+}
+
 static voidpf z_get(voidpf o, uInt n, uInt k) { (void)o; return update_new(n * k); }
 static void z_give(voidpf o, voidpf p) { (void)o; if (p) update_free(p); }
 
@@ -185,7 +190,7 @@ u_result update_make(const struct update *u, const uint8_t *from, size_t from_si
 	port_update_done = 410;
 	u_result r = U_OK;
 	*to = NULL;
-	if (from_size != u->from_size || (sha_of(from, from_size, sha), memcmp(sha, u->from_sha, 32))) return U_ORIGINAL;
+	if (from_size != u->from_size || (sha_of(from, from_size, sha), !update_from(u, sha))) return U_ORIGINAL;
 	sha_of(data, u->data_size, sha);
 	if (memcmp(sha, u->data_sha, 32)) return U_DATA;
 	port_update_done = 540;

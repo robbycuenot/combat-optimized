@@ -43,6 +43,18 @@ long port_lruv_limit(struct lruv_cache *cache, long page_count);
 /* no chip there: it has done everything */
 #define port_texmem_wait() (void)(IDirect3DDevice8_KickPushBuffer(global_d3d_device), D3D_CHIP_TIME = D3D_NEW_TIME)
 #endif
+/* Direct3D calls a texture busy as long as it is set for drawing, also when the chip has long been done with it, and nobody hands over the
+   commands of the picture that is being made: whoever waits for a texture to be free would wait forever. So none stays set, and the chip
+   gets everything. Only between two pictures */
+static void port_texture_let_go(void)
+{
+	extern void port_xdk_forget(void);
+	int i;
+
+	for (i = 0; i < 4; i++) IDirect3DDevice8_SetTexture(global_d3d_device, i, NULL);
+	port_xdk_forget();
+	port_texmem_wait();
+}
 static char *texmem_address(long offset)
 {
 	int i;

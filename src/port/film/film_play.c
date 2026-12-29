@@ -104,7 +104,7 @@ int port_film_play_start(char *memory, u32 bytes)
 	{
 		if (!g_tracks)
 		{
-			port_log("film: %u KB are not enough, the original plays", bytes >> 10);
+			port_log("!film: %u KB are not enough, the original plays", bytes >> 10);
 			port_film_close(g_file);
 			port_first_start_idle_end();
 			return 0;
@@ -259,7 +259,7 @@ int port_film_play_next(int frame)
 				if (++g_t[1].late == 3 && !g_bad)
 				{
 					g_tracks = 1;
-					port_log("film: the drive is too slow, on with 30 pictures a second from %d", want);
+					port_log("!film: the drive is too slow, on with 30 pictures a second from %d", want);
 				}
 				break;
 			}

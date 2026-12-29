@@ -18,7 +18,7 @@ struct menu_sharp_picture {
 }; /* state: 0 nothing yet, 1 being made, 2 there, 3 never */
 static struct menu_sharp_picture menu_sharp_pictures[MENU_SHARP_PICTURES], *menu_sharp_busy;
 static struct menu_sharp_job menu_sharp_now;
-static int menu_sharp_count;
+static int menu_sharp_count, menu_sharp_full;
 int menu_sharp_made;
 
 static void menu_sharp_forget(void)
@@ -31,8 +31,12 @@ static void menu_sharp_forget(void)
 	}
 	for (i = 0; i < menu_sharp_count; i++)
 		if (menu_sharp_pictures[i].own.cache_block_index != NONE) port_texture_own_end(&menu_sharp_pictures[i].own);
-	menu_sharp_count = 0;
+	menu_sharp_count = menu_sharp_full = 0;
 	menu_sharp_busy = 0;
+}
+void port_menu_sharp_frame(void) /* between two pictures */
+{
+	if (menu_sharp_full) menu_sharp_forget();
 }
 static void menu_sharp_work(struct menu_sharp_picture *p)
 {
@@ -186,9 +190,9 @@ static IDirect3DBaseTexture8 *menu_sharp_find(struct bitmap_data const *b, real 
 	if (i == menu_sharp_count)
 	{
 		if (PORT_OUT_H == 480 && !strstr(tag_get_name(b->tag_index), "main_menu\\halo_logo")) return NULL;
-		if (i == MENU_SHARP_PICTURES) /* a long walk through the menus: from the start */
+		if (i == MENU_SHARP_PICTURES) /* a long walk through the menus: from the start, but not now, some of them are being drawn */
 		{
-			if (!menu_sharp_busy) menu_sharp_forget();
+			menu_sharp_full = 1;
 			return NULL;
 		}
 		if (b->width < 16 || b->height < 16 || !strstr(tag_get_name(b->tag_index), "ui\\shell\\")) return NULL;

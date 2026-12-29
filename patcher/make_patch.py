@@ -8,6 +8,8 @@ import base64
 import gzip
 import hashlib
 import json
+import os
+import struct
 import sys
 
 KEY = 8  # bytes that are looked up
@@ -44,8 +46,8 @@ def same(a, i, b, k):
     return n
 
 
-def operations(old, new):
-    """the operations, and how many bytes are copied"""
+def operations(old, other, new):
+    """the operations, and how many bytes are copied. Only what is the same in old and other is copied"""
     index = places(old)
     out = bytearray(b'COP1')
     literal = 0  # where the bytes begin that are not written yet
@@ -58,6 +60,8 @@ def operations(old, new):
             go_on = last + i - literal
             for place in ([go_on] if go_on < len(old) else []) + index.get(key, []):
                 n = same(old, place, new, i)
+                if n > best:
+                    n = min(n, same(other, place, new, i))
                 if n > best:
                     best, at = n, place
         if best < SHORTEST:
@@ -75,6 +79,34 @@ def operations(old, new):
     return bytes(out), copied
 
 
+def rebuild(steps, old):
+    """what the page and the game do with the operations"""
+    out, p, last = bytearray(), 4, 0
+
+    def number():
+        nonlocal p
+        v = shift = 0
+        while True:
+            b = steps[p]
+            p += 1
+            v |= (b & 127) << shift
+            shift += 7
+            if b < 128:
+                return v
+    while p < len(steps):
+        n = number()
+        out += steps[p:p + n]
+        p += n
+        n = number()
+        if n:
+            d = number()
+            at = last + (-(d + 1 >> 1) if d & 1 else d >> 1)
+            assert at >= 0
+            out += old[at:at + n]
+            last = at + n
+    return bytes(out)
+
+
 def main():
     if len(sys.argv) < 4:
         sys.exit(__doc__)
@@ -83,9 +115,17 @@ def main():
         if x in new:
             sys.exit('%s contains %s: a test build, or one with the names of your folders. '
                      'Release only what build.sh makes without TEST and NXDK' % (sys.argv[2], x.decode()))
-    steps, copied = operations(old, new)
+    # every printing of build/retail.sha256 must give the same file: nothing is taken from the places where they differ (see mkxbe.py)
+    known = [x.split()[0] for x in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../build/retail.sha256')) if x.strip()]
+    if hashlib.sha256(old).hexdigest() not in known:
+        sys.exit('%s is not in build/retail.sha256' % sys.argv[1])
+    other, certificate = bytearray(old), struct.unpack_from('<I', old, 0x118)[0] - 0x10000
+    for at, size in ((4, 256), (certificate + 4, 4), (certificate + 0xac, 4), (certificate + 0xd0, 256)):
+        other[at:at + size] = bytes(x ^ 255 for x in old[at:at + size])
+    steps, copied = operations(old, bytes(other), new)
+    assert rebuild(steps, old) == rebuild(steps, bytes(other)) == new
     packed = gzip.compress(steps, 9, mtime=0)
-    info = dict(version=sys.argv[3], from_sha256=hashlib.sha256(old).hexdigest(), from_size=len(old),
+    info = dict(version=sys.argv[3], from_sha256=known[0], from_also=known[1:], from_size=len(old),
                 to_sha256=hashlib.sha256(new).hexdigest(), to_size=len(new), data=base64.b64encode(packed).decode())
     with open(sys.argv[4] if len(sys.argv) > 4 else 'patch-data.js', 'w', newline='\n') as f:
         f.write('window.PATCH=' + json.dumps(info) + ';\n')

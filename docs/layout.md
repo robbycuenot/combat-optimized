@@ -8,7 +8,7 @@ Where things are in the repository. Which files belong to which subject is also 
 |---|---|
 | [`README.md`](../README.md), [`CHANGELOG.md`](../CHANGELOG.md), [`CONTRIBUTING.md`](../CONTRIBUTING.md), [`CREDITS.md`](../CREDITS.md), [`LICENSE`](../LICENSE) | what it is, what changed, how to work on it, whose work it builds on, AGPL-3.0 |
 | [`build.sh`](../build.sh) | builds the program from your own `default.xbe` |
-| `build/` | `build.py` (compiles), `mkxbe.py` (merges), `libsyms.json` (addresses of the library functions), `halo.profdata` (the compiler's profile), `retail.sha256` (the supported version), `gen/` (replacements for headers) |
+| `build/` | `build.py` (compiles), `mkxbe.py` (merges), `libsyms.json` (addresses of the library functions), `halo.profdata` (the compiler's profile), `retail.sha256` (the supported originals), `gen/` (replacements for headers) |
 | `docs/` | these pages |
 | `patcher/` | the web page, and the script that makes its data |
 | `patches/` | our changes to the decompiled game, one file for each folder below `source/`, and to the headers of OpenCE |
@@ -222,7 +222,8 @@ What all parts share: options, end of a picture, log, C library.
 | `port/system/kernel_glue.c` | What neither the game's libraries nor the C library supplies |
 | `port/system/large_pages_guard.h` | Loads the kernel's page directory before calls that may move a page table |
 | `port/system/library.h` | Names for addresses in Direct3D and the film and sound libraries, commands and registers of the chip, page tables |
-| `port/system/log_and_crash.c` | Start of the program, log file, crash report |
+| `port/system/log_and_crash.c` | Start of the program, log files, crash report |
+| `port/system/freeze_report.h` | Notes where everything waits when the picture stands still, and the speed once a minute |
 | `port/system/port.h` | Phases of a picture, options, settings: what all our files share |
 | `port/system/processor.h` | The processor's clock, interrupts and write protection |
 | `port/system/version.h` | The version players see under SETTINGS, ABOUT |

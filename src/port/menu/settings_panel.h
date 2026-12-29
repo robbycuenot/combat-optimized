@@ -132,7 +132,7 @@ static void port_pause_make(boolean split)
 	list = PORT_LOADED(split ? PORT_PG "coop_pause_list" : PORT_PG "pause_list");
 	if (!port_screens_ok || list == NONE)
 	{
-		port_log("pause menu: a piece is missing, left as it was");
+		port_log("!pause menu: a piece is missing, left as it was");
 		return;
 	}
 	d = ui_widget_definition_get(list);
@@ -214,10 +214,12 @@ void port_menus_give(boolean new_level)
 	port_idle_pages_give(&port_idle_menus);
 }
 /* every picture, in the menus and in play */
+void port_menu_sharp_frame(void); /* sharp_pictures_draw.h */
 static void port_menu_frame(void)
 {
 	port_menus_give(FALSE);
 	port_setup_frame();
 	port_update_frame();
+	port_menu_sharp_frame();
 	if (!we_are_at_the_main_menu && game_time_get() > 90) port_settings_proven();
 }

@@ -16,7 +16,7 @@ How the program is put together, for somebody who wants to change it.
 
 `mkxbe.py` also changes the libraries in a few places. The table `port_xdk_hooks` at the end of `port/chip/d3d_fast.c` lists the functions that are replaced: 14 of Direct3D and 3 of the sound library. A jump to our version is written at the start of each. The other places are listed in [What `mkxbe.py` does](build-and-patcher.md#what-mkxbepy-does).
 
-The program is tied to the addresses of one version of the game. That is why only one version is supported.
+The program is tied to the addresses of one build of the game, 01.10.12.2276. All three North American printings of the disc hold it. That is why only they are supported.
 
 ## 2. One picture from start to end
 

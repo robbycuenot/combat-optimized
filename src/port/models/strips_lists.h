@@ -150,7 +150,7 @@ struct strips_part const *strips_get(u16 const *source, long corners, char const
 #ifdef STRIPS_ON	/* the frozen game cannot give memory */
 		{ static u32 memory[(sizeof(struct strips_memory) + STRIPS_RUNS * sizeof(struct strips_run)) / 4]; strips_m = (void *)memory; }
 #else
-		if (!(strips_m = MmAllocateContiguousMemoryEx(sizeof *strips_m + strips_room * sizeof(struct strips_run), 0, 0x3ffb000, 0x1000, 4))) { strips_failed = 1; port_log("no memory for runs of models"); return 0; }
+		if (!(strips_m = MmAllocateContiguousMemoryEx(sizeof *strips_m + strips_room * sizeof(struct strips_run), 0, 0x3ffb000, 0x1000, 4))) { strips_failed = 1; port_log("!no memory for runs of models"); return 0; }
 #endif
 		strips_tags = port_tags_changed - 1;
 	}

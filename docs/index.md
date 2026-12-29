@@ -24,6 +24,8 @@
 | [simulation-and-timing.md](simulation-and-timing.md) | 30 steps and 60 pictures, collision, characters, animation, what "the same game" means |
 | [memory-and-disk.md](memory-and-disk.md) | where memory was found, textures, checkpoints, copying levels, sound, clock and fan |
 | [updates.md](updates.md) | the updater in the game: what it does, its safety, how to publish an update |
+| [log.md](log.md) | the log: its form, its events, freezes and crashes, reading addresses |
+| [reports.md](reports.md) | SETTINGS, REPORT A PROBLEM: what is sent, and the form both sides keep to |
 | [build-and-patcher.md](build-and-patcher.md) | building, merging with the player's file, the patch page, what must not be published |
 | [options.md](options.md) | every option with its default and meaning |
 | [testing.md](testing.md) | the test build, the debug link, the benchmark, checks |

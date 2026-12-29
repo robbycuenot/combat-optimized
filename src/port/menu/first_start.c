@@ -222,7 +222,7 @@ int port_sections(char const *start, int on)
 	for (; s && s->name[0] == start[0] && s->name[1] == start[1] && s->name[2] == start[2]; s++)
 		if (on ? XeLoadSection(s) < 0 : s->wanted > 0 && XeUnloadSection(s) < 0)
 		{
-			port_log("setup: section %s: failed", s->name);
+			port_log("!setup: section %s: failed", s->name);
 			ok = 0;
 		}
 	return ok;
@@ -614,7 +614,7 @@ void port_first_start_start(int mask, u8 const *dxt)
 		enum { LENT = 9 << 20 };
 		if (!(g_lent = texture_cache_steal_memory(LENT)) || !port_idle_memory_films(1))
 		{
-			port_log("setup: no memory for the film");
+			port_log("!setup: no memory for the film");
 			g_job.on = 0;
 			if (!g_mask)
 			{

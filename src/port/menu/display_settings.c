@@ -102,8 +102,11 @@ void port_settings_load(void)
 	if (h)
 #endif
 		port_settings_apply();
-	port_log("display settings: size %d shape %d fps %d smooth %d detail %d smoke %d clock %d (%d) film %d%s", port_set[0], port_set[1],
-		port_set[2], port_set[3], port_set[4], port_set[5], port_set[6], port_set[7], port_set[8], h ? "" : " (no file)");
+	{
+		static char const *const sizes[] = { "720p", "480p", "540p", "1080p" }, *const shapes[] = { "16:9", "4:3-bars", "4:3" };
+		port_event('I', "settings", 0, "size=%s shape=%s fps_shown=%d fps_60=%d dynamic_detail=%d smoke=%d gpu_266=%d film=%d file=%d", sizes[port_set[S_size] & 3],
+			(unsigned)port_set[S_shape] < 3 ? shapes[port_set[S_shape]] : "?", port_set[2], port_set[3], port_set[4], port_set[5], port_set[6], port_set[8], h != 0);
+	}
 }
 /* 4:3 DIRECT has a mode of its own at 720 and 540 lines, which a television may not know: chosen but not running yet, it has to prove
    itself at the next start */
@@ -126,7 +129,7 @@ void port_settings_save(void)
 	int i;
 	if (!h)
 	{
-		port_log("display settings could not be saved");
+		port_log("!display settings could not be saved");
 		return;
 	}
 	for (i = 0; i < PORT_SETTINGS; i++) f.set[i] = port_set[i];
@@ -152,12 +155,12 @@ void port_restart_as(char const *file) /* a program in the game's folder */
 	port_set[S_trial] = direct_mode();
 	port_settings_save();
 	port_stall_finish(); /* a checkpoint is still being written behind the game */
-	port_log("starting %s again", path);
+	port_event('I', "session.end", 0, "reason=restart next=\"%s\"", file);
 	if (cache_files_precache_in_progress())
 		cache_files_precache_map_end(); /* as clean_up_for_image_launch does: nothing may still be written when the console starts again */
 	port_clock_stock();
 	port_large_off();
-	port_log("that failed: %u", XLaunchNewImageA(path, 0));
+	port_log("!restart failed: %u", XLaunchNewImageA(path, 0));
 }
 void port_settings_restart(void)
 {

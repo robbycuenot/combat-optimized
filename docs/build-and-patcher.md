@@ -2,7 +2,7 @@
 
 The finished program is a `default.xbe` made from two things: our compiled code, and the player's own copy of the game. The project never contains or hands out the player's part.
 
-Only one version of the original is supported. Its SHA-256 is in `build/retail.sha256`; the checksums before and after are in the [README](../README.md#supported-version) and in the notes of each release.
+Three originals are supported, one for each North American printing of the disc. Their SHA-256 are in `build/retail.sha256`; the checksums before and after are in the [README](../README.md#supported-version) and in the notes of each release.
 
 Paths beginning with `port/` are our own code, in `src/port/` of this repository. Paths beginning with `source/` are the decompiled game with our changes, see [Our code and the game's](architecture.md#6-how-our-code-is-included). Options are explained in [options.md](options.md).
 
@@ -40,6 +40,7 @@ The result is `work/out/combat-optimized.xbe`.
 ### What `mkxbe.py` does
 
 - It checks the digest of every section of the player's file.
+- It empties the four places of the head where the printings differ: Microsoft's signature (256 bytes), and the date, the version and the alternate keys of the certificate (4, 4 and 256 bytes). Everything else in the three files is the same, code and data, and the maps and films on the discs too. So the finished program is the same whichever of them it is made from, and one patch serves all three. `make_patch.py` checks that nothing is taken from those places.
 - It keeps the library sections (Direct3D, sound, network, Bink, Dolby) at their old addresses and drops the old game code. The new code begins at 0x3C0000 and has section names starting with `H`.
 - It changes the start of the program so that it runs the new code, and adds four kernel functions to the import list.
 - It changes the libraries in a few places:
@@ -110,6 +111,8 @@ Use only a players' build made by `build.sh` with its own nxdk. Search the XBE f
 
 `.github/workflows/page.yml` puts the page on https://combat-optimized.cuenot.io. It takes `patch-data.js` from the files of the newest GitHub release, test releases included. That of every release with an `update.bin` goes there too, as `patch-VERSION.js`, and `versions.js` lists them: the page starts with the newest, and older ones can be chosen. After a release, start the workflow by hand: `gh workflow run page.yml`. The two videos and their still pictures come from the release `clips`, which holds nothing else.
 
+The page counts visits and finished patches (`count` in `page.js`), on the maintainer's own server. It uses no cookies and keeps nothing in the browser. Counted per day: the page or patched version, the site the visitor came from, country, region and city, browser, system and screen size. The network address is not stored; for two days a scrambled value made from it, the day and the browser keeps one visitor from being counted twice. Nothing about the chosen file is sent.
+
 Releases are tagged `v0.83.0` for build r83, `v0.83.1` for its repair r83.1. From 0.84.0 on the build has the same number as the release (`version.h`). The tag must hold exactly the source the patch was built from.
 
 ### The format
@@ -124,7 +127,8 @@ What the new file shares with the original is only referred to. Copies are at le
 |---|---|
 | File over 64 MB, such as a disc image | refused before it is read |
 | Not an XBE, empty, or cut short | refused, each with its own sentence |
-| Another version, or changed before | refused, with the expected and the found SHA-256 |
+| Another version, or changed before | refused, with the SHA-256 found |
+| A printing that an older release does not know (before 0.87.0) | refused, and the newest release is named |
 | Already the new version | the page says so |
 | Damaged patch data | error, nothing is offered |
 | Wrong result | thrown away; the result must match its SHA-256 |

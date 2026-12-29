@@ -19,6 +19,8 @@ enum {
 	PORT_EVENT_UPDATE,
 	PORT_EVENT_UPDATE_GO,
 	PORT_EVENT_UPDATE_BACK,
+	PORT_EVENT_REPORT,
+	PORT_EVENT_REPORT_GO,
 	PORT_INPUT_SETTINGS = 200,
 	PORT_INPUT_DISPLAY,
 	PORT_INPUT_SETUP
@@ -46,6 +48,14 @@ enum {
 	W_update_row,
 	W_update_label,
 	W_update_choice,
+	W_report_item,
+	W_report,
+	W_report_header,
+	W_report_text,
+	W_report_list,
+	W_report_row,
+	W_report_label,
+	W_report_choice,
 	W_display,
 	W_display_header,
 	W_display_list,
@@ -84,6 +94,9 @@ enum {
 	T_update,
 	T_update_label,
 	T_versions,
+	T_report,
+	T_report_label,
+	T_problems,
 	T_choice,
 	PORT_TAGS_USED = T_choice + PORT_ROWS
 };
@@ -106,19 +119,20 @@ struct idle_pages port_idle_menus = { &port_menus, sizeof port_menus };
 #define port_ref port_menus.ref
 #define port_text port_menus.text
 #define port_child port_menus.child
-#define port_event port_menus.event
+#define port_handler port_menus.event
 #define port_input port_menus.input
 static short port_refs, port_chars, port_children, port_events;
 static boolean port_screens_ok;
 static short port_choice[PORT_ROWS];
 static boolean port_keep_choices;
 static short port_update_at; /* the version chosen on the update page */
+static boolean port_report_wanted; /* the player sends the report: its work begins when that of the last time has ended */
 static boolean port_update_wanted; /* the update page is open and its work not begun: that of the last time may still be ending */
 static float port_crop_x, port_crop_y;
 
-static char const *const port_text_items[] = { "PLAYER PROFILES", "DISPLAY SETTINGS", "UPDATE", "ABOUT", NULL };
+static char const *const port_text_items[] = { "PLAYER PROFILES", "DISPLAY SETTINGS", "UPDATE", "REPORT A PROBLEM", "ABOUT", NULL };
 static char const *const port_text_about[] = { "Change the name, controls and\rcolor of a player profile.",
-	"Set the resolution, frame rate\rand other picture options.", "Check for updates from\rcombat-optimized.cuenot.io.", "Version information and credits.", NULL };
+	"Set the resolution, frame rate\rand other picture options.", "Check for updates from\rcombat-optimized.cuenot.io.", "Did something go wrong?\rSend the game's logs.", "Version information and credits.", NULL };
 #ifdef PORT_PLAYER
 #define PORT_VERSION_KIND ""
 #else
@@ -126,6 +140,11 @@ static char const *const port_text_about[] = { "Change the name, controls and\rc
 #endif
 /* room for the longest text of the update page, which is written each time it changes */
 static char const *const port_text_update[] = { "                                                                                                                                                                                                       ", NULL };
+#define PORT_SPACES "                                                                                "
+static char const *const port_text_report[] = { PORT_SPACES PORT_SPACES PORT_SPACES PORT_SPACES PORT_SPACES, NULL }; /* written each time it changes */
+static char const *const port_text_report_label[] = { "PROBLEM:", NULL };
+static char const *const port_text_problems[] = { "FROZE", "CRASHED", "NO PICTURE", "SLOW", "GRAPHICS", "SOUND", "CONTROLS", "UPDATE", "OTHER", NULL };
+static char const *const port_problems[] = { "froze", "crashed", "no_picture", "slow", "graphics", "sound", "controls", "update", "other" }; /* the same for the server */
 static char const *const port_text_update_label[] = { "VERSION:", NULL };
 #define PORT_FOUR(x) x, x, x, x
 static char const *const port_text_versions[] = { PORT_FOUR(PORT_FOUR("                       ")), "                       ", NULL }; /* written when they are known */
@@ -259,7 +278,7 @@ static void port_add(short parent, long child, short x, short y)
 static void port_on(short n, short type, unsigned long flags, short function, long open)
 {
 	struct ui_widget_definition *d = &port_widget[n];
-	struct event_handler_reference *e = &port_event[port_events++];
+	struct event_handler_reference *e = &port_handler[port_events++];
 	if (!d->event_handler_references.count++) d->event_handler_references.address = e;
 	memset(e, 0, sizeof *e);
 	e->flags = flags;
@@ -324,7 +343,8 @@ static void port_screens_make(void)
 	port_add(W_settings_list, PORT_ID(W_profiles_item), 0, -33);
 	port_add(W_settings_list, PORT_ID(W_display_item), 0, -33);
 	port_add(W_settings_list, PORT_ID(W_update_item), 0, -33);
-	port_add(W_settings_list, PORT_ID(W_version_item), 0, 0);
+	port_add(W_settings_list, PORT_ID(W_report_item), 0, 0);
+	port_add(W_settings_list, PORT_ID(W_version_item), 0, 33);
 	port_updates(W_settings_list, 0, PORT_INPUT_SETTINGS);
 	port_copy(W_profiles_item, PORT_MP "multiplayer_type_coop_item");
 	port_label(W_profiles_item, T_items, 0);
@@ -338,8 +358,12 @@ static void port_screens_make(void)
 	port_label(W_update_item, T_items, 2);
 	port_on(W_update_item, _widget_event_button_a, open, 0, PORT_ID(W_update));
 	port_on(W_update_item, _widget_event_button_start, open, 0, PORT_ID(W_update));
+	port_copy(W_report_item, PORT_MP "multiplayer_type_conn_item");
+	port_label(W_report_item, T_items, 3);
+	port_on(W_report_item, _widget_event_button_a, open, 0, PORT_ID(W_report));
+	port_on(W_report_item, _widget_event_button_start, open, 0, PORT_ID(W_report));
 	port_copy(W_version_item, PORT_MP "multiplayer_type_conn_item");
-	port_label(W_version_item, T_items, 3);
+	port_label(W_version_item, T_items, 4);
 	port_on(W_version_item, _widget_event_button_a, open, 0, PORT_ID(W_version));
 	port_on(W_version_item, _widget_event_button_start, open, 0, PORT_ID(W_version));
 	port_copy(W_about, PORT_MP "multiplayer_type_list_ext_desc");
@@ -373,6 +397,30 @@ static void port_screens_make(void)
 	port_label(W_update_label, T_update_label, 0);
 	port_copy(W_update_choice, PORT_PE "controller_edit\\joystick_config_spinner");
 	port_label(W_update_choice, T_versions, 0);
+	port_strings(T_report, port_text_report);
+	port_strings(T_report_label, port_text_report_label);
+	port_strings(T_problems, port_text_problems);
+	port_copy(W_report, PORT_PE "advanced_controls\\advanced_controls_screen");
+	port_add(W_report, PORT_ID(W_report_list), 0, 0);
+	port_add(W_report, PORT_ID(W_report_header), 0, 0);
+	port_add(W_report, PORT_ID(W_report_text), 0, -160);
+	port_on(W_report, _widget_event_created, run, PORT_EVENT_REPORT, NONE);
+	port_on(W_report, _widget_event_button_b, run, PORT_EVENT_UPDATE_BACK, NONE);
+	port_on(W_report, _widget_event_button_back, run, PORT_EVENT_UPDATE_BACK, NONE);
+	port_copy(W_report_header, PORT_PE "header_profile_settings")->background_bitmap.index = NONE;
+	port_copy(W_report_text, PORT_PE "advanced_controls\\advanced_controls_help")->bounds.y1 += 120;
+	port_label(W_report_text, T_report, 0);
+	port_copy(W_report_list, PORT_PE "advanced_controls\\advanced_controls_menu");
+	port_on(W_report_list, _widget_event_button_a, run, PORT_EVENT_REPORT_GO, NONE);
+	port_on(W_report_list, _widget_event_button_start, run, PORT_EVENT_REPORT_GO, NONE);
+	port_add(W_report_list, PORT_ID(W_report_row), 54, 102);
+	port_copy(W_report_row, PORT_PE "controller_edit\\op_joystick_config");
+	port_add(W_report_row, PORT_ID(W_report_label), 0, 0);
+	port_add(W_report_row, PORT_ID(W_report_choice), 290, 1);
+	port_copy(W_report_label, PORT_PE "controller_edit\\joystick_config_label");
+	port_label(W_report_label, T_report_label, 0);
+	port_copy(W_report_choice, PORT_PE "controller_edit\\joystick_config_spinner");
+	port_label(W_report_choice, T_problems, 0);
 	port_strings(T_version, port_text_version);
 	port_copy(W_version, PORT_PE "advanced_controls\\advanced_controls_screen");
 	port_add(W_version, PORT_ID(W_version_header), 0, 0);
@@ -470,6 +518,8 @@ static void port_screens_make(void)
 	port_copy(W_work_text, PORT_PE "advanced_controls\\advanced_controls_help");
 	port_label(W_work_text, T_work, 0);
 
+	port_event('D', "menu.room", 0, "refs=%d of=%d chars=%d of=%d children=%d of=%d handlers=%d of=%d", port_refs, (int)NUMBEROF(port_ref), port_chars,
+		(int)NUMBEROF(port_text), port_children, (int)NUMBEROF(port_child), port_events, (int)NUMBEROF(port_handler));
 	if (port_screens_ok)
 	{
 		struct ui_widget_definition *d = ui_widget_definition_get(item);
@@ -478,7 +528,7 @@ static void port_screens_make(void)
 			if (TEST_FLAG(e[i].flags, _event_handler_open_widget_bit)) e[i].ui_widget_tag.index = PORT_ID(W_settings);
 	}
 	else
-		port_log("settings screens: a piece is missing, menu left as it was");
+		port_log("!settings screens: a piece is missing, menu left as it was");
 }
 /* 1080P has 30 pictures a second and nothing else to choose. What was chosen for the other resolutions is kept, and comes back with them */
 enum { PORT_ROW_RATE = 3, PORT_HELP_1080 = 20 };
@@ -509,6 +559,25 @@ static boolean port_rate_limit(struct widget_instance *list)
 	}
 	port_rate_wish = rate->parameters.list_parameters.current_list_item_index;
 	return FALSE;
+}
+/* the work of a report goes on or its result is still shown */
+static boolean port_report_there(void) { return port_update_state && port_update_job == JOB_REPORT; }
+/* the name of a screen for the log: ours use tags of other things */
+char const *port_screen_name(long tag)
+{
+	if (!port_is_tag(tag)) return tag_get_name(tag);
+	switch (tag - PORT_TAG_BASE)
+	{
+	case W_settings: return "settings";
+	case W_version: return "settings/about";
+	case W_update: return "settings/update";
+	case W_report: return "settings/report";
+	case W_display: return "settings/display";
+	case W_ask: return "settings/restart";
+	case W_setup: return "setup";
+	case W_work: return "setup/work";
+	}
+	return "own";
 }
 boolean port_screen_event(struct widget_instance *widget, short function, boolean *widget_deleted)
 {
@@ -587,6 +656,22 @@ boolean port_screen_event(struct widget_instance *widget, short function, boolea
 	}
 	else if (function == PORT_EVENT_UPDATE)
 		port_update_wanted = TRUE;
+	else if (function == PORT_EVENT_REPORT)
+	{
+		port_report_wanted = FALSE;
+		port_report_id[0] = 0; /* a new report */
+	}
+	else if (function == PORT_EVENT_REPORT_GO)
+	{
+		if (!port_report_wanted && (!port_report_there() || port_update_state == UPDATE_FAILED))
+		{
+			if ((w = widget->children ? port_spinner(widget->children) : NULL)) i = w->parameters.list_parameters.current_list_item_index;
+			port_report_problem = port_problems[w && i >= 0 && i < NUMBEROF(port_problems) ? i : NUMBEROF(port_problems) - 1];
+			port_report_wanted = TRUE;
+			port_update_stop = 1; /* a try that failed ends first */
+			ui_play_audio_feedback_sound(_audio_feedback_forward);
+		}
+	}
 	else if (function == PORT_EVENT_UPDATE_GO)
 	{
 		if (port_update_state == UPDATE_THERE && !port_update_go && port_update_list[port_update_at].build != PORT_BUILD)
@@ -597,7 +682,7 @@ boolean port_screen_event(struct widget_instance *widget, short function, boolea
 	}
 	else if (function == PORT_EVENT_UPDATE_BACK)
 	{ /* the work ends by itself, port_update_frame waits for it */
-		port_update_wanted = FALSE;
+		port_update_wanted = port_report_wanted = FALSE;
 		port_update_stop = 1;
 		if (port_update_state != UPDATE_READY)
 		{
@@ -690,6 +775,7 @@ static void port_update_say(void)
 		"The connection was cut off. Nothing was changed.\rTry again.", "The update is not signed by this project.\rNothing was changed.",
 		"Your original default.xbe is needed. Put it in\rthe game's folder as default-original.xbe.", "The update is damaged. Nothing was changed.\rTry again later.",
 		"There is not enough memory.\rStart the game again, then try once more.", "The hard drive could not be written.\rIs it full? Nothing was changed.",
+		[WHY_PRINTING] = "This version does not support your printing of\rthe disc yet. Choose 0.87.0 or later.",
 	};
 	char line[200];
 	struct unicode_string_list_string_reference *r = port_list[T_update - PORT_WIDGETS].string_references.address;
@@ -712,6 +798,50 @@ static void port_update_say(void)
 	case UPDATE_READY: snprintf(line, sizeof line, "Version %s is ready.\rThe game starts again now.", port_update_version); break;
 	case UPDATE_FAILED: snprintf(line, sizeof line, "%s", why[port_update_why]); break;
 	default: line[0] = 0;
+	}
+	for (k = 0; line[k]; k++) to[k] = line[k];
+	to[k] = 0;
+	r->string.size = (k + 1) * sizeof(wchar_t);
+}
+/* the page of reports: what happens, then how it went */
+static void port_report_say(void)
+{
+	static char const *const why[] = {
+		"The network did not start.\rConnect the cable, then start the game again.", "The network gave this console no address.\rIs the cable connected?",
+		"The report server was not found.\rIs the internet reachable?", "The report server does not answer.\rTry again later.",
+		"The connection was not secure, so it was ended.", "The report server gave a strange answer.\rTry again later.",
+		"The connection was cut off.\rTry again.", "", "", "", "There is not enough memory.\rStart the game again, then try once more.",
+		"The logs could not be read.", "Too many reports came in today.\rTry again tomorrow.", "The report server is closed right now.\rTry again later.",
+		"The report server did not take the report.\rIs this the newest version? See UPDATE."
+	};
+	char line[400];
+	struct unicode_string_list_string_reference *r = port_list[T_report - PORT_WIDGETS].string_references.address;
+	wchar_t *to = r->string.address;
+	int k, n, space, column;
+	if (port_report_wanted || port_report_there() && port_update_state == UPDATE_LOOKING)
+		snprintf(line, sizeof line, "Sending the report...\rPress B to stop.");
+	else if (!port_report_there())
+		snprintf(line, sizeof line,
+			"Sends the logs of the last five starts:\rversion, settings, levels, speed and errors.\rNot sent: your profiles or saved games.\rReports are deleted after "
+			"180 days.\rPress A to send, B to go back.");
+	else if (port_update_state == UPDATE_FAILED)
+		snprintf(line, sizeof line, "%s\rPress A to try again, B to go back.", why[port_update_why]);
+	else
+	{
+		n = snprintf(line, sizeof line, "Thank you! The report has arrived.\rYour code is %s\r", port_report_code);
+		for (k = 0, space = -1, column = 0; port_report_message[k]; k++) /* the server's words, in lines that fit */
+		{
+			line[n] = port_report_message[k];
+			if (line[n] == ' ') space = n;
+			n++;
+			if (++column > 46 && space >= 0)
+			{
+				line[space] = '\r';
+				column = n - 1 - space;
+				space = -1;
+			}
+		}
+		snprintf(line + n, sizeof line - n, "%sPress B to go back.", k ? "\r" : "");
 	}
 	for (k = 0; line[k]; k++) to[k] = line[k];
 	to[k] = 0;
@@ -829,6 +959,24 @@ static void port_screen_draw(struct widget_instance *widget, point2d offset)
 		}
 		break;
 	case W_update_text: port_update_say(); break;
+	case W_report_header: /* R E P O R T */
+		port_piece(title, 0, 0, 0, 28, 59, x, y, 28, 59, a);
+		port_piece(title, 0, 134, 0, 21, 59, x + 28, y, 21, 59, a);
+		port_piece(title, 0, 28, 0, 22, 59, x + 49, y, 22, 59, a);
+		port_piece(title, 0, 112, 0, 22, 59, x + 71, y, 22, 59, a);
+		port_piece(title, 0, 155, 0, 25, 59, x + 93, y, 25, 59, a);
+		port_piece(title, 0, 134, 0, 21, 59, x + 118, y, 21, 59, a);
+		port_piece(title, 0, 80, 0, 21, 59, x + 139, y, 21, 59, a);
+		port_piece(title, 0, 415, 0, 40, 59, x + 160, y, 40, 59, a);
+		break;
+	case W_report:
+	{
+		struct widget_instance *list = widget->children;
+		while (list && list->ui_widget_tag_index != PORT_ID(W_report_list)) list = list->next;
+		if (list) list->visible = !port_report_wanted && (!port_report_there() || port_update_state == UPDATE_FAILED);
+		break;
+	}
+	case W_report_text: port_report_say(); break;
 	case W_work_text:
 		if (port_first_start_film)
 		{
@@ -881,8 +1029,8 @@ static void port_update_frame(void)
 	static unsigned long since;
 	if (!port_update_state)
 	{
-		if (port_update_wanted) port_update_open();
-		port_update_wanted = FALSE;
+		if (port_update_wanted || port_report_wanted) port_update_open(port_update_wanted ? JOB_UPDATE : JOB_REPORT);
+		port_update_wanted = port_report_wanted = FALSE;
 		return;
 	}
 	attract_mode_reset_timer();

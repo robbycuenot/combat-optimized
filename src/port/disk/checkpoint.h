@@ -246,6 +246,7 @@ static volatile int checkpoint_all; /* now, all of them */
 static char checkpoint_text[4096];
 static volatile u32 checkpoint_text_in, checkpoint_text_out;
 void port_log_write(char const *, int);
+void port_freeze_look(void); /* system/freeze_report.h */
 static void checkpoint_lines(void)
 {
 	char b[512];
@@ -276,7 +277,8 @@ static u32 EXP checkpoint_thread(void *unused)
 {
 	for (;;)
 	{
-		WaitForSingleObject(checkpoint_event, 0xffffffff);
+		WaitForSingleObject(checkpoint_event, 1000);
+		port_freeze_look();
 		if (port_stall_busy)
 		{
 			u32 f;
@@ -373,7 +375,7 @@ void port_stall_finish(void)
 		if (!checkpoint_put(0, CHECKPOINT_LIVE(0), CHECKPOINT_PAGES))
 		{
 			port_stall_lost = 1;
-			port_log("checkpoint: could not write the saved game");
+			port_log("!checkpoint: could not write the saved game");
 		}
 		port_stall_note(STALL_SAVE, t, CHECKPOINT_SIZE);
 	}

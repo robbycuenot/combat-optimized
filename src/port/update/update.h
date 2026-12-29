@@ -9,7 +9,8 @@ enum { /* port_update_state */
 	UPDATE_MAKING,
 	UPDATE_WRITING,
 	UPDATE_READY, /* waits for the restart */
-	UPDATE_FAILED /* port_update_why says why */
+	UPDATE_FAILED, /* port_update_why says why */
+	UPDATE_SENT /* the report is there, port_report_code */
 };
 enum { /* port_update_why */
 	WHY_NETWORK,
@@ -23,7 +24,11 @@ enum { /* port_update_why */
 	WHY_ORIGINAL,
 	WHY_DAMAGED,
 	WHY_MEMORY,
-	WHY_DRIVE
+	WHY_DRIVE,
+	WHY_BUSY,
+	WHY_CLOSED,
+	WHY_REFUSED,
+	WHY_PRINTING /* the original is of a printing this version does not know */
 };
 extern int volatile port_update_state, port_update_why, port_update_done /* of 1000 */, port_update_stop;
 extern int volatile port_update_go; /* the player wants this one of the list, counted from 1 */
@@ -34,7 +39,13 @@ extern struct update_version {
 } port_update_list[UPDATE_VERSIONS + 1]; /* the newest first; the running one is always among them */
 extern int volatile port_update_count;
 extern char port_update_version[20]; /* the wanted one */
-void port_update_open(void); /* the page opens: looks for a new version */
+/* SETTINGS, REPORT A PROBLEM: the same connection and the same borrowed memory, report.h */
+enum { JOB_UPDATE, JOB_REPORT };
+extern int volatile port_update_job;
+extern char const *port_report_problem; /* one of the words of docs/reports.md */
+extern char port_report_id[33]; /* empty: a new report. Kept for another try after a failure, so that the server knows it is the same */
+extern char port_report_code[16], port_report_message[161]; /* the server's answer */
+void port_update_open(int job); /* the page opens: looks for a new version, or sends a report */
 int port_update_over(void); /* the page closes: 0 while the work has not ended yet */
 void port_update_restart(void); /* starts the new version */
 void port_update_first(void); /* at the start of the program: is this a new version that still has to take its place? */

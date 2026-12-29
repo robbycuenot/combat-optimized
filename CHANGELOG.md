@@ -2,6 +2,32 @@
 
 Releases are numbered 0.x.0 while this is being tested; x is the number of the build. The game shows this number under SETTINGS, ABOUT; up to 0.83.1 it showed r83 for 0.83.0. A release that only repairs one counts up the last number (r83.1 is 0.83.1). 0.83.0 is described in comparison with the original game. Details and measurements are in [docs/overview.md](docs/overview.md).
 
+## 0.87.0 (test release)
+
+### New
+
+- All three North American printings of the disc can be used: 2001, 2002 (Rev 1) and 2003 (Rev 2). Until now only the last one was accepted. The game on them is the same, and so is the patched file. The updater in the game accepts them too, for versions from this one on.
+
+## 0.86.1 (test release)
+
+### Fixed
+
+- Skipping a cutscene could start it again, without its music, for example the jail break on The Truth and Reconciliation. It happened when the level asked for a checkpoint during the scene: that took the place of the one the skip goes back to. Such a checkpoint now waits until the scene is over. From its code, the original game does the same.
+
+## 0.86.0 (test release)
+
+### New
+
+- SETTINGS, REPORT A PROBLEM: sends the logs of the last five starts with one button and shows a code to name when talking about it. Nothing is sent without that. What is sent: [docs/reports.md](docs/reports.md)
+- The log has one form for every line, and the last five are kept ([docs/log.md](docs/log.md)). When the picture stands still for 15 seconds, it says where the game waits
+
+## 0.85.2 (test release)
+
+### Fixed
+
+- The game could freeze in the menus at 540 and 720 lines, for example in the settings of a player profile. It happened when more than 32 of the menus' pictures had been redrawn for the resolution and the first were thrown away while the menu was being drawn
+- A new player profile had all levels unlocked, as in the test version of the game our source comes from. It starts with none, as in the original. Profiles made before keep what they have
+
 ## 0.85.1 (test release)
 
 ### Changed

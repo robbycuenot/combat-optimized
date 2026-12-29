@@ -2,7 +2,7 @@
 
 Halo: Combat Evolved for the original Xbox, recompiled and optimized: widescreen, higher resolutions and up to 60 frames per second, on the original console.
 
-**Status: test release [0.85.1](https://github.com/robbycuenot/combat-optimized/releases).** So far it has been tested on one console only. Not tried yet: an original hard disk, a console without Project Stellar, and a whole multiplayer match. Split screen was only tried briefly.
+**Status: test release [0.87.0](https://github.com/robbycuenot/combat-optimized/releases).** So far it has been tested on one console only. Not tried yet: an original hard disk, a console without Project Stellar, and a whole multiplayer match. Split screen was only tried briefly.
 
 This is an unofficial project. It is not affiliated with or endorsed by Microsoft, Bungie or Halo Studios. It contains no game files: **you need your own copy of the game**.
 
@@ -21,25 +21,27 @@ How fast is it? In one heavy battle on "The Silent Cartographer", at 854x480 wit
 ## What you need
 
 - An original Xbox that runs unsigned software, with the game installed on its hard disk.
-- Your own `default.xbe` of the one supported version. The patcher tells you if yours is another one.
+- Your own `default.xbe` from any North American printing of the game. The patcher tells you if yours is another one.
 - For more than the original picture: a component (HD) cable, and 480p or 720p allowed in the dashboard.
 
 It is made to work with an original 8 GB hard disk, at the chip's original speed and without Project Stellar. An original hard disk and a console without Project Stellar have not been tried yet.
 
 ### Supported version
 
-Halo: Combat Evolved for Xbox, build 01.10.12.2276, with the certificate of November 14, 2003 (North America, title 4D530004).
+Halo: Combat Evolved for Xbox, North America (title 4D530004), build 01.10.12.2276. All three printings of the disc work. Their programs differ only in signature, date and version number, their maps are the same, and the patched file is the same too.
 
 | `default.xbe` | Size | SHA-256 |
 |---|---|---|
-| Before: your original | 2,535,424 bytes | `4094e994243ddeae3f1b478bde6a7ee81498218ccd7c9d7bc2327db547d95aae` |
-| After: 0.85.1 | 5,361,664 bytes | `c9a8a8fdabb8627d15bb8ae464ccbe5b3ee25e361d82c7d68a1c97d7482946b5` |
+| Before: 2001, first printing | 2,535,424 bytes | `ed3a8e962351ad6c4b3b620768fb6a0bda658963390252439ea036d5ede3a3ac` |
+| Before: 2002 (Rev 1) | 2,535,424 bytes | `e0eca392e4aa0c174e60329a7a6799de6c1b18292cddb1905e46c20ca2fbfdde` |
+| Before: 2003 (Rev 2) | 2,535,424 bytes | `4094e994243ddeae3f1b478bde6a7ee81498218ccd7c9d7bc2327db547d95aae` |
+| After: 0.87.0 | 5,361,664 bytes | `e9e541acd4360ace1de83a31adfa92055b1ff0098af8b818192d0ff5eb98f5e6` |
 
-The page checks both by itself. To check a file in Windows PowerShell: `Get-FileHash default.xbe`. Other printings of the disc can have another checksum, and are refused for now. If yours is, please open an issue with its SHA-256 (never the file).
+The page checks them by itself. To check a file in Windows PowerShell: `Get-FileHash default.xbe`. Versions before 0.87.0 only accept the one of 2003. Discs of other regions are refused for now. If yours is, please open an issue with its SHA-256 (never the file).
 
 ## Installing
 
-A web page turns your `default.xbe` into the new one, in your browser. Nothing is uploaded. The page is [combat-optimized.cuenot.io](https://combat-optimized.cuenot.io), made from [`patcher/`](patcher/). Then:
+A web page turns your `default.xbe` into the new one, in your browser. Your file is not uploaded. The page is [combat-optimized.cuenot.io](https://combat-optimized.cuenot.io), made from [`patcher/`](patcher/). Then:
 
 1. In the game's folder on the Xbox, rename `default.xbe` to `default-original.xbe`.
 2. Copy the new `default.xbe` into the same folder. The maps stay as they are.
@@ -80,7 +82,8 @@ In the main menu under SETTINGS, DISPLAY SETTINGS. In the campaign, SETTINGS in 
 | `E:\combat-optimized\` | the redrawn logo, and the enhanced intro film if you want it |
 | `cache` in the game's folder | the campaign's levels, unpacked: up to about 2.3 GB, and only while 2 GB stay free. Not when the game runs from a disc |
 | `default-previous.xbe` in the game's folder | the version you had before an update |
-| `E:\halodbg.txt` | a log of the last start, with a report if the game crashed |
+| `E:\halodbg.txt`, `halodbg-1.txt` to `-4.txt` | logs of the last five starts, with a report if the game froze or crashed. SETTINGS, REPORT A PROBLEM sends them |
+| `E:\halo-reports.id` | a random number that keeps your reports together, made with the first one |
 
 You can delete all of them at any time; the game makes them again when it needs them. Saved games stay where they are and keep their form.
 

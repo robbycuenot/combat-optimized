@@ -19,9 +19,10 @@ Every file is written under another name, read again and compared before it gets
 | No newer version | "You have the newest version". An older one is installed only when the player chooses it |
 | Download damaged or cut off, wrong certificate, silent server | said, nothing is changed |
 | Original missing or another version | said before the download |
+| Original of a printing the chosen version does not know (before 0.87.0) | said before the download, with the version to choose |
 | The result differs from what was signed | thrown away |
 
-Two locks: HTTPS (the page's certificate must come from Let's Encrypt), and our own signature (RSA, 3072 bits, SHA-256) over the version and the digests of the original, the patch and the result. The dates of certificates are not checked, because a console whose clock ran out thinks it is 2000.
+Two locks: HTTPS (the page's certificate must come from Let's Encrypt), and our own signature (RSA, 3072 bits, SHA-256) over the version and the digests of the originals it can be made from, the patch and the result. The dates of certificates are not checked, because a console whose clock ran out thinks it is 2000.
 
 ## How it is built in
 
@@ -41,5 +42,7 @@ Two locks: HTTPS (the page's certificate must come from Let's Encrypt), and our 
 ## Publishing an update
 
     op read "op://VAULT/ITEM/private key" | python3 patcher/make_update.py make - patcher/patch-data.js update.bin
+
+On Windows the key can be kept in the key store of the user instead, where it cannot be taken out again: `make_update.py make windows:NAME ...`.
 
 `update.bin` goes to the release beside `patch-data.js`. The page's workflow puts those of all releases on the page and makes the list; the web page offers the same versions. To withdraw a version, delete `update.bin` from its release and start the workflow. The list as a whole is not signed: whoever controls the page could leave versions out, but not add or change one. Versions before 0.84.0 cannot be offered, because they do not know how to take the old program's place. The private key stays with the maintainer. Whoever has it can install programs on players' consoles; if it is lost, players need the patcher once more.

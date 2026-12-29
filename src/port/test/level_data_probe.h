@@ -233,7 +233,7 @@ __attribute__((noinline, cold)) static void cold_picture(void)
 		if (!(p8 = port_tool_memory(sizeof *p8)))
 		{
 			cold_failed = 1;
-			port_log("probe8: no memory");
+			port_log("!probe8: no memory");
 			return;
 		}
 	}

@@ -27,7 +27,7 @@ int port_idle_pages_take(struct idle_pages *p)
 	if (!p->gone) return 1;
 	if ((r = NtAllocateVirtualMemory(&at, 0, &size, 0x1000 /* MEM_COMMIT */, 4 /* PAGE_READWRITE */)) < 0)
 	{
-		port_log("idle pages: no memory for %p, %08X", p->at, r);
+		port_log("!idle pages: no memory for %p, %08X", p->at, r);
 		return 0;
 	}
 	p->gone = 0;

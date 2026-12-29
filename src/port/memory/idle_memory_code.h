@@ -12,7 +12,7 @@ void *port_idle_memory_stack(unsigned long at, unsigned long size)
 	if (bottom & 4095 || top <= bottom || top - bottom < 0x7f000 || here <= bottom + IDLE_MEMORY_SHARED || here > top ||
 		at + size > IDLE_MEMORY_SHARED)
 	{
-		port_log("state8: no room in the stack %08X-%08X", bottom, top);
+		port_log("!state8: no room in the stack %08X-%08X", bottom, top);
 		return 0;
 	}
 	return (void *)(bottom + at);
@@ -40,7 +40,7 @@ int port_idle_memory_films(int on)
 		if (s[i].address < BINK_SECTIONS || s[i].address >= BINK_SECTIONS_END) continue; /* BINKDATA stays, it remembers the allocator */
 		if (on ? s[i].wanted == 0 && XeLoadSection(&s[i]) < 0 : s[i].wanted > 0 && XeUnloadSection(&s[i]) < 0)
 		{
-			port_log("state8: section %s: failed", s[i].name);
+			port_log("!state8: section %s: failed", s[i].name);
 			ok = 0;
 		}
 	}

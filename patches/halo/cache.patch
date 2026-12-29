@@ -336,7 +336,7 @@ index 79e42ea672fbdbda374fe0454d8b3c52bb18ff4e..4af134003782dc705d6458d6348265dd
  			status = _cache_copy_in_progress;
 +			if (ended && *(long volatile *)&global_self->header.size <= 0)
 +			{
-+				port_log("map copy: ended without a header, '%s', %d KB free", global_self->src_name, port_free_kb());
++				port_log("!map copy: ended without a header, '%s', %d KB free", global_self->src_name, port_free_kb());
 +				status = _cache_copy_read_failure;
 +			}
  		}
@@ -378,7 +378,7 @@ index 79e42ea672fbdbda374fe0454d8b3c52bb18ff4e..4af134003782dc705d6458d6348265dd
  
 @@ -557,2 +633,3 @@ static unsigned long __stdcall simple_cache_copy_thread(
  						match_vhalt("c:\\halo\\SOURCE\\cache\\cache_files_decompress_windows.c", 866, "timeout for asynchronous i/o");
-+						port_log("map copy: no answer from the drive for 10 s, code %d, %d bytes left to read, %d to write, %d KB free", 0, global_self->read_bytes_left, global_self->write_bytes_left, port_free_kb());
++						port_log("!map copy: no answer from the drive for 10 s, code %d, %d bytes left to read, %d to write, %d KB free", 0, global_self->read_bytes_left, global_self->write_bytes_left, port_free_kb());
  						set_copy_error(_copy_read_failed_bit);
 @@ -566,4 +643,11 @@ static unsigned long __stdcall simple_cache_copy_thread(
  				{
@@ -510,7 +510,7 @@ index 79e42ea672fbdbda374fe0454d8b3c52bb18ff4e..4af134003782dc705d6458d6348265dd
  			{
 +				if (self->read_bytes_left <= 0 && self->current_sequence_index >= self->current_read_sequence_index && self->current_write_buffer_index != NONE && !get_copy_error_flags())
 +				{	/* everything is read and unpacked, and the level is not complete */
-+					port_log("map copy: the file ends too early, %d bytes left to write", self->write_bytes_left);
++					port_log("!map copy: the file ends too early, %d bytes left to write", self->write_bytes_left);
 +					set_copy_error(_copy_decompression_failed_bit);
 +				}
  				break;
@@ -537,7 +537,7 @@ index 79e42ea672fbdbda374fe0454d8b3c52bb18ff4e..4af134003782dc705d6458d6348265dd
  			end_timing(_timing_zlib);
 @@ -849,2 +995,3 @@ static void cache_copy_run_decompression(
  							zlib_stream->msg ? zlib_stream->msg : ""));
-+					port_log("map copy: unpacking failed, code %d, %d bytes left to read, %d to write, %d KB free", result, global_self->read_bytes_left, global_self->write_bytes_left, port_free_kb());
++					port_log("!map copy: unpacking failed, code %d, %d bytes left to read, %d to write, %d KB free", result, global_self->read_bytes_left, global_self->write_bytes_left, port_free_kb());
  					set_copy_error(_copy_decompression_failed_bit);
 @@ -878,2 +1025,14 @@ void __stdcall cache_copy_FileIOCompletionRoutine(
  			BIT_VECTOR_SET_FLAG(overlapped_completed_flags, overlapped_index, TRUE);
@@ -561,11 +561,11 @@ index 79e42ea672fbdbda374fe0454d8b3c52bb18ff4e..4af134003782dc705d6458d6348265dd
  		match_vhalt(
 @@ -906,2 +1067,3 @@ void __stdcall cache_copy_FileIOCompletionRoutine(
  		{
-+			port_log("map copy: a write came back bad, code %d, %d bytes left to read, %d to write, %d KB free", dwErrorCode, global_self->read_bytes_left, global_self->write_bytes_left, port_free_kb());
++			port_log("!map copy: a write came back bad, code %d, %d bytes left to read, %d to write, %d KB free", dwErrorCode, global_self->read_bytes_left, global_self->write_bytes_left, port_free_kb());
  			set_copy_error(_copy_write_failed_bit);
 @@ -910,2 +1072,3 @@ void __stdcall cache_copy_FileIOCompletionRoutine(
  		{
-+			port_log("map copy: a read came back bad, code %d, %d bytes left to read, %d to write, %d KB free", dwErrorCode, global_self->read_bytes_left, global_self->write_bytes_left, port_free_kb());
++			port_log("!map copy: a read came back bad, code %d, %d bytes left to read, %d to write, %d KB free", dwErrorCode, global_self->read_bytes_left, global_self->write_bytes_left, port_free_kb());
  			set_copy_error(_copy_read_failed_bit);
 @@ -929,2 +1092,5 @@ static void cache_copy_issue_read_internal(
  	unsigned long last_error;
@@ -586,7 +586,7 @@ index 79e42ea672fbdbda374fe0454d8b3c52bb18ff4e..4af134003782dc705d6458d6348265dd
  
 @@ -955,2 +1124,4 @@ static void cache_copy_issue_read_internal(
  		match_vhalt("c:\\halo\\SOURCE\\cache\\cache_files_decompress_windows.c", 1369, "couldn't issue an asynchronous read");
-+		port_log("map copy: a read was refused, code %d, %d bytes left to read, %d to write, %d KB free", last_error, global_self->read_bytes_left, global_self->write_bytes_left, port_free_kb());
++		port_log("!map copy: a read was refused, code %d, %d bytes left to read, %d to write, %d KB free", last_error, global_self->read_bytes_left, global_self->write_bytes_left, port_free_kb());
 +		BIT_VECTOR_SET_FLAG(self->overlapped_in_use_flags, overlapped_index, FALSE);	/* no answer will come */
  		set_copy_error(_copy_read_failed_bit);
 @@ -959,2 +1130,6 @@ static void cache_copy_issue_read_internal(
@@ -615,7 +615,7 @@ index 79e42ea672fbdbda374fe0454d8b3c52bb18ff4e..4af134003782dc705d6458d6348265dd
  
 @@ -1001,2 +1182,4 @@ static void cache_copy_issue_write_internal(
  		match_vhalt("c:\\halo\\SOURCE\\cache\\cache_files_decompress_windows.c", 1441, "couldn't issue an asynchronous write");
-+		port_log("map copy: a write was refused, code %d, %d bytes left to read, %d to write, %d KB free", last_error, global_self->read_bytes_left, global_self->write_bytes_left, port_free_kb());
++		port_log("!map copy: a write was refused, code %d, %d bytes left to read, %d to write, %d KB free", last_error, global_self->read_bytes_left, global_self->write_bytes_left, port_free_kb());
 +		BIT_VECTOR_SET_FLAG(self->overlapped_in_use_flags, overlapped_index, FALSE);	/* no answer will come */
  		set_copy_error(_copy_write_failed_bit);
 @@ -1005,2 +1188,6 @@ static void cache_copy_issue_write_internal(
@@ -640,7 +640,7 @@ index 79e42ea672fbdbda374fe0454d8b3c52bb18ff4e..4af134003782dc705d6458d6348265dd
 +		if (*tries) port_log("map copy: the %s was taken at last, after %d tries", what, *tries);
 +		return FALSE;
 +	}
-+	if (!*tries) port_log("map copy: no memory for a %s, code %d, %d KB free; trying again", what, error_code, port_free_kb());
++	if (!*tries) port_log("!map copy: no memory for a %s, code %d, %d KB free; trying again", what, error_code, port_free_kb());
 +	if (++*tries >= EVENT_TIMEOUT) return FALSE;
 +	SleepEx(1, TRUE);
 +
@@ -812,7 +812,7 @@ index 329aabde7b748ccfb80937b8b608922574703841..60625c0353090cfce5168032e0428b22
 +		buffer = texture_cache_steal_memory(buffer_size);
 +		if (!buffer)
 +		{
-+			port_log("map copy: no memory for '%s'", stripped_name);
++			port_log("!map copy: no memory for '%s'", stripped_name);
 +			if (blocking) display_error_damaged_media();
 +			return FALSE;
 +		}
@@ -989,7 +989,7 @@ index 8226f5c92ca1bd460ae161ece264152682464f41..784bf22efeab02066c4ec86f2b4fc085
 +	if (!physical_memory_map_globals.tag_cache_base_address) { extern void *port_cold_start(void); physical_memory_map_globals.tag_cache_base_address = port_cold_start(); }	/* cold_pages: three pieces, one of them for the chip */
 +	if (!physical_memory_map_globals.tag_cache_base_address) physical_memory_map_globals.tag_cache_base_address = XPhysicalAlloc(TAG_CACHE_SIZE, TAG_CACHE_BASE_ADDRESS - PHYSICAL_MEMORY_BASE_ADDRESS, 0, PAGE_READWRITE);
 +	if (!physical_memory_map_globals.game_state_base_address || !physical_memory_map_globals.tag_cache_base_address)
-+		port_log("NO MEMORY at the fixed places: %p %p", physical_memory_map_globals.game_state_base_address, physical_memory_map_globals.tag_cache_base_address);
++		port_log("!NO MEMORY at the fixed places: %p %p", physical_memory_map_globals.game_state_base_address, physical_memory_map_globals.tag_cache_base_address);
 +
 +	return;
 +}
@@ -1219,7 +1219,7 @@ index 3b184bb450ea8dd6ba04ccd8489b09304a1f6f9a..47faf82956ea2df3c318a16cb3ceb5ec
  	if (block && !hardware_format)
  	{
 +#ifndef PORT_PLAYER
-+		{ static void const *port_said[16]; static int port_said_n; int k; for (k = 0; k<16 && port_said[k]!=bitmap; k++); if (k==16) { port_said[port_said_n++&15] = bitmap; port_log("texture memory full: %s, %d KB", tag_get_name(bitmap->tag_index), bitmap->pixels_size>>10); } }
++		{ static void const *port_said[16]; static int port_said_n; int k; for (k = 0; k<16 && port_said[k]!=bitmap; k++); if (k==16) { port_said[port_said_n++&15] = bitmap; port_log("!texture memory full: %s, %d KB", tag_get_name(bitmap->tag_index), bitmap->pixels_size>>10); } }
 +#endif
  		if (system_milliseconds() - last_stabbed_time > TEXTURE_CACHE_STABBED_REPORT_INTERVAL_MILLISECONDS)
  		{
@@ -1316,8 +1316,8 @@ index 3b184bb450ea8dd6ba04ccd8489b09304a1f6f9a..47faf82956ea2df3c318a16cb3ceb5ec
 +void port_texture_own_end(
 +	struct bitmap_data *own)
 +{
++	if (texture_cache_locked_block_proc(own->cache_block_index)) port_texture_let_go();	/* lruv_block_delete waits until it is free */
 +	lruv_block_delete(xbox_texture_cache_globals.cache, own->cache_block_index);
-+
 +	return;
 +}
 +
@@ -1424,7 +1424,7 @@ index 3b184bb450ea8dd6ba04ccd8489b09304a1f6f9a..47faf82956ea2df3c318a16cb3ceb5ec
 +	}
 +	if (remaining_page_count <= 0)
 +	{	/* going on would take pages below the cache */
-+		port_log("NOT ENOUGH TEXTURE MEMORY to lend %d KB: %d pages", size >> 10, port_texture_pages);
++		port_log("!NOT ENOUGH TEXTURE MEMORY to lend %d KB: %d pages", size >> 10, port_texture_pages);
 +		return NULL;
 +	}
 +	texmem_leave(0);

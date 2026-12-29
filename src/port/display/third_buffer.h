@@ -85,7 +85,7 @@ static int third_buffer_on(void)
 	t.pitch = D3D_GET_PITCH(s);
 	if (t.pitch * (PORT_1080 ? 1080 : PORT_BUFFER_H) > t.size)
 	{
-		port_log("third screen buffer: too small");
+		port_log("!third screen buffer: too small");
 		return 0;
 	}
 	memset(port_third_buffer.memory, 0, port_third_buffer.size);
@@ -158,5 +158,5 @@ static void port_third_buffer_after_present(void)
 {
 	if (!port_third_buffer.memory || port_third_buffer.on || port_third_buffer.tried) return;
 	port_third_buffer.tried = 1;
-	if (!third_buffer_on()) port_log("third screen buffer: not taken, two buffers");
+	if (!third_buffer_on()) port_log("!third screen buffer: not taken, two buffers");
 }

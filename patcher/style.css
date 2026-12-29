@@ -16,7 +16,7 @@ ul { margin:.5rem 0 0; padding-left:1.3rem; } li { margin:.15rem 0; } ul li::mar
 .done label.button { margin-top:.85rem; padding:.35rem; background:none; color:var(--blue); font-size:.875rem; } .done label.button:hover { color:#fff; }
 #which { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem .6rem; } #which label { color:#fff; font-weight:600; }
 select { padding:.35rem .6rem; border:1px solid var(--line); border-radius:7px; background:#0a2344; color:#fff; font:inherit; cursor:pointer; } select:focus-visible { outline:3px solid #fff; outline-offset:3px; }
-#say:empty { margin:0; } #say strong { display:block; color:#fff; } .bad #say strong { color:var(--bad); } #say code { display:block; margin-top:.5rem; font-size:.8rem; }
+#before { white-space:pre-line; } #say:empty { margin:0; } #say strong { display:block; color:#fff; } .bad #say strong { color:var(--bad); } #say code { display:block; margin-top:.5rem; font-size:.8rem; }
 .busy #say::after { content:""; display:block; height:3px; margin-top:.75rem; border-radius:2px; background:linear-gradient(90deg, transparent, var(--blue), transparent) 0 / 50% 100% no-repeat rgb(61 157 255 / .25); animation:go 1.2s ease-in-out infinite alternate; }
 @keyframes go { to { background-position:100% 0; } }
 .over::after { content:""; position:fixed; inset:0; border:4px solid var(--blue); background:rgb(61 157 255 / .16); pointer-events:none; }

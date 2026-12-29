@@ -17,9 +17,9 @@ __attribute__((used, target("no-sse,no-mmx"))) void __cdecl port_refused(char co
 static void port_refused_on(void)
 {
 	u32 flags, cr0; u8 *at = (u8 *)0x18a758; static int done; static u32 told; u32 n = port_refused_count;
-	if (n != told) { struct port_refused *r = port_refusals; port_log("CHIP REFUSED a command, %u in all: source %X class %X method %X data %X, surface %X %X pitch %X", n, r->source, r->class, r->method, r->data, r->regs[2], r->regs[3], r->regs[14]); told = n; }
+	if (n != told) { struct port_refused *r = port_refusals; port_log("!chip refused: a command, %u in all: source %X class %X method %X data %X, surface %X %X pitch %X", n, r->source, r->class, r->method, r->data, r->regs[2], r->regs[3], r->regs[14]); told = n; }
 	if (done) return;
-	done = 1; if (*at != 0xE8 || at[8] != 0xCC) { port_log("refused: other code there"); return; }
+	done = 1; if (*at != 0xE8 || at[8] != 0xCC) { port_log("!refused: other code there"); return; }
 	__asm__ volatile("pushfl; popl %0; cli; movl %%cr0, %1" : "=r"(flags), "=r"(cr0)); __asm__ volatile("movl %0, %%cr0" : : "r"(cr0 & ~0x10000u));
 	*(u32 *)(at + 1) = (u32)port_refused - (u32)at - 5; at[8] = 0x90;
 	__asm__ volatile("movl %0, %%cr0" : : "r"(cr0) : "memory"); __asm__ volatile("pushl %0; popfl" : : "r"(flags) : "cc", "memory");
