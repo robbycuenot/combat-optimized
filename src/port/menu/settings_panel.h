@@ -283,6 +283,27 @@ static void port_pause_box(short x, short y, short w, short h, real a)
 		at += to;
 	}
 }
+/* the arrows beside a choice, as in the main menu, whose picture the levels do not have: dark with a blue edge, bright right after a press */
+static void port_pause_arrow(short x, short y, int side, boolean lit, real a)
+{
+	extern int port_quad_tip;
+	rectangle2d r;
+	r.x0 = x;
+	r.x1 = x + 7;
+	r.y0 = y;
+	r.y1 = y + 12;
+	port_quad_tip = side;
+	draw_quad(&r, PIXEL32_FROM_ALPHA(fast_ftol(a * (lit ? 255.f : 170.f))) | (lit ? 0x8accff : 0x3a7cc8));
+	if (!lit)
+	{
+		r.x0 += side < 0 ? 2 : 1;
+		r.x1 -= side < 0 ? 1 : 2;
+		r.y0 += 2;
+		r.y1 -= 2;
+		draw_quad(&r, PIXEL32_FROM_ALPHA(fast_ftol(a * 255.f)) | 0x12305c);
+	}
+	port_quad_tip = 0;
+}
 static void port_pause_draw(struct widget_instance *widget, point2d offset)
 {
 	static char const bar[] = "ui\\shell\\bitmaps\\menu_bkds";
@@ -296,6 +317,12 @@ static void port_pause_draw(struct widget_instance *widget, point2d offset)
 		port_piece(bar, 1, 0, 0, 20, 27, x, y, 20, h, a);
 		port_piece(bar, 1, 20, 0, 162, 27, x + 20, y, port_page.w - 56, h, a);
 		port_piece(bar, 1, 182, 0, 20, 27, x + port_page.w - 36, y, 20, h, a);
+	}
+	else if (n >= W_choice && n < W_choice + PORT_PAUSE_ROWS)
+	{
+		short y = offset.y + (port_page.pitch < 20 ? 3 : 7), turned = widget->parameters.list_parameters.last_list_tab_direction;
+		port_pause_arrow(offset.x + 3, y, -1, turned < 0, a);
+		port_pause_arrow(offset.x + port_page.choice_w - 16, y, 1, turned > 0, a);
 	}
 }
 /* Our menus give their memory back. new_level: every tag is about to be replaced, nothing can lead to them any more. Else in a level, when

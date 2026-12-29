@@ -1,5 +1,5 @@
 diff --git a/source/cutscene/cinematics.c b/source/cutscene/cinematics.c
-index d9d0f83840c794d10db27d7033bce9f5284b8d9e..02d21fd41e1ec6b9eb479cbd1938af6f7e28074f 100644
+index d9d0f83840c794d10db27d7033bce9f5284b8d9e..b507cdf1c154a98c97ac115a3b9788cf8e8cb1f6 100644
 --- a/source/cutscene/cinematics.c
 +++ b/source/cutscene/cinematics.c
 @@ -44,2 +44,20 @@ struct cinematic_globals_definition *cinematic_globals = NULL;
@@ -31,7 +31,18 @@ index d9d0f83840c794d10db27d7033bce9f5284b8d9e..02d21fd41e1ec6b9eb479cbd1938af6f
  	cinematic_globals->cinematic_skip_in_progress = TRUE;
 +	port_skip_checkpoint = FALSE;	/* the next one is the scene's own */
  
-@@ -171,3 +191,8 @@ void draw_quad(
+@@ -130,2 +150,3 @@ void cinematic_show_letterbox(
+ 
++int port_quad_tip; /* draw_quad: -1 a triangle that points left, 1 right (the arrows of our settings, port/menu/settings_panel.h) */
+ void draw_quad(
+@@ -153,2 +174,6 @@ void draw_quad(
+ 	points[3].y = rect->y1;
++	if (port_quad_tip) /* a triangle: one side of the rectangle is a point */
++	{
++		points[port_quad_tip < 0 ? 0 : 1].y = points[port_quad_tip < 0 ? 3 : 2].y = (rect->y0 + rect->y1) * .5f;
++	}
+ 
+@@ -171,3 +196,8 @@ void draw_quad(
  	parameters.map[0] = bitmap;
 -	rasterizer_psuedo_dynamic_screen_quad_draw(&parameters, vertices);
 +	{	/* an opaque bar need not be mixed with what is behind it */
@@ -41,7 +52,7 @@ index d9d0f83840c794d10db27d7033bce9f5284b8d9e..02d21fd41e1ec6b9eb479cbd1938af6f
 +		port_quad_opaque = 0;
 +	}
  
-@@ -231,2 +256,14 @@ void cinematic_suppress_bsp_object_creation(
+@@ -231,2 +261,14 @@ void cinematic_suppress_bsp_object_creation(
  
 +/* how far the black bars will be in when cinematic_render draws them at the end of this picture; 0: no bars */
 +real port_letterbox_next(
