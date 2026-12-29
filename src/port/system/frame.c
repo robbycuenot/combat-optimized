@@ -195,7 +195,7 @@ int port_opt[256] = {
 
 /* ---- stamps: when a phase began. The processor notes its own clock, the chip writes its time into a report when it gets there. The
    reports of a picture are read SLOTS - 1 pictures later */
-enum { SLOTS = 4, STAMPS = 64 };
+enum { SLOTS = 4, STAMPS = 160 }; /* four players need more than a hundred */
 struct report {
 	volatile u32 lo, hi, value, status;
 };
@@ -271,7 +271,7 @@ void port_stamp(int id)
 		return; /* the last one there is room for ends the measured time (split screen) */
 	if (!g_reports)
 	{
-		g_reports = MmAllocateContiguousMemoryEx(4096, 0, 0xffffff, 0, 0x204); /* the chip's report window is the first 16 MB */
+		g_reports = MmAllocateContiguousMemoryEx(sizeof(struct report) * STAMPS * SLOTS, 0, 0xffffff, 0, 0x204); /* the chip's report window is the first 16 MB */
 		if (!g_reports)
 		{
 			port_opt[O_gpu_timing] = 0;
