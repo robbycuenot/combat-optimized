@@ -151,9 +151,9 @@ To update, patch the **original** file again. A file made by an earlier release 
 
 ## Release notes
 
-The text of each GitHub release is also shown on the page (`notes.js`) and prepared for the updater in the game (`notes.bin`). `patcher/notes.py`
+The text of each GitHub release is also shown on the page (`notes.js`) and prepared for the updater in the game (`notes.bin`, `notes2.bin`). `patcher/notes.py`
 makes both when the page is published. GitHub turns the Markdown into HTML; the script takes only the words and a few kinds of
-formatting from it (headings, lists, bold, code, links), so nothing in a release can put HTML into the page. Tables are left out.
+formatting from it (headings, lists, bold, code, links), so nothing in a release can put HTML into the page.
 Everything from "Get it" on is left out too, since each release explains there how to install it.
 
 All releases have the same form. Leave out the sections that would be empty, and keep `### Get it`: the page and the game stop there.
@@ -169,6 +169,15 @@ All releases have the same form. Leave out the sections that would be empty, and
     ### Get it
     ### Checksums
 
-For the game the text becomes plain ASCII: emojis are dropped, accents and special signs are written another way, struck out words
-are removed. A version has 2 KB. Check with `python3 patcher/notes_test.py`. If this step fails, the page is still published, without notes.
+Write them so that they fit on a television at 640x480:
+
+- no emojis: the game has no letters for them, and they are dropped
+- tables at most 46 letters wide, counting the longest cell of each column and 2 letters between columns; two or three short columns
+- the part before `### Get it` under about 1,900 letters
+
+`python3 patcher/notes.py check NOTES.md` says what is wrong, so run it before publishing. The workflow warns about the same things.
+
+From 0.90.1 on the game shows headings, bold and slanted words, lists, code, links (not to be opened) and tables, from `notes2.bin`. 0.90.0 shows
+plain text, from `notes.bin`. In both, accents and special signs are written another way, and struck out words are removed. Check the scripts with
+`python3 patcher/notes_test.py`. If this step fails, the page is still published, without notes.
 After changing the text of a release, run the workflow "page" again.
