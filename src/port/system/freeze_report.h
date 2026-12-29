@@ -48,6 +48,15 @@ static void freeze_chip(void)
 	port_event('E', "freeze.chip_errors", 0, "intr=%08X source=%08X status=%08X trap=%08X data=%08X,%08X fifo=%08X master=%08X pfifo=%08X",
 		CHIP_REGISTER(0x400100), CHIP_REGISTER(0x400108), CHIP_REGISTER(0x400700), CHIP_REGISTER(0x400704), CHIP_REGISTER(0x400708),
 		CHIP_REGISTER(0x40070c), CHIP_REGISTER(0x400720), CHIP_REGISTER(0x000100), CHIP_REGISTER(0x002100));
+	if (D3D_DEVICE)
+	{	/* the count the chip writes when it has finished a piece of work, and the next one the game will ask for. Read again after emptying the processor's cache: an old copy there would show */
+		unsigned long volatile *count = &D3D_CHIP_TIME;
+		unsigned long first = *count, again;
+		__asm__ volatile("wbinvd" : : : "memory");
+		again = *count;
+		port_event('E', "freeze.chip_count", 0, "written=%08X again=%08X next=%08X at=%08X commands_at=%08X mhz=%08X", first, again, D3D_NEW_TIME, (unsigned long)count, D3D_DEVICE[0],
+			CHIP_REGISTER(0x680500));
+	}
 	port_event('E', "freeze.chip_target", 0, "colour=%08X depth=%08X pitch=%08X format=%08X clip=%08X,%08X", CHIP_REGISTER(0x400828),
 		CHIP_REGISTER(0x40082c), CHIP_REGISTER(0x400858), CHIP_REGISTER(0x400804), CHIP_REGISTER(0x4019b4), CHIP_REGISTER(0x4019b8));
 	if (get > 0x10000 && get < 0x3fff000)
