@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """notes_test.py: checks of notes.py that need no release"""
-from notes import blocks_of, console_text, plain, text_of, RECORD
+from notes import blocks_of, check, console_text, plain, styled, RECORD, STYLED
 def game(source): return console_text(blocks_of(source))
 def same(a, b): assert a == b, '\n%r\n%r' % (a, b)
 same(game('<p><strong>Fixed.</strong> One\nline &amp; a <a href="https://x.y">link</a>.</p>'), 'Fixed. One line & a link.')
@@ -9,7 +9,7 @@ same(game('<ol start="3"><li>c</li><li><p>d</p><p>more</p></li></ol>'), '3. c\n4
 same(game('<p>\U0001F389\U0001F389</p><p>Done \u2705!</p><hr><p>\U0001F468\u200d\U0001F469\u200d\U0001F467 \U0001F1FA\U0001F1F8 1\ufe0f\u20e3</p>'), 'Done!\n\n1')
 same(plain('\u201cCaf\u00e9\u201d \u2013 it\u2019s 640\u00d7480\u2026 \u2265 5\u00a0ms | `x`'), '"Cafe" - it\'s 640x480... >= 5 ms / \'x\'')
 same(plain('\u65e5\u672c \u041f\u0440'), ' ')
-same(game('<p>A</p><table><tr><td>no</td></tr></table><script>bad()</script><p>B</p><p><strong>To get it from 0.84.0:</strong> x</p><p>never</p>'), 'A\n\nB')
+same(game('<p>A</p><table><tr><th>x</th><th>y</th></tr><tr><td>k</td><td>v</td></tr></table><script>bad()</script><p>B</p><p><strong>To get it from 0.84.0:</strong> x</p><p>never</p>'), 'A\n\n- k: v\n\nB')
 same(game('<p>\u26a0\ufe0f Careful <img src="x" alt="picture"> <del>old</del></p><pre><code>a  b\n  c</code></pre>'), '! Careful picture\n\na  b\n  c')
 same(blocks_of('<p><a href="javascript:x">j</a> <a href="http://x">h</a> <a href="https://ok/a?b=1&amp;c">k</a></p>'), [['p', 0, ['j h ', ['a', 'k', 'https://ok/a?b=1&c']]]])
 same(blocks_of('<p>a <strong>b</strong> c <em><strong>d</strong></em></p>'), [['p', 0, ['a ', ['b', 'b'], ' c ', ['bi', 'd']]]])
@@ -17,4 +17,15 @@ same(game('<p>one \U0001F468, <del>two</del>, three</p>'), 'one, three')
 same(game(None), ''); same(game('<p>unclosed <b>bold'), 'unclosed bold')
 long = game('<p>%s</p>' % ('word ' * 1000)); assert len(long) < RECORD - 4 and long.endswith('word\n\nMore on the web page.')
 assert game('<p>' + 'x' * 5000 + '</p>').isascii()
+def tv(source): return styled(blocks_of(source)).decode()
+same(tv('<h3>New</h3><ul><li><strong>Bold.</strong> and <em>slanted</em> <code>x</code><ul><li>in <a href="https://a.b">link</a></li></ul></li></ul><ol><li>one</li></ol>'),
+    'h0\x10NEW\nl0\x11Bold.\x10 and \x12slanted\x10 \x14x\nl1\x10in \x18link\nn0\x101. one\n')
+same(tv('<pre><code>a\n  b | c\n\nd</code></pre>'), 'c0a\nc0  b / c\nc0\nc0d\n')
+same(tv('<table><thead><tr><th>Mode</th><th>FPS</th></tr></thead><tbody><tr><td><strong>480p</strong></td><td>60</td></tr></tbody></table>'), 'T0\x10Mode\t\x10FPS\nt0\x11480p\t\x1060\n')
+same(tv('<p>one \U0001F468, <del>two</del>, three \u2705!</p><p>\U0001F389</p>'), 'p0\x10one, three!\n')
+same(blocks_of('<table><tr><th>a</th></tr><tr><td></td></tr></table><p>z</p>'), [['t', 1, [['a']]], ['t', 0, [[]]], ['p', 0, ['z']]])
+long = styled(blocks_of('<p>%s</p>' % ('word ' * 100) * 40)); assert len(long) < STYLED - 4 and long.endswith(b'\np0More on the web page.\n')
+good = 'One sentence.\n\n### Fixed\n\n- **A.** b\n\n| Mode | FPS |\n|---|---|\n| 480p | 60 |\n\n### Get it\n\n| ' + 'x' * 90 + ' |\n'
+same(check(good), []); same(len(check(good.replace('480p', '4' * 60))), 1); same(len(check(good.replace('b\n', 'b \U0001F680\n'))), 1)
+same(len(check(good.replace('Fixed', 'Repaired'))), 1); same(len(check('### New\n')), 2)
 print('notes: all right')

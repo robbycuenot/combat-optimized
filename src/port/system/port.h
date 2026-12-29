@@ -302,6 +302,7 @@ extern int port_mhz; /* frame.c: clocks of the processor in a microsecond */
 void port_refresh_measure(long count); /* frame.c: how often a second the screen really takes a picture, 60 or 30 */
 extern int port_set[PORT_SETTINGS], port_running[2], port_out_w, port_out_h, port_screen_w, port_side;
 extern float port_wide;
+extern float port_letter_lean, port_letter_base, port_letter_shift; /* the next letters: how much they lean, from which line, and how far to the right */
 extern int port_hd;
 int port_size_shown(void);
 int port_mode_wide(unsigned long caps, int w, int h);

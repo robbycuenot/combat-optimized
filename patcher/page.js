@@ -33,9 +33,16 @@
 		return e;
 	};
 	const notes = v => {
-		const n = (window.NOTES || []).find(n => n.version === v), box = $('notes'); let list;
+		const n = (window.NOTES || []).find(n => n.version === v), box = $('notes'); let list, table;
 		$('news').hidden = !n; $('newsof').textContent = v; box.textContent = '';
 		for (const [kind, depth, spans] of n ? n.blocks : []) {
+			if (kind === 't') {
+				if (!table) box.append(table = document.createElement('table'));
+				const row = table.insertRow(); list = null;
+				for (const c of spans) { const e = document.createElement(depth ? 'th' : 'td'); e.append(...c.map(span)); row.append(e); }
+				continue;
+			}
+			table = null;
 			const item = kind === 'li' || kind === 'n', e = document.createElement(item ? 'li' : kind === 'h' ? 'h2' : kind === 'pre' ? 'pre' : 'p');
 			if (depth) e.className = 'in' + depth;
 			if (kind === 'n') e.classList.add('n');

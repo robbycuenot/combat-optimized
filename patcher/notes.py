@@ -1,15 +1,23 @@
 #!/usr/bin/env python3
 """The release notes for the web page and for the update page in the game, from the releases themselves.
-  notes.py SITE RELEASE.json...    writes SITE/notes.js and SITE/notes.bin
+  notes.py SITE RELEASE.json...    writes SITE/notes.js, SITE/notes.bin and SITE/notes2.bin
+  notes.py check NOTES.md          before publishing: says what is not in our form (docs/build-and-patcher.md) or would not fit on a television
 RELEASE.json: gh api -H "Accept: application/vnd.github.full+json" repos/OWNER/REPO/releases/tags/TAG
 GitHub turns the Markdown into HTML (body_html). Only words and a few kinds of formatting are taken from it, never the HTML itself.
 notes.js: window.NOTES = [{version, date, blocks: [[kind, depth, [span...]]...]}], newest first. kind: h p li pre, n (an item that begins with its number); span: words, or [kinds, words, address]: b i c s a
-notes.bin: for each version 2048 bytes: PORT_BUILD, then plain ASCII ending in 0, lines ending in a line feed. No console can show more than its game's letters."""
+  a row of a table is ['t', 1 when it is the head, [cell...]], each cell a list of spans
+notes.bin: for each version 2048 bytes: PORT_BUILD, then plain ASCII ending in 0, lines ending in a line feed. No console can show more than its game's letters.
+  This is what 0.90.0 shows; later versions take notes2.bin.
+notes2.bin: for each version 4096 bytes: PORT_BUILD, then blocks, ending in 0. A block: its kind (h p l n c t T), its depth as a digit, its words
+  in ASCII, a line feed. A byte 0x10 to 0x1f changes the kinds of the words after it: 1 bold, 2 italic, 4 code, 8 link, added to 0x10.
+  c is one line of code, t a row of a table and T its head, the cells separated by tabs."""
 import html.parser, json, re, struct, sys, unicodedata
 
-RECORD, MOST = 2048, 16
+RECORD, STYLED, MOST = 2048, 4096, 16
+WIDTH = 46  # letters a table may be wide, with 2 between columns: what fits at 640x480
+SECTIONS = ['New', 'Improved', 'Fixed', 'Good to know', 'Get it', 'Checksums']
 END = re.compile(r'to get it\b|get it$', re.I)  # from here on every release says how to install it and lists checksums
-GONE = {'table', 'script', 'style', 'svg', 'video', 'audio', 'iframe', 'details-menu'}
+GONE = {'script', 'style', 'svg', 'video', 'audio', 'iframe', 'details-menu'}
 BLOCK = {'p', 'div', 'section', 'blockquote', 'ul', 'ol', 'li', 'pre', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'details', 'summary', 'dl', 'dt', 'dd'}
 MARK = {'strong': 'b', 'b': 'b', 'em': 'i', 'i': 'i', 'code': 'c', 'tt': 'c', 'del': 's', 's': 's', 'a': 'a'}
 
@@ -17,9 +25,10 @@ class Reader(html.parser.HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.blocks, self.now, self.marks, self.links, self.lists, self.gone, self.pre, self.head, self.item = [], None, [], [], [], [], 0, 0, None
+        self.row = None
     def close_block(self):
         b, self.now = self.now, None
-        if not b: return
+        if not b or not b[2]: return
         if b[0] != 'pre':
             for s in b[2]: s[1] = re.sub(r'[ \t\r\n]+', ' ', s[1])
             for x, y in zip(b[2], b[2][1:]):
@@ -38,6 +47,9 @@ class Reader(html.parser.HTMLParser):
         a = dict(attrs)
         if tag in GONE: self.gone.append(tag); return
         if self.gone: return
+        if tag == 'table': self.close_block(); self.item = None; return
+        if tag == 'tr': self.row = [0, []]; return
+        if tag in ('td', 'th') and self.row: self.row[0] |= tag == 'th'; self.now = ['p', 0, []]; return
         if tag == 'br': self.words('\n' if self.pre else ' '); return
         if tag in ('img', 'g-emoji'):
             if tag == 'img' and a.get('alt'): self.words(a['alt'])
@@ -57,6 +69,9 @@ class Reader(html.parser.HTMLParser):
         if self.gone:
             if tag == self.gone[-1]: self.gone.pop()
             return
+        if tag in ('td', 'th') and self.row:
+            n = len(self.blocks); self.close_block(); self.row[1].append(self.blocks.pop()[2] if len(self.blocks) > n else []); return
+        if tag == 'tr' and self.row: self.blocks.append(['t', self.row[0], self.row[1]]); self.row = None; return
         if tag in BLOCK:
             self.close_block()
             if tag in ('ul', 'ol') and self.lists: self.lists.pop()
@@ -77,7 +92,8 @@ class Reader(html.parser.HTMLParser):
         if spans and spans[-1][0] == kinds and spans[-1][2:] == ([link] if link else []): spans[-1][1] += text
         else: spans.append([kinds, text] + ([link] if link else []))
 
-def text_of(block): return ''.join(s if isinstance(s, str) else s[1] for s in block[2])
+def words(spans): return ''.join(s if isinstance(s, str) else s[1] for s in spans)
+def text_of(block): return ' '.join(map(words, block[2])) if block[0] == 't' else words(block[2])
 def blocks_of(source):
     r = Reader(); r.feed(source or ''); r.close(); r.close_block(); out = []
     for b in r.blocks:
@@ -98,6 +114,9 @@ def plain(text):
 def console_text(blocks, size=RECORD - 5):
     lines, last = [], None
     for kind, depth, spans in blocks:
+        if kind == 't':
+            if depth or not spans: continue
+            kind, depth, spans = 'li', 0, [words(spans[0]) + ': ' + ', '.join(map(words, spans[1:]))]
         t = plain(text_of([kind, depth, [s for s in spans if isinstance(s, str) or 's' not in s[0]]]))  # struck out words would look valid
         if kind == 'pre': part = [l.rstrip() for l in t.strip('\n').split('\n')]
         else:
@@ -112,15 +131,57 @@ def console_text(blocks, size=RECORD - 5):
     more = '\n\nMore on the web page.'; text = text[:size - len(more)]
     return text[:max(text.rfind('\n'), text.rfind(' '))].rstrip() + more
 
+def styled(blocks, size=STYLED - 5):
+    out, more = b'', b'p0More on the web page.\n'
+    def line(spans, code=False):
+        t = ''
+        for s in spans:
+            k, w = ('', s) if isinstance(s, str) else s[:2]
+            if 's' not in k: t += chr(16 + ('b' in k) + 2 * ('i' in k) + 4 * ('c' in k and not code) + 8 * ('a' in k)) + plain(w)
+        if code: return t
+        t = re.sub(r'[ \n]+((?:[\x10-\x1f]| )*[,.;:!?)])', r'\1', re.sub(r'[ \n]+', ' ', t))
+        t = re.sub(r'([,;])(?:[ \x10-\x1f]*[,;])+', r'\1', t)
+        return re.sub(r'^([\x10-\x1f]*) +', r'\1', t).rstrip()
+    for kind, depth, spans in blocks:
+        if kind == 't': part = [('T' if depth else 't') + '0' + '\t'.join(line(c) for c in spans)]
+        elif kind == 'pre': part = ['c0' + re.sub('[\x10-\x1f]', '', l).rstrip() for l in line(spans, True).strip('\n').split('\n')]
+        else: t = line(spans); part = [{'li': 'l'}.get(kind, kind) + str(depth) + (t.upper() if kind == 'h' else t)]
+        if kind != 'pre' and not re.search('[A-Za-z0-9]', part[0][2:]): continue
+        b = ('\n'.join(part) + '\n').encode('ascii')
+        if len(out) + len(b) + len(more) > size: return out + more
+        out += b
+    return out
+
+def check(text):
+    """what is wrong with the text of a release, as a list of sentences"""
+    bad = []; text = text.replace('\r', ''); heads = re.findall(r'^### (.*?) *$', text, re.M)
+    odd = sorted({c for c in text if c not in '\n|`' and not plain(c).strip(' ') and c != ' '})
+    if odd: bad.append('no emojis, and nothing else the game has no letter for: ' + ' '.join(odd))
+    if not text.strip() or not re.match(r'[A-Z0-9]', text.lstrip()): bad.append('it does not begin with a sentence')
+    if [h for h in heads if h not in SECTIONS] or heads != sorted(heads, key=lambda h: SECTIONS.index(h) if h in SECTIONS else 99) or len(set(heads)) < len(heads) or 'Get it' not in heads:
+        bad.append('the sections are ' + ', '.join(heads) + '; they should be some of ' + ', '.join(SECTIONS) + ', in this order')
+    shown = re.split(r'^### Get it', text, flags=re.M)[0]
+    for table in re.findall(r'(?:^\|.*\n?)+', shown, re.M):
+        rows = [[len(re.sub(r'\]\([^)]*\)|[*`\[]', '', c).strip()) for c in l.strip().strip('|').split('|')] for l in table.strip().split('\n') if not re.fullmatch(r'[|:\- ]+', l)]
+        wide = sum(max(r[i] if i < len(r) else 0 for r in rows) + 2 for i in range(max(map(len, rows)))) - 2
+        if wide > WIDTH: bad.append('a table is %d letters wide, %d fit: %s' % (wide, WIDTH, table.split('\n')[0]))
+    if len(shown) > RECORD - 100: bad.append('the part the game shows has %d letters; %d fit' % (len(shown), RECORD - 100))
+    return bad
+
 def main(site, files):
     all = []
     for f in files:
         d = json.load(open(f, encoding='utf-8')); m = re.fullmatch(r'v(0)\.(\d+)\.(\d+)', d['tag_name']); assert m and int(m[3]) < 100, d['tag_name']
         all.append((int(m[2]) * 100 + int(m[3]), d['tag_name'][1:], (d.get('published_at') or '')[:10], blocks_of(d.get('body_html'))))
+        for b in check(d.get('body') or ''): print('::warning::%s: %s' % (d['tag_name'], b))
     all.sort(reverse=True)
     words = json.dumps([{'version': v, 'date': day, 'blocks': b} for _, v, day, b in all if b]).replace('<', '\\u003c')
     open(site + '/notes.js', 'w', encoding='ascii').write('window.NOTES=%s;\n' % words)
     with open(site + '/notes.bin', 'wb') as o:
         for build, v, _, b in all[:MOST]:
             t = console_text(b).encode('ascii'); assert len(t) < RECORD - 4; o.write(struct.pack('<I', build) + t.ljust(RECORD - 4, b'\0')); print('notes', v, len(b), 'blocks,', len(t), 'letters for the game')
-if __name__ == '__main__': main(sys.argv[1], sys.argv[2:])
+    open(site + '/notes2.bin', 'wb').write(b''.join(struct.pack('<I', build) + styled(b).ljust(STYLED - 4, b'\0') for build, _, _, b in all[:MOST]))
+if __name__ == '__main__':
+    if sys.argv[1] == 'check':
+        bad = check(open(sys.argv[2], encoding='utf-8').read()); print('\n'.join(bad) or 'the text is in our form'); sys.exit(bool(bad))
+    main(sys.argv[1], sys.argv[2:])

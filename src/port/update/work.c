@@ -262,7 +262,7 @@ static void notes(void)
 	int i, n = 0;
 	size_t size;
 	network_skip = &port_update_go;
-	if ((size = ask("notes")) && size % ONE == 0)
+	if ((size = ask("notes2")) && size % ONE == 0)
 	{
 		n = size / ONE < UPDATE_VERSIONS ? size / ONE : UPDATE_VERSIONS;
 		if ((p = update_new(n * ONE)) && !get((unsigned char *)p, n * ONE))

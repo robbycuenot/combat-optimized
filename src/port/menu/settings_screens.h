@@ -114,9 +114,10 @@ static struct __declspec(align(4096)) {
 	struct child_widget_reference child[112];
 	struct event_handler_reference event[52];
 	struct game_data_input_reference input[3];
-	struct port_note_line {
-		short at, letters, x;
-	} note[240]; /* the lines of the release notes */
+	struct port_note { /* a piece of the release notes: letters of one kind on one line, or something drawn */
+		short at, letters, x, y, w;
+		unsigned char look, style;
+	} note[520];
 } port_menus;
 struct idle_pages port_idle_menus = { &port_menus, sizeof port_menus };
 #define port_widget port_menus.widget
@@ -131,7 +132,7 @@ static boolean port_screens_ok;
 static short port_choice[PORT_ROWS];
 static boolean port_keep_choices;
 static short port_update_at; /* the version chosen on the update page */
-static short port_notes_top; /* the first line shown of its notes */
+static short port_notes_top; /* how far its notes are scrolled */
 static boolean port_report_wanted; /* the player sends the report: its work begins when that of the last time has ended */
 static boolean port_update_wanted; /* the update page is open and its work not begun: that of the last time may still be ending */
 static float port_crop_x, port_crop_y;
@@ -693,7 +694,7 @@ boolean port_screen_event(struct widget_instance *widget, short function, boolea
 		}
 	}
 	else if (function == PORT_EVENT_NOTES_UP || function == PORT_EVENT_NOTES_DOWN)
-		port_notes_top += function == PORT_EVENT_NOTES_UP ? -3 : 3; /* port_notes_draw keeps it in the text */
+		port_notes_top += function == PORT_EVENT_NOTES_UP ? -54 : 54; /* port_notes_draw keeps it in the text */
 	else if (function == PORT_EVENT_UPDATE_BACK)
 	{ /* the work ends by itself, port_update_frame waits for it */
 		port_update_wanted = port_report_wanted = FALSE;
@@ -898,68 +899,213 @@ static void port_bar(real *shown, real to, point2d offset, real a) /* how far: i
 	r.x1 = r.x0 + (short)(478 * *shown);
 	if (r.x1 > r.x0) draw_quad(&r, PIXEL32_FROM_ALPHA(fast_ftol(a * 255.f)) | 0x4aa0ff);
 }
-/* the release notes of the chosen version, below the message. They come from the web page as plain text; still, whatever the letters here do
-   not have becomes a space */
+/* the release notes of the chosen version, below the message: headings, paragraphs, items, code and tables. The web page has read the Markdown
+   already (patcher/notes.py); here they are only set in lines that fit. Whatever comes, a byte these letters do not have becomes a space */
+enum { NOTE_BOLD = 1, NOTE_LEANS = 2, NOTE_CODE = 4, NOTE_LINK = 8, NOTE_HEAD = 16 }; /* the first four as in the file */
+enum { NOTE_TEXT, NOTE_POINT, NOTE_RULE, NOTE_BOX };
+enum { NOTES_LEFT = 70, NOTES_TOP = 220, NOTES_BOTTOM = 404, NOTES_COLUMNS = 6 };
+static struct {
+	struct font_header *small, *large;
+	long small_index, large_index;
+	short n, x, y, room, line, space; /* line: the height of one */
+} port_set_notes;
+#define NS port_set_notes
 static wchar_t port_note_letter(char c) { return c > ' ' && c <= '~' ? c == '|' ? '/' : c : ' '; } /* draw_string takes | as a sign of its own */
-static short port_note_width(struct font_header *font, char c)
+static short port_note_width(char c, unsigned char style)
 {
-	struct font_character *l = font_get_character_by_ascii_code(font, port_note_letter(c));
+	struct font_character *l = font_get_character_by_ascii_code(style & NOTE_HEAD ? NS.large : NS.small, port_note_letter(c));
 	return l ? l->character_width : 0;
 }
-static short port_notes_wrap(char const *text, struct font_header *font, short room)
+static struct port_note *port_note_add(short at, short letters, short x, short w, unsigned char look, unsigned char style)
 {
-	struct port_note_line *line = port_menus.note;
-	short n = 0, i = 0, from, space, x, hang, lead;
-	while (text[i] && n < NUMBEROF(port_menus.note))
+	struct port_note *p;
+	if (NS.n >= NUMBEROF(port_menus.note)) return NULL;
+	p = &port_menus.note[NS.n++];
+	p->at = at;
+	p->letters = letters;
+	p->x = x;
+	p->y = NS.y;
+	p->w = w;
+	p->look = look;
+	p->style = style;
+	return p;
+}
+static void port_note_put(char const *text, short at, unsigned char style)
+{
+	struct port_note *p = NS.n ? &port_menus.note[NS.n - 1] : NULL;
+	short w = port_note_width(text[at], style);
+	if (p && p->look == NOTE_TEXT && p->style == style && p->y == NS.y && p->at + p->letters == at && p->x + p->w == NS.x && p->letters < 150)
 	{
-		for (from = lead = i, hang = 0; text[lead] == ' '; lead++) hang += port_note_width(font, ' ');
-		if (text[lead] == '-' && text[lead + 1] == ' ') /* the other lines of an item begin below its first word */
+		p->letters++;
+		p->w += w;
+	}
+	else
+		port_note_add(at, 1, NS.x, w, NOTE_TEXT, style);
+	NS.x += w;
+}
+/* the words from i to the end of their block, broken where they do not fit; the other lines begin at hang. Returns the end */
+static short port_note_words(char const *text, short i, short hang, unsigned char base, boolean code)
+{
+	unsigned char style = base;
+	boolean fresh = FALSE; /* on a line begun because the last was full */
+	while (text[i] && text[i] != '\n')
+	{
+		unsigned char s = style;
+		short w = 0, k;
+		if ((text[i] & 0xf0) == 0x10)
 		{
-			hang += port_note_width(font, '-') + port_note_width(font, ' ');
-			lead += 2;
+			style = base | text[i++] & 15;
+			continue;
 		}
-		line[n].x = 0;
-		for (i = from, x = 0, space = NONE; n < NUMBEROF(port_menus.note); i++)
+		if (text[i] == ' ')
 		{
-			short w;
-			if (!text[i] || text[i] == '\n')
+			if (!fresh) port_note_put(text, i, style);
+			i++;
+			continue;
+		}
+		for (k = i; text[k] && text[k] != '\n' && text[k] != ' '; k++) /* the whole word, which can change its style */
+			if ((text[k] & 0xf0) == 0x10) s = base | text[k] & 15;
+			else w += port_note_width(text[k], s);
+		for (; i < k; i++)
+		{
+			if ((text[i] & 0xf0) == 0x10)
 			{
-				line[n].at = from;
-				line[n++].letters = i - from;
-				if (text[i]) i++;
-				break;
-			}
-			if (text[i] == ' ' && i >= lead) space = i;
-			w = port_note_width(font, text[i]);
-			if (x + w > room && i > from)
-			{
-				line[n].at = from;
-				line[n++].letters = (space == NONE ? i : space) - from;
-				from = space == NONE ? i : space + 1;
-				i = from - 1;
-				x = hang;
-				space = NONE;
-				if (n < NUMBEROF(port_menus.note)) line[n].x = hang;
+				style = base | text[i] & 15;
 				continue;
 			}
-			x += w;
+			if (NS.x > hang && (NS.x + w > NS.room && !fresh || NS.x + port_note_width(text[i], style) > NS.room))
+			{
+				NS.x = hang;
+				NS.y += NS.line;
+				fresh = TRUE;
+				if (code) port_note_add(0, 0, 0, NS.room, NOTE_BOX, 0);
+			}
+			port_note_put(text, i, style);
+			w = 0; /* only a word longer than a line is broken again */
+			fresh = FALSE;
 		}
 	}
-	return n;
+	return i;
+}
+/* the rows of a table that follow each other. A column is as wide as its widest cell; what has no room on the right is left out:
+   notes.py check sees to it that there is room */
+static short port_note_table(char const *text, short i)
+{
+	enum { GAP = 16 };
+	short wide[NOTES_COLUMNS] = { 0 }, k = i, w, c, x;
+	unsigned char style;
+	while (text[k] == 't' || text[k] == 'T')
+	{
+		style = text[k] == 'T' ? NOTE_BOLD : 0;
+		if (!text[++k]) return k;
+		for (k++, w = c = 0;; k++)
+		{
+			if (!text[k] || text[k] == '\n' || text[k] == '\t')
+			{
+				if (c < NOTES_COLUMNS) wide[c] = MAX(wide[c], w);
+				w = 0;
+				c++;
+				if (text[k] != '\t') break;
+			}
+			else if ((text[k] & 0xf0) != 0x10)
+				w += port_note_width(text[k], style);
+		}
+		if (text[k]) k++;
+	}
+	while (text[i] == 't' || text[i] == 'T')
+	{
+		boolean head = text[i] == 'T';
+		unsigned char base = head ? NOTE_BOLD | NOTE_LINK << 3 : 0; /* 64: the colour of the headings */
+		style = base;
+		NS.x = x = 0;
+		for (i += 2, c = 0; text[i] && text[i] != '\n'; i++)
+			if (text[i] == '\t')
+			{
+				x += c < NOTES_COLUMNS ? wide[c] + GAP : NS.room;
+				c++;
+				NS.x = x;
+				style = base;
+			}
+			else if ((text[i] & 0xf0) == 0x10)
+				style = base | text[i] & 15;
+			else if (NS.x + port_note_width(text[i], style) <= NS.room)
+				port_note_put(text, i, style);
+		for (x = -GAP, c = 0; c < NOTES_COLUMNS && wide[c]; c++) x += wide[c] + GAP;
+		NS.y += NS.line;
+		port_note_add(0, 0, 0, MIN(x, NS.room), NOTE_RULE, head);
+		NS.y += 2;
+		if (text[i]) i++;
+	}
+	return i;
+}
+/* returns the height of it all */
+static short port_notes_set(char const *text, short room)
+{
+	short i = 0, k;
+	char kind, last = 0;
+	NS.n = NS.y = 0;
+	NS.room = room;
+	while (text[i] && text[i + 1] && NS.n < NUMBEROF(port_menus.note))
+	{
+		short depth = text[i + 1] >= '0' && text[i + 1] <= '3' ? text[i + 1] - '0' : 0, x = 14 * depth;
+		unsigned char style = 0;
+		kind = text[i];
+		if (last)
+			NS.y += kind == 'h' ? 10 : last == 'h' ? 3 : (kind == 'l' || kind == 'n') && (last == 'l' || last == 'n') ? 3 : kind == 'c' && last == 'c' ? 0 : 8;
+		last = kind;
+		if (kind == 't' || kind == 'T')
+		{
+			i = port_note_table(text, i);
+			last = 't';
+			continue;
+		}
+		i += 2;
+		NS.x = x;
+		if (kind == 'h') style = NOTE_HEAD | NOTE_LINK << 3;
+		else if (kind == 'l')
+		{
+			port_note_add(0, 0, x, 0, NOTE_POINT, depth);
+			NS.x = x = x + 14;
+		}
+		else if (kind == 'n') /* the other lines begin below the first word */
+		{
+			for (k = i; text[k] && text[k] != ' ' && text[k] != '\n'; k++)
+				if ((text[k] & 0xf0) != 0x10) x += port_note_width(text[k], 0);
+			x += NS.space;
+		}
+		else if (kind == 'c')
+		{
+			port_note_add(0, 0, 0, NS.room, NOTE_BOX, 0);
+			NS.x = x = 8;
+		}
+		i = port_note_words(text, i, x, style, kind == 'c');
+		if (text[i]) i++;
+		NS.y += NS.line + (kind == 'h' ? 2 : 0);
+	}
+	return NS.y;
+}
+static void port_note_quad(point2d offset, short x, short y, short w, short h, unsigned long color, real a) /* inside the page */
+{
+	rectangle2d r;
+	r.x0 = offset.x + NOTES_LEFT + x;
+	r.x1 = r.x0 + w;
+	r.y0 = offset.y + MAX(NOTES_TOP, y);
+	r.y1 = offset.y + MIN(NOTES_BOTTOM, y + h);
+	if (r.y1 > r.y0) draw_quad(&r, PIXEL32_FROM_ALPHA(fast_ftol(a * 255.f)) | color);
 }
 static void port_notes_draw(point2d offset, real a)
 {
-	enum { LEFT = 70, RIGHT = 542, TOP = 222, BOTTOM = 402, BAR = 554 };
 	static int shown; /* the build whose lines are ready */
-	static short lines;
+	static short high;
+	static real at; /* glides to where the player wants to be */
 	struct update_notes const *notes = port_update_notes;
-	struct font_header *font;
-	real_argb_color color = { 1.f, .72f, .85f, 1.f };
-	rectangle2d r;
+	rectangle2d r, clip;
 	wchar_t to[160];
-	long index = tag_loaded(FONT_GROUP_TAG, SMALL_UI_FONT_TAG_NAME);
-	short high, rows, i, k;
-	if (!notes || port_update_state != UPDATE_THERE || port_update_wanted || index == NONE)
+	short const page = NOTES_BOTTOM - NOTES_TOP, room = port_wide > 1.f ? 562 : 472; /* letters are drawn up to 640 only */
+	short i, k, pass;
+	NS.small_index = tag_loaded(FONT_GROUP_TAG, SMALL_UI_FONT_TAG_NAME);
+	NS.large_index = port_widget[W_update_text].font_tag.index;
+	if (!notes || port_update_state != UPDATE_THERE || port_update_wanted || NS.small_index == NONE)
 	{
 		shown = port_notes_top = 0;
 		return;
@@ -970,41 +1116,78 @@ static void port_notes_draw(point2d offset, real a)
 		shown = 0;
 		return;
 	}
-	font = tag_get(FONT_GROUP_TAG, index);
+	if (NS.large_index == NONE) NS.large_index = NS.small_index;
+	NS.small = tag_get(FONT_GROUP_TAG, NS.small_index);
+	NS.large = tag_get(FONT_GROUP_TAG, NS.large_index);
 	if (shown != notes[i].build)
 	{
 		shown = notes[i].build;
-		lines = port_notes_wrap(notes[i].text, font, RIGHT - LEFT);
+		NS.line = NS.small->ascending_height + NS.small->descending_height + MIN(NS.small->leading_height, 2);
+		NS.space = port_note_width(' ', 0);
+		high = port_notes_set(notes[i].text, room);
 		port_notes_top = 0;
+		at = 0.f;
 	}
-	high = font->ascending_height + font->descending_height + font->leading_height;
-	if (high < 8) return;
-	rows = (BOTTOM - TOP) / high;
-	port_notes_top = MAX(0, MIN(port_notes_top, lines - rows));
-	color.alpha = a;
-	draw_string_set_draw_mode(index, NONE, _text_justification_left, 0, &color);
-	r.x1 = offset.x + 640;
-	for (k = 0; k < rows && port_notes_top + k < lines; k++)
-	{
-		struct port_note_line const *l = &port_menus.note[port_notes_top + k];
-		short n = MIN(l->letters, NUMBEROF(to) - 1), j;
-		for (j = 0; j < n; j++) to[j] = port_note_letter(notes[i].text[l->at + j]);
-		to[n] = 0;
-		r.x0 = offset.x + LEFT + l->x;
-		r.y0 = offset.y + TOP + k * high;
-		r.y1 = r.y0 + 2 * high;
-		if (n) rasterizer_draw_unicode_string(&r, NULL, NULL, 0, to);
-	}
-	if (lines <= rows) return;
-	r.x0 = offset.x + BAR; /* there is more: where in the text this is */
-	r.x1 = r.x0 + 4;
-	r.y0 = offset.y + TOP;
-	r.y1 = offset.y + BOTTOM;
-	draw_quad(&r, PIXEL32_FROM_ALPHA(fast_ftol(a * 160.f)) | 0x1c3f70);
-	r.y0 += (BOTTOM - TOP) * port_notes_top / lines;
-	r.y1 = r.y0 + (BOTTOM - TOP) * rows / lines;
-	draw_quad(&r, PIXEL32_FROM_ALPHA(fast_ftol(a * 255.f)) | 0x4aa0ff);
+	port_notes_top = MAX(0, MIN(port_notes_top, high - page));
+	at += (port_notes_top - at) * .25f;
+	if (at - port_notes_top < .6f && port_notes_top - at < .6f) at = port_notes_top;
+	clip.x0 = 0;
+	clip.x1 = 640;
+	clip.y0 = offset.y + NOTES_TOP;
+	clip.y1 = offset.y + NOTES_BOTTOM;
+	for (pass = 0; pass < 2; pass++) /* what lies behind the letters first */
+		for (k = 0; k < NS.n; k++)
+		{
+			struct port_note const *p = &port_menus.note[k];
+			boolean head = p->style & NOTE_HEAD;
+			struct font_header *font = head ? NS.large : NS.small;
+			short y = NOTES_TOP + p->y - (short)at, j;
+			real_argb_color color = { 1.f, .72f, .85f, 1.f };
+			if (y > NOTES_BOTTOM || y + 2 * NS.line < NOTES_TOP) continue;
+			if (!pass)
+			{
+				if (p->look == NOTE_BOX) port_note_quad(offset, -2, y, p->w + 4, NS.line, 0x0b2f63, a * .7f);
+				else if (p->look == NOTE_RULE) port_note_quad(offset, 0, y, p->w, 1, 0x4aa0ff, a * (p->style ? .9f : .35f));
+				else if (p->look == NOTE_POINT)
+				{
+					port_note_quad(offset, p->x + 2, y + NS.small->ascending_height / 2, 5, 5, 0x4aa0ff, a);
+					if (p->style) port_note_quad(offset, p->x + 3, y + NS.small->ascending_height / 2 + 1, 3, 3, 0x06142c, a);
+				}
+				else if (p->style & NOTE_CODE) port_note_quad(offset, p->x - 1, y, p->w + 2, NS.line - 1, 0x0b2f63, a * .8f);
+				if (p->look == NOTE_TEXT && p->style & NOTE_LINK) port_note_quad(offset, p->x, y + NS.small->ascending_height + 2, p->w, 1, 0x4aa0ff, a);
+				continue;
+			}
+			if (p->look != NOTE_TEXT) continue;
+			for (j = 0; j < p->letters && j < NUMBEROF(to) - 1; j++) to[j] = port_note_letter(notes[i].text[p->at + j]);
+			to[j] = 0;
+			if (p->style & (NOTE_LINK | NOTE_LINK << 3)) color.red = .36f, color.green = .68f;
+			else if (p->style & (NOTE_BOLD | NOTE_CODE)) color.red = color.green = 1.f;
+			color.alpha = a;
+			r.x0 = offset.x + NOTES_LEFT + p->x;
+			r.x1 = offset.x + 640;
+			r.y0 = offset.y + y;
+			r.y1 = r.y0 + 2 * (font->ascending_height + font->descending_height + font->leading_height);
+			draw_string_set_draw_mode(head ? NS.large_index : NS.small_index, NONE, _text_justification_left, 0, &color);
+			if (p->style & NOTE_LEANS)
+			{
+				port_letter_lean = .22f;
+				port_letter_base = r.y0 + font->ascending_height;
+			}
+			rasterizer_draw_unicode_string(&r, &clip, NULL, 0, to);
+			if (p->style & NOTE_BOLD) /* the same once more, a little to the right, without a shadow */
+			{
+				port_letter_shift = .7f;
+				rasterizer_text_set_shadow_color(1);
+				rasterizer_draw_unicode_string(&r, &clip, NULL, 0, to);
+				rasterizer_text_set_shadow_color(0);
+			}
+			port_letter_lean = port_letter_shift = 0.f;
+		}
+	if (high <= page) return;
+	port_note_quad(offset, room + 10, NOTES_TOP, 4, page, 0x1c3f70, a * .63f); /* there is more: where in the text this is */
+	port_note_quad(offset, room + 10, NOTES_TOP + (short)(at * page / high), 4, page * page / high, 0x4aa0ff, a);
 }
+#undef NS
 /* what has no picture of its own in the game: the titles, set in letters of its other titles, and the television of its split screen
    picture without the split */
 static void port_screen_draw(struct widget_instance *widget, point2d offset)
