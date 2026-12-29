@@ -65,7 +65,7 @@ rsync -a --delete "$R/src/port/" port/
 rsync -a "$R/build/gen/" gen/
 cp "$R"/build/{build.py,mkxbe.py,libsyms.json,halo.profdata} .
 export HALO_WORK=$WORK
-FLAGS="-DWIDE -O2 -flto=thin -LINK=/mllvm:-enable-ext-tsp-block-placement=true -DPAGES_LESS=20 -SMALL -SMALLSTEP"
+FLAGS="-DWIDE -O2 -flto=thin -LINK=/mllvm:-enable-ext-tsp-block-placement=true -DPAGES_LESS=20 -SMALL -SMALLSTEP -HOT=4 -BELOW=4 -LINK=/mllvm:-pgso-lwss-only=false"
 [ -n "$TEST" ] || FLAGS="$FLAGS -DPORT_PLAYER"
 python3 build.py $FLAGS -fprofile-use=$WORK/halo.profdata > build.log 2>&1 || { tail -20 build.log; exit 1; }
 grep -E "error|undefined symbol" build.log && exit 1
