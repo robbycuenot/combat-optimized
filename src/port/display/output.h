@@ -313,6 +313,9 @@ static void port_tile1080(void)
 		t.size = ONE_SCREEN_SIZE;
 		port_SetTile(3, on ? &t : 0);
 		port_tiles[3] = t;
+		/* the chip reads a little past the last line, and shows those 16 dots again and again as the first line of the next picture: black.
+		   Through the window at F0000000, where the lines lie as the television gets them */
+		memset((char *)(a | 0xF0000000) + 4096 * 1080, 0, ONE_SCREEN_SIZE - 4096 * 1080);
 		if (!on) port_tiles[3].memory = 0;
 		port_surface_again();
 		return;
