@@ -7,7 +7,7 @@ Releases are numbered 0.x.0 while this is being tested; x is the number of the b
 ### New
 
 - A new profile can start with all levels open, on all four difficulties. The game asks when a profile is made; NO is as in the original game
-- RESOLUTION has 1080P. It is experimental and slow: often about 15 frames per second and about 9 in the heaviest scenes, where the game itself slows down. For Stellar with its setting Force 1080p30
+- RESOLUTION has 1080P. It is experimental and slow: often about 15 frames per second and about 9 in the heaviest scenes, where the game itself slows down. For Stellar with its setting Force 1080p30. In places with many textures, parts of the HUD or the pause menu can be missing for a while
 - TARGET FRAME RATE has 15 FPS and 20 FPS, for a steady rate where 30 cannot be held
 
 ### Changed

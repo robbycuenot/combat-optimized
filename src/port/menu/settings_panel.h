@@ -43,6 +43,12 @@ static void port_pause_make(boolean split)
 	port_strings(T_items, port_text_pause);
 	port_strings(T_labels, port_text_labels);
 	port_strings(T_help, port_text_help);
+	{ /* two lines of help fit here */
+		static char const *const small[] = { "Experimental and slow, often about 15 FPS.\r720P or 480P is better for playing.", NULL };
+		port_strings(T_intro, small);
+		*(struct unicode_string_list_string_reference *)port_list[T_help - PORT_WIDGETS].string_references.address =
+			*(struct unicode_string_list_string_reference *)port_list[T_intro - PORT_WIDGETS].string_references.address;
+	}
 	port_strings(T_ask, port_text_pause_ask);
 	port_strings(T_hint, port_text_hint);
 	for (i = 0; i < PORT_PAUSE_ROWS; i++) port_strings(T_choice + i, port_text_choice[i]);

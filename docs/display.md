@@ -71,6 +71,7 @@ All modes but the original one need an HD (component) cable, and the matching mo
 - The console's own 1080 mode is interlaced. Stellar's setting "Force 1080p30" sends it as 30 whole pictures per second. That is the most there can be, and a picture that is late waits for the next of the 30, so the rate drops from 30 to 15.
 - There is one screen buffer with 16-bit colour (`O_one_screen_1080`). The game draws into a 32-bit picture of its own, which is copied to the screen behind the refresh, so nothing tears. A second screen buffer would take 4 MB that textures need.
 - The chip shows a few dots from after the end of the buffer in the top line. That memory is kept black.
+- Textures have less room than at other resolutions. In places with many of them pieces of the HUD and of the pause menu can be missing for a while: seen inside the escape pod at the start of the level "Halo", right again outside.
 - Options exist to draw fewer dots and stretch them (`O_narrow_1080`).
 
 ## 3. Showing the picture
