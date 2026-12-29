@@ -298,7 +298,7 @@ enum {
 	S_clock,
 	S_trial,
 	S_film, /* the intro film: 0 the original, 1 enhanced */
-	S_fov, /* how wide the view is: 0 the original 70, then 80, 90, 100 */
+	S_fov, /* how wide the view is: 0 the original 70, then 80, 90, 100, 50, 60 */
 	PORT_SETTINGS
 }; /* display_settings.c, the player's display settings */
 #ifdef __cplusplus

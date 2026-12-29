@@ -7,7 +7,7 @@ Releases are numbered 0.x.0 while this is being tested; x is the number of the b
 ### New
 
 - DISPLAY SETTINGS in the pause menu of matches: split screen and system link, in the player's own part of the screen. The match goes on meanwhile, and one player at a time can have the page open. A new resolution or shape needs a restart, and then this console leaves the match
-- FIELD OF VIEW: 70 as in the original, 80, 90 or 100. It counts in first person and in vehicles; scopes and cutscenes stay as they were
+- FIELD OF VIEW: 70 as in the original, or 50, 60, 80, 90 or 100. All players of a split screen share it. It counts in first person and in vehicles; scopes and cutscenes stay as they were
 
 ### Fixed
 

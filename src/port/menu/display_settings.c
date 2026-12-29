@@ -25,7 +25,7 @@ float port_wide = 4.f / 3.f, port_view_wider = 1.f;
 #endif
 #define SIZES 4
 int port_set[PORT_SETTINGS] = FIRST_SETTINGS, port_running[2]; /* choices, see port.h; what this start uses */
-static unsigned char const g_choices[PORT_SETTINGS] = { SIZES, 3, 2, 4, 3, 2, 2, 3, 2, 4 };
+static unsigned char const g_choices[PORT_SETTINGS] = { SIZES, 3, 2, 4, 3, 2, 2, 3, 2, 6 };
 /* the count in the file stays at the first seven: older builds read them, and a file of theirs lacks only the last */
 enum { OLD_SETTINGS = 7 };
 struct file {
@@ -51,7 +51,7 @@ static void *file(int write)
 int port_auto(void) { return port_set[S_detail] == 1; }
 void port_settings_apply(void)
 {
-	static float const wider[4] = { 1.f, 1.1984f, 1.4281f, 1.7020f }; /* tan 40, 45, 50 against tan 35 degrees. From 110 on the ends of the arms are seen */
+	static float const wider[6] = { 1.f, 1.1984f, 1.4281f, 1.7020f, .6660f, .8245f }; /* tan 40, 45, 50, 25, 30 against tan 35 degrees. From 110 on the ends of the arms are seen */
 	port_view_wider = wider[port_set[S_fov]];
 	port_opt[O_block_phases] = port_set[S_detail] == 2 ? 0x10c71 : 0;
 	port_opt[O_frame_counter] = port_set[S_fps];
@@ -108,7 +108,7 @@ void port_settings_load(void)
 	{
 		static char const *const sizes[] = { "720p", "480p", "540p", "1080p" }, *const shapes[] = { "16:9", "4:3-bars", "4:3" };
 		port_event('I', "settings", 0, "size=%s shape=%s fps_shown=%d fps=%d dynamic_detail=%d smoke=%d gpu_266=%d film=%d fov=%d file=%d", sizes[port_set[S_size] & 3],
-			(unsigned)port_set[S_shape] < 3 ? shapes[port_set[S_shape]] : "?", port_set[2], port_opt[O_slow_rate] ? port_opt[O_slow_rate] : port_opt[O_draw_60] ? 60 : 30, port_set[4], port_set[5], port_set[6], port_set[8], 70 + 10 * port_set[S_fov], h != 0);
+			(unsigned)port_set[S_shape] < 3 ? shapes[port_set[S_shape]] : "?", port_set[2], port_opt[O_slow_rate] ? port_opt[O_slow_rate] : port_opt[O_draw_60] ? 60 : 30, port_set[4], port_set[5], port_set[6], port_set[8], port_set[S_fov] < 4 ? 70 + 10 * port_set[S_fov] : 10 + 10 * port_set[S_fov], h != 0);
 	}
 }
 /* 4:3 DIRECT has a mode of its own at 720 and 540 lines, which a television may not know: chosen but not running yet, it has to prove

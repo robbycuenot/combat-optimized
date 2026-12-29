@@ -22,7 +22,7 @@ The settings are in the main menu under SETTINGS, DISPLAY SETTINGS. ABOUT, next 
 | DETAIL | FULL, DYNAMIC, REDUCED | FULL | at once |
 | SMOKE | FULL, LIGHT | FULL | at once |
 | GRAPHICS CHIP | 233 MHZ, 266 MHZ | 233 MHZ, the original speed | at once |
-| FIELD OF VIEW | 70, 80, 90, 100 | 70, the original | at once |
+| FIELD OF VIEW | 50, 60, 70, 80, 90, 100 | 70, the original | at once |
 | ENHANCED INTRO | OFF, ON | OFF | at the next start; made first if needed |
 
 - DYNAMIC lowers the shading detail for a moment when the frame rate would be missed. REDUCED does so always for a fixed set of drawing steps. "Coarser" means that 2x2 dots share one shading result, while edges and depth keep every dot.

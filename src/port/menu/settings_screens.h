@@ -188,6 +188,7 @@ enum { PORT_SIZES = 4 };
 #define PORT_TEXT_540 "Perfect integer scaling for 1080p / 4K TVs."
 #define PORT_TEXT_480 "The recommended setting for\rconsistent 60FPS gameplay."
 #define PORT_TEXT_FOV "Shows more to the sides, all of it smaller.\rScopes and cutscenes stay as they were."
+#define PORT_TEXT_FOV_LESS "Shows less to the sides, all of it larger.\rScopes and cutscenes stay as they were."
 #define PORT_TEXT_FILM \
 	"The film before the menu, as it always was.", \
 		"Frame-interpolated and upscaled\rintro video.",
@@ -203,7 +204,7 @@ static char const *const port_text_help[] = {
 	"Always full detail.\rCan slow down in big fights.", "Full detail, but coarser for a moment\rwhen it would miss the target frame rate.",
 	"Coarser shading all the time.\rThe steadiest frame rate.", "All of the smoke.", "Thinner smoke. Faster in big fights.",
 	"The original speed.", "Overclocked GPU. Thermal paste\rreplacement recommended before use.",
-	"The original field of view.", PORT_TEXT_FOV, PORT_TEXT_FOV, PORT_TEXT_FOV,
+	PORT_TEXT_FOV_LESS, PORT_TEXT_FOV_LESS, "The original field of view.", PORT_TEXT_FOV, PORT_TEXT_FOV, PORT_TEXT_FOV,
 	PORT_TEXT_FILM "The most 1080p allows.\rDrops to 15 when a picture is late.", NULL
 };
 static char const *const port_text_ask[] = { "The game must restart\rto make this change.\rRestart now?", NULL };
@@ -211,9 +212,9 @@ static char const *const port_text_hint[] = {
 	"No picture after that? Hold BACK and press the right stick in\rfor 5 seconds to reset these settings.",
 	"No picture? Hold BACK and the\rright stick in for 5 seconds.", NULL
 };
-static char const *const port_text_choice[PORT_ROWS][6] = { { "1080P", "720P", "540P", "480P", NULL },
+static char const *const port_text_choice[PORT_ROWS][7] = { { "1080P", "720P", "540P", "480P", NULL },
 	{ "16:9", "4:3 BARS", "4:3 DIRECT", NULL }, { "OFF", "ON", NULL }, { "15 FPS", "20 FPS", "30 FPS", "60 FPS", NULL }, { "FULL", "DYNAMIC", "REDUCED", NULL },
-	{ "FULL", "LIGHT", NULL }, { "233 MHZ", "266 MHZ", NULL }, { "70", "80", "90", "100", NULL }, { "OFF", "ON", NULL } };
+	{ "FULL", "LIGHT", NULL }, { "233 MHZ", "266 MHZ", NULL }, { "50", "60", "70", "80", "90", "100", NULL }, { "OFF", "ON", NULL } };
 
 /* ---- the setup before the first menu, port/menu/first_start.c */
 extern int port_first_start_holds;
@@ -244,6 +245,7 @@ static short const port_setup_sizes[3] = { 1, 2, 0 }; /* the rows, as numbers of
 
 /* the rows are the settings in their order; only the sizes are listed from large to small: 1080, 720, 540, 480 */
 enum { PORT_ROW_FOV = 7, PORT_ROW_FILM = 8 }; /* the first is the only row whose setting has another number */
+enum { PORT_VIEWS = 6, PORT_VIEW_FIRST = 4 }; /* in the file 70 is 0, up to 100, then 50 and 60; the list starts with 50 */
 static short const port_sizes[PORT_SIZES] = { 3, 0, 2, 1 };
 static short const port_rates[4] = { 3, 2, 0, 1 }; /* 15, 20, 30, 60: the file had 0 for 30 and 1 for 60 before there were more */
 static short port_choice_get(short row)
@@ -254,13 +256,17 @@ static short port_choice_get(short row)
 		for (i = 0; i < 3 && port_rates[i] != port_set[S_smooth]; i++);
 		return i;
 	}
-	if (row) return port_set[row == PORT_ROW_FOV ? S_fov : row];
+	if (row == PORT_ROW_FOV) return (port_set[S_fov] + PORT_VIEWS - PORT_VIEW_FIRST) % PORT_VIEWS;
+	if (row) return port_set[row];
 	for (i = 0; i < PORT_SIZES - 1 && port_sizes[i] != port_set[S_size]; i++);
 	return i;
 }
 static void port_choice_set(short row, short value) 
 {
-	port_set[row == PORT_ROW_FOV ? S_fov : row] = row == S_smooth ? port_rates[value & 3] : row ? value : port_sizes[value];
+	if (row == PORT_ROW_FOV)
+		port_set[S_fov] = (value + PORT_VIEW_FIRST) % PORT_VIEWS;
+	else
+		port_set[row] = row == S_smooth ? port_rates[value & 3] : row ? value : port_sizes[value];
 }
 static struct ui_widget_definition *port_copy(short n, char const *name)
 {
@@ -599,7 +605,7 @@ static void port_screens_make(void)
 }
 /* 1080P is sent 30 times per second: only 15 and 30 come out even. What was chosen for the other resolutions is kept (20 runs as 15, 60 as 30),
    and comes back with them. port_rate_wish: the place in the whole list */
-enum { PORT_ROW_RATE = 3, PORT_HELP_1080 = 26 };
+enum { PORT_ROW_RATE = 3, PORT_HELP_1080 = 28 };
 static short port_rate_wish;
 static struct widget_instance *port_spinner(struct widget_instance *row)
 {

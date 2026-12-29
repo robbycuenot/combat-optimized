@@ -31,6 +31,7 @@ static boolean port_menus_closed(void)
 	return TRUE;
 }
 #define PORT_TEXT_FOV_NARROW "Shows more, all of it smaller.\rScopes stay as they were."
+#define PORT_TEXT_FOV_NARROW_LESS "Shows less, all of it larger.\rScopes stay as they were."
 /* at every pause: the line SETTINGS in the game's own menu. The page itself is made when somebody opens it, for that player's window */
 static void port_pause_make(short kind)
 {
@@ -121,7 +122,8 @@ static boolean port_panel_make(struct widget_instance *widget)
 			{ 5, "4:3 picture with bars at the sides." }, { 6, "Direct 4:3 output. May look\rstretched on modern TVs." },
 			{ 10, "Steadier than 30 in big fights.\rSlower to answer the controls." },
 			{ 14, "Full detail, but coarser for a\rmoment in big fights." },
-			{ 21, PORT_TEXT_FOV_NARROW }, { 22, PORT_TEXT_FOV_NARROW }, { 23, PORT_TEXT_FOV_NARROW } };
+			{ 20, PORT_TEXT_FOV_NARROW_LESS }, { 21, PORT_TEXT_FOV_NARROW_LESS },
+			{ 23, PORT_TEXT_FOV_NARROW }, { 24, PORT_TEXT_FOV_NARROW }, { 25, PORT_TEXT_FOV_NARROW } };
 		static char const *const wide = "Experimental and slow, often about 15 FPS.\r720P or 480P is better for playing.";
 		char const *text[NUMBEROF(narrow) + 1];
 		struct unicode_string_list_string_reference *all = port_list[T_help - PORT_WIDGETS].string_references.address, *of;
