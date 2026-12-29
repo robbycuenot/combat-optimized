@@ -20,6 +20,9 @@
 #define PORT_1080 (PORT_OUT_H == 1080)
 extern int port_narrow; /* 1920x1080 in 16:9: drawn into a picture of our own, so many dots wide, and stretched to the screen at the end */
 extern int port_color16;
+extern int port_one_screen; /* 1920x1080: one screen buffer, output.h */
+extern int port_presents;
+extern unsigned long port_spare_screen, port_spare_screen_size; /* the memory of the other */
 #define PORT_TRUE1080 (PORT_1080 && !port_narrow && !port_color16) /* 1920 dots, 32 bits, textures in full: what 1080P in the menu is */
 extern int port_depth_lent;
 void *port_depth_lend(unsigned long size);

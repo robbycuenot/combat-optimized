@@ -17,7 +17,8 @@ __declspec(dllimport) void *__stdcall MmAllocateContiguousMemoryEx(
 IDirect3DSurface8 port_color, port_depth;
 
 /* ask for 720p when the console offers it (component/HD cable and 720p enabled in the console's settings) */
-int port_narrow, port_color16;
+int port_narrow, port_color16, port_one_screen;
+unsigned long port_spare_screen, port_spare_screen_size;
 static int port_narrow_side;
 int port_queue; /* 1: three screen buffers, so a quick picture's spare time covers a slow one after it */
 static void port_choose_mode(D3DPRESENT_PARAMETERS *p)
@@ -57,7 +58,8 @@ static void port_choose_mode(D3DPRESENT_PARAMETERS *p)
 			port_wide =
 				854 / 640.f; /* 4/3 would be 853.33 dots: letters a third of a dot off, with the edge of their neighbour on the sheet */
 	}
-	port_narrow = port_out_h == 1080 && port_opt[O_narrow_1080] >= 960 && port_opt[O_narrow_1080] < 1920
+	port_one_screen = port_out_h == 1080 && port_opt[O_one_screen_1080];
+	port_narrow = port_one_screen ? port_set[S_shape] ? 1440 : 1920 : port_out_h == 1080 && port_opt[O_narrow_1080] >= 960 && port_opt[O_narrow_1080] < 1920
 		? (port_set[S_shape] ? port_opt[O_narrow_1080] * 3 / 4 : port_opt[O_narrow_1080]) & ~31
 		: 0;
 	port_color16 = port_out_h == 1080 && port_opt[O_narrow_1080] == 16; /* for tests: 1920 dots in 16 bits */
@@ -78,7 +80,7 @@ static void port_choose_mode(D3DPRESENT_PARAMETERS *p)
 	{
 		port_screen_w = port_out_w = 640;
 		port_out_h = 480;
-		port_side = port_narrow = port_color16 = 0;
+		port_side = port_narrow = port_color16 = port_one_screen = 0;
 		port_hd = (caps & CAPABILITY_CABLE) == CAPABILITY_HD_CABLE && caps & CAPABILITY_480;
 	}
 #endif
@@ -276,6 +278,25 @@ static struct port_tile port_tiles[4];
 void __stdcall port_BlockUntilIdle(void) __asm__("?KickOffAndWaitForIdle@D3D@@YGXXZ");
 /* 1920x1080: Direct3D leaves these two buffers without tiles. They lie one behind the other and are 67.5 rows of blocks each, 135 rows
    together: one tiled area over both never ends inside a row */
+enum { ONE_SCREEN_SIZE = 4096 * 1088 };
+/* 1920x1080 leaves almost nothing for textures, so there it has ONE screen buffer, of 16 bits. The picture is drawn in memory of its own, in
+   32 bits. When it is finished the chip waits for the start of a refresh and copies it to the screen in 5 ms, in front of the line the
+   television is being sent (33 ms from top to bottom, 16 when interlaced): nobody sees half a picture. Direct3D has two buffers at least:
+   both get the address of the first, and the memory of the second goes to the textures (texture_pieces_code.h) */
+static void port_one_screen_start(void)
+{
+	unsigned long *s = D3D_DEVICE + D3D_BUFFERS / 4, a = s[1] < s[7] ? s[1] : s[7], b = s[1] < s[7] ? s[7] : s[1];
+	if (!port_one_screen) return;
+	if (b - a != 4096 * 1080)
+	{
+		port_log("1080: screen buffers at %08X %08X, both are kept", a, b);
+		return;
+	}
+	s[1] = s[7] = a;
+	port_spare_screen = (a | 0x80000000) + ONE_SCREEN_SIZE;
+	port_spare_screen_size = 2 * 4096 * 1080 - ONE_SCREEN_SIZE;
+	port_log("1080: one screen buffer at %08X, %u KB for textures", a, port_spare_screen_size >> 10);
+}
 static void port_tile1080(void)
 {
 	static int on;
@@ -283,6 +304,18 @@ static void port_tile1080(void)
 	unsigned long *s = D3D_DEVICE + D3D_BUFFERS / 4, a = s[1], b = s[7], pitch = PORT_TRUE1080 ? 8192 : 4096, one = pitch * 1080;
 	if (!PORT_1080 || !port_native || on == port_opt[O_one_tile_1080]) return;
 	on = port_opt[O_one_tile_1080];
+	if (port_one_screen)
+	{ /* one buffer, its tiles 8 lines longer than the picture */
+		if (a & 0x3fff) return;
+		port_BlockUntilIdle();
+		t.memory = (void *)(a | 0x80000000);
+		t.size = ONE_SCREEN_SIZE;
+		port_SetTile(3, on ? &t : 0);
+		port_tiles[3] = t;
+		if (!on) port_tiles[3].memory = 0;
+		port_surface_again();
+		return;
+	}
 	if (a > b)
 	{
 		a = b;
@@ -312,7 +345,7 @@ void *port_depth_lend(unsigned long size)
 {
 	struct port_tile *t = &port_tiles[1];
 	unsigned long *d = D3D_DEVICE;
-	if (!PORT_TRUE1080 || !port_native || port_depth_lent || !t->memory || size > t->size) return NULL;
+	if (!PORT_TRUE1080 && !port_one_screen || !port_native || port_depth_lent || !t->memory || size > t->size) return NULL;
 	port_depth_lent = 1;
 	IDirect3DDevice8_SetRenderTarget(global_d3d_device, *(IDirect3DSurface8 **)((char *)d + D3D_RENDER_TARGET), NULL);
 	port_surface_again();
@@ -398,6 +431,7 @@ static int port_create_targets(int float_z)
 {
 	void *c, *z;
 	port_mem("device created");
+	port_one_screen_start();
 	if (port_side && port_native)
 	{
 		port_whole = global_d3d_surface_render_primary;
@@ -459,6 +493,7 @@ static unsigned port_count_at[4];
 #else
 #define COUNT_TIME(n) (void)0
 #endif
+static void port_to_screen(void);
 static void port_scale_to_screen(void)
 {
 	extern int port_late, port_unsynced;
@@ -472,7 +507,10 @@ static void port_scale_to_screen(void)
 			? D3DPRESENT_INTERVAL_IMMEDIATE
 			: D3DPRESENT_INTERVAL_ONE; /* two buffers only: a picture shown before the refresh is half drawn */
 	port_unsynced += now;
-
+	if (!port_one_screen) port_to_screen(); /* else after Present: with one buffer the refresh it waits for is the moment to begin */
+}
+static void port_to_screen(void)
+{
 	IDirect3DSurface8 *screen;
 	COUNT_TIME(0);
 	int const to = port_narrow ? PORT_SCREEN_W : PORT_OUT_W, side = port_narrow ? port_narrow_side : 0, copy = !port_native || port_narrow;
@@ -642,9 +680,16 @@ static void port_draw_overlay(IDirect3DSurface8 *screen)
 
 static int port_bars = 8; /* the sides are made black in every buffer, then never touched again */
 #include "port/display/third_buffer.h"
+int port_presents;
 static void port_after_present(void)
 {
 	D3DVIEWPORT8 v = { 0, 0, RASTERIZER_TARGET_RENDER_PRIMARY_WIDTH, RASTERIZER_TARGET_RENDER_PRIMARY_HEIGHT, 0.f, 1.f };
+	port_presents++;
+	if (port_one_screen)
+	{
+		port_to_screen();
+		IDirect3DDevice8_KickPushBuffer(global_d3d_device);
+	}
 	if (port_hd)
 	{
 		port_third_buffer_after_present();

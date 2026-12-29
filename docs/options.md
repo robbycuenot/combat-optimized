@@ -202,6 +202,7 @@ Only the test build can change these.
 | `O_test_probe` | 0 | watches animations, models and disk |
 | `O_one_tile_1080` | 1 | 1080 only: both screen buffers in one tile |
 | `O_narrow_1080` | 0 | 1080 only, start only: drawn so many dots wide, then stretched |
+| `O_one_screen_1080` | 1 | 1080 only, start only: one screen buffer of 16 bits, the other's memory for textures |
 | `O_stretch_1080` | 0 | how the stretch is done, to measure |
 | `O_test_stretch` | 0 | many extra switches of the target |
 

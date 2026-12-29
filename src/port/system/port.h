@@ -222,6 +222,7 @@ enum port_option {
 	O_fog_screen_once, /* the fog in front of the eye: walls and models drawn once instead of twice for it, the same picture: rasterizer_xbox_environment_fog.c */
 	O_unread_pictures, /* pictures that change nothing are not read. Bits: 1 the white gel of a moving light, 2 the level bump map of a wall in such light, 4 the same in reflections: rasterizer_xbox_environment.c */
 	O_flat_mirrors, /* reflections on bumpy walls: direction worked out in the corners, not in every dot. Not the same picture: rasterizer_xbox_environment.c */
+	O_one_screen_1080, /* start only: 1920x1080 with one 16-bit screen buffer, copied to behind the refresh: output.h */
 	NUMBER_OF_PORT_OPTIONS
 };
 #ifndef KEPT_GROUND

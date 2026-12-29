@@ -140,6 +140,17 @@ void port_texture_run_back(void *at)
 		}
 	}
 }
+/* 1920x1080: the memory of the second screen buffer (output.h), once no picture is shown from it any more. Asked once in every picture: the
+   end of a level takes all pieces back */
+void port_texmem_screen(void)
+{
+	int i;
+
+	if (!port_spare_screen || port_presents < 8 || xbox_texture_cache_globals.stolen_memory) return;
+	for (i = 0; i < texmem_count; i++)
+		if (texmem_runs[i].at == (char *)port_spare_screen) return;
+	port_texture_run_add((void *)port_spare_screen, port_spare_screen_size);
+}
 /* the end of a level: everything back, before anything else is read into it */
 static void texmem_close(void)
 {
