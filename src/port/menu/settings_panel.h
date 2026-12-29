@@ -214,10 +214,12 @@ void port_menus_give(boolean new_level)
 	port_idle_pages_give(&port_idle_menus);
 }
 /* every picture, in the menus and in play */
+void port_menu_sharp_frame(void); /* sharp_pictures_draw.h */
 static void port_menu_frame(void)
 {
 	port_menus_give(FALSE);
 	port_setup_frame();
 	port_update_frame();
+	port_menu_sharp_frame();
 	if (!we_are_at_the_main_menu && game_time_get() > 90) port_settings_proven();
 }

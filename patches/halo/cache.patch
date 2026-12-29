@@ -1316,8 +1316,8 @@ index 3b184bb450ea8dd6ba04ccd8489b09304a1f6f9a..47faf82956ea2df3c318a16cb3ceb5ec
 +void port_texture_own_end(
 +	struct bitmap_data *own)
 +{
++	if (texture_cache_locked_block_proc(own->cache_block_index)) port_texture_let_go();	/* lruv_block_delete waits until it is free */
 +	lruv_block_delete(xbox_texture_cache_globals.cache, own->cache_block_index);
-+
 +	return;
 +}
 +

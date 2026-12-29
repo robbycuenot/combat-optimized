@@ -2,6 +2,13 @@
 
 Releases are numbered 0.x.0 while this is being tested; x is the number of the build. The game shows this number under SETTINGS, ABOUT; up to 0.83.1 it showed r83 for 0.83.0. A release that only repairs one counts up the last number (r83.1 is 0.83.1). 0.83.0 is described in comparison with the original game. Details and measurements are in [docs/overview.md](docs/overview.md).
 
+## 0.85.2 (test release)
+
+### Fixed
+
+- The game could freeze in the menus at 540 and 720 lines, for example in the settings of a player profile. It happened when more than 32 of the menus' pictures had been redrawn for the resolution and the first were thrown away while the menu was being drawn
+- A new player profile had all levels unlocked, as in the test version of the game our source comes from. It starts with none, as in the original. Profiles made before keep what they have
+
 ## 0.85.1 (test release)
 
 ### Changed

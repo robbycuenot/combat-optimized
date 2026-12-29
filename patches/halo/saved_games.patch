@@ -117,3 +117,18 @@ index 323575b3168c3b9676626751101d2fe65439ecf9..02d3492e8ac9fed8d124aabbb302991f
 +	port_stall_finish();
 +
  	if (file != INVALID_HANDLE_VALUE)
+diff --git a/source/saved games/player_profile.c b/source/saved games/player_profile.c
+--- a/source/saved games/player_profile.c	
++++ b/source/saved games/player_profile.c	
+@@ -733,5 +733,4 @@
+ #ifdef DEBUG
+ 			error(_error_silent, "### DEBUG unlocking all solo levels for newly created profile");
+-#endif
+ 
+ 			for (level = 0; level < NUMBER_OF_SINGLE_PLAYER_LEVELS; level++)
+@@ -746,4 +745,5 @@
+ 				while (difficulty < NUMBER_OF_GAME_DIFFICULTY_LEVELS);
+ 			}
++#endif	/* the test version gives a new profile all levels, the game that was sold none */
+ 
+ 			saved_game_file_generate_checksum(profile, sizeof(*profile), &block.profile_block.checksum);
