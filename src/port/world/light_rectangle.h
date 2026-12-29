@@ -110,14 +110,21 @@ static int port_window_slices(long const *q, long w, long h)
 	*d = (unsigned long)p;
 	return 1;
 }
+/* the first and last dot of this player's window, as in rasterizer_set_target */
+static void port_window_place(long *q)
+{
+	rectangle2d const *b = &global_window_parameters.camera.viewport_bounds;
+	q[0] = b->x0 * PORT_OUT_W / 640; q[1] = b->y0 * PORT_OUT_H / 480;
+	q[2] = q[0] + (b->x1 - b->x0) * PORT_OUT_W / 640 - 1; q[3] = q[1] + (b->y1 - b->y0) * PORT_OUT_H / 480 - 1;
+}
 /* the box: centre + s * a + t * b + u * c with s, t from -r to r and u from u0 to u1 */
 void port_box_clip(real_point3d const *centre, real_vector3d const *a, real_vector3d const *b, real_vector3d const *c, float r, float u0, float u1)
 {
-	float v[8][3], n[4], x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f, near_w = .004f; int i, j, k, any = 0, ready = lamp_ready; long w, h, q[4];
+	float v[8][3], n[4], x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f, near_w = .004f; long own[4]; int whole, i, j, k, any = 0, ready = lamp_ready; long w, h, q[4];
 
 	lamp_ready = 0;
 
-	if (!port_full_window()) return;
+	if (!(whole = port_full_window()) && !(WINDOW_SAVING(32) && port_player_window())) return;
 	for (i = 0; i < 8; i++)
 	{
 		float s = i & 1 ? r : -r, t = i & 2 ? r : -r, u = i & 4 ? u1 : u0, e[3]; static int const row[3] = { 0, 1, 3 };
@@ -140,7 +147,8 @@ void port_box_clip(real_point3d const *centre, real_vector3d const *a, real_vect
 		x /= g; y /= g; any = 1;
 		if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
 	}
-	w = PORT_OUT_W >> port_block; h = PORT_OUT_H >> port_block; if (!ready) port_left_count = 0;
+	port_window_place(own); w = (own[2] + 1) >> port_block; h = (own[3] + 1) >> port_block; if (!ready) port_left_count = 0;		/* split screen has no blocks */
+	w -= own[0]; h -= own[1];
 	if (ready)
 	{
 		if (lamp_rect[0] > lamp_rect[2]) any = 0;
@@ -166,14 +174,14 @@ void port_box_clip(real_point3d const *centre, real_vector3d const *a, real_vect
 	q[1] = PORT_PIN((1.f - y1) * .5f * h - 2.f, h); q[3] = PORT_PIN((1.f - y0) * .5f * h + 3.f, h);
 	if (q[0] > q[2] || q[1] > q[3]) { any = 0; q[0] = q[1] = q[2] = q[3] = 0; }		/* the shape lies beside the box: nothing. Never send the chip a rectangle that ends before it begins */
 	if (!port_clipped && !q[0] && !q[1] && q[2] == w - 1 && q[3] == h - 1) return;
-	if ((ready ? ready == 2 : port_opt[O_tight_light_rectangles] >= 2) && any && port_window_slices(q, w, h)) { port_clipped = 2; return; }
+	if (whole && (ready ? ready == 2 : port_opt[O_tight_light_rectangles] >= 2) && any && port_window_slices(q, w, h)) { port_clipped = 2; return; }
 	if (port_clipped == 2) port_window_slices_end();
-	port_window_clip(q[0], q[1], q[2], q[3]); port_clipped = 1;
+	port_window_clip(q[0] + own[0], q[1] + own[1], q[2] + own[0], q[3] + own[1]); port_clipped = 1;
 }
 void port_box_clip_end(void)
 {
 	if (port_clipped == 2) port_window_slices_end();
-	if (port_clipped) { port_window_clip(0, 0, (PORT_OUT_W >> port_block) - 1, (PORT_OUT_H >> port_block) - 1); port_clipped = 0; }
+	if (port_clipped) { long own[4]; port_window_place(own); port_window_clip(own[0], own[1], ((own[2] + 1) >> port_block) - 1, ((own[3] + 1) >> port_block) - 1); port_clipped = 0; }
 }
 void port_band_again(void) { if (port_band_on) port_window_clip(0, 0, (PORT_OUT_W >> port_block) - 1, (PORT_OUT_H >> port_block) - 1); }		/* a new viewport has set its own rectangle */
 /* top, bottom: where the bars end and begin, in 480 lines */
