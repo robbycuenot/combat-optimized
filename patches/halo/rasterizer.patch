@@ -197,7 +197,7 @@ index 72965371dede70893b730e75bf1fec8899d4c97a..c45ae59f8bf0f47a31262825aca9e254
 +	if (global_memory_pool!=NULL && !port_pool_on_stack)
  	{
 diff --git a/source/rasterizer/rasterizer_text.c b/source/rasterizer/rasterizer_text.c
-index 4ede5302eff225996493161e5b46417b49167d69..607087c01fcb5be6a6e2a2ba0f55ba35a84e6227 100644
+index 4ede5302eff225996493161e5b46417b49167d69..d29b309cf8e5e0670f83635c2709b10af0bc2114 100644
 --- a/source/rasterizer/rasterizer_text.c
 +++ b/source/rasterizer/rasterizer_text.c
 @@ -24,2 +24,11 @@ RASTERIZER_TEXT.C
@@ -212,8 +212,10 @@ index 4ede5302eff225996493161e5b46417b49167d69..607087c01fcb5be6a6e2a2ba0f55ba35
 +#define PORT_LETTER(n) (port_letters ? (short)((n)*PORT_LETTER_SCALE+.999f) : (n))		/* dots of a letter in the sheet */
 +
  /* ---------- constants */
-@@ -71,2 +80,34 @@ static word magic_number = 12;
- 
+@@ -70,2 +79,36 @@ static pixel32 global_shadow_color = 0;
+ static word magic_number = 12;
++float port_letter_lean, port_letter_base, port_letter_shift;
++
 +/* a letter, or the part of it that is inside the clip, one dot of the sheet on one of the screen. down: the shadow's distance */
 +static void port_draw_letter(
 +	struct font_header *font_header,
@@ -237,6 +239,7 @@ index 4ede5302eff225996493161e5b46417b49167d69..607087c01fcb5be6a6e2a2ba0f55ba35
 +	vertices[1].position.x = vertices[2].position.x = left+(u1-u0)/s;
 +	vertices[0].position.y = vertices[1].position.y = top;
 +	vertices[2].position.y = vertices[3].position.y = top+(v1-v0)/s;
++	for (index = 0; index<4; index++) vertices[index].position.x += port_letter_shift+(port_letter_base-vertices[index].position.y)*port_letter_lean;
 +	vertices[0].texcoord.x = vertices[3].texcoord.x = letter->x0+u0;
 +	vertices[1].texcoord.x = vertices[2].texcoord.x = letter->x0+u1;
 +	vertices[0].texcoord.y = vertices[1].texcoord.y = letter->y0+v0;
@@ -245,9 +248,8 @@ index 4ede5302eff225996493161e5b46417b49167d69..607087c01fcb5be6a6e2a2ba0f55ba35
 +
 +	return;
 +}
-+
- /* ---------- public code */
-@@ -93,3 +134,9 @@ boolean rasterizer_text_cache_initialize(
+ 
+@@ -93,3 +136,9 @@ boolean rasterizer_text_cache_initialize(
  
 -	bitmap = bitmap_2d_new(HARDWARE_CHARACTER_CACHE_BITMAP_WIDTH, HARDWARE_CHARACTER_CACHE_BITMAP_HEIGHT, 0, _bitmap_format_a4r4g4b4);
 +	port_letters = hud_sharp_letters();
@@ -258,7 +260,7 @@ index 4ede5302eff225996493161e5b46417b49167d69..607087c01fcb5be6a6e2a2ba0f55ba35
 +	}
 +	bitmap = bitmap_2d_new(port_sheet_w, port_sheet_h, 0, port_letters ? _bitmap_format_a8 : _bitmap_format_a4r4g4b4);
  	if (bitmap)
-@@ -101,2 +148,7 @@ boolean rasterizer_text_cache_initialize(
+@@ -101,2 +150,7 @@ boolean rasterizer_text_cache_initialize(
  			hardware_character_cache.initialized = success;
 +			if (port_letters && bitmap->base_address)		/* letters go straight into the texture */
 +			{
@@ -266,17 +268,17 @@ index 4ede5302eff225996493161e5b46417b49167d69..607087c01fcb5be6a6e2a2ba0f55ba35
 +				bitmap->base_address = NULL;
 +			}
  		}
-@@ -193,3 +245,3 @@ void rasterizer_draw_string(
+@@ -193,3 +247,3 @@ void rasterizer_draw_string(
  			parameters.meter_parameters = NULL;
 -			parameters.point_sampled = FALSE;
 +			parameters.point_sampled = port_letters!=0;
  			parameters.framebuffer_blend_function = _shader_framebuffer_blend_function_alpha_blend;
-@@ -293,3 +345,3 @@ void rasterizer_draw_unicode_string(
+@@ -293,3 +347,3 @@ void rasterizer_draw_unicode_string(
  			parameters.meter_parameters = NULL;
 -			parameters.point_sampled = FALSE;
 +			parameters.point_sampled = port_letters!=0;
  			parameters.framebuffer_blend_function = _shader_framebuffer_blend_function_alpha_blend;
-@@ -373,3 +425,7 @@ static void rasterizer_draw_character(
+@@ -373,3 +427,7 @@ static void rasterizer_draw_character(
  	cache_hardware_format_character(font_header, font_character);
 -	if (font_character->hardware_character_index!=NONE)
 +	if (font_character->hardware_character_index!=NONE && port_letters)
@@ -285,7 +287,7 @@ index 4ede5302eff225996493161e5b46417b49167d69..607087c01fcb5be6a6e2a2ba0f55ba35
 +	}
 +	else if (font_character->hardware_character_index!=NONE)
  	{
-@@ -410,3 +466,8 @@ static void rasterizer_draw_character_with_dropshadow(
+@@ -410,3 +468,8 @@ static void rasterizer_draw_character_with_dropshadow(
  	cache_hardware_format_character(font_header, font_character);
 -	if (font_character->hardware_character_index!=NONE)
 +	if (font_character->hardware_character_index!=NONE && port_letters)
@@ -295,24 +297,24 @@ index 4ede5302eff225996493161e5b46417b49167d69..607087c01fcb5be6a6e2a2ba0f55ba35
 +	}
 +	else if (font_character->hardware_character_index!=NONE)
  	{
-@@ -510,4 +571,4 @@ static void cache_hardware_format_character(
+@@ -510,4 +573,4 @@ static void cache_hardware_format_character(
  	{
 -		match_assert("c:\\halo\\SOURCE\\rasterizer\\rasterizer_text.c", 645, font_character->bitmap_width<=HARDWARE_CHARACTER_CACHE_BITMAP_WIDTH);
 -		match_assert("c:\\halo\\SOURCE\\rasterizer\\rasterizer_text.c", 646, font_character->bitmap_height<=HARDWARE_CHARACTER_CACHE_BITMAP_HEIGHT);
 +		match_assert("c:\\halo\\SOURCE\\rasterizer\\rasterizer_text.c", 645, PORT_LETTER(font_character->bitmap_width)<=port_sheet_w);
 +		match_assert("c:\\halo\\SOURCE\\rasterizer\\rasterizer_text.c", 646, PORT_LETTER(font_character->bitmap_height)<=port_sheet_h);
  
-@@ -515,3 +576,3 @@ static void cache_hardware_format_character(
+@@ -515,3 +578,3 @@ static void cache_hardware_format_character(
  
 -		if (hardware_character_cache.x0+font_character->bitmap_width>HARDWARE_CHARACTER_CACHE_BITMAP_WIDTH)
 +		if (hardware_character_cache.x0+PORT_LETTER(font_character->bitmap_width)>port_sheet_w)
  		{
-@@ -522,3 +583,3 @@ static void cache_hardware_format_character(
+@@ -522,3 +585,3 @@ static void cache_hardware_format_character(
  
 -		if (hardware_character_cache.y0+font_character->bitmap_height>HARDWARE_CHARACTER_CACHE_BITMAP_HEIGHT)
 +		if (hardware_character_cache.y0+PORT_LETTER(font_character->bitmap_height)>port_sheet_h)
  		{
-@@ -543,6 +604,6 @@ static void cache_hardware_format_character(
+@@ -543,6 +606,6 @@ static void cache_hardware_format_character(
  
 -		if (font_character->bitmap_height>hardware_character_cache.maximum_character_height)
 +		if (PORT_LETTER(font_character->bitmap_height)>hardware_character_cache.maximum_character_height)
@@ -321,12 +323,12 @@ index 4ede5302eff225996493161e5b46417b49167d69..607087c01fcb5be6a6e2a2ba0f55ba35
 -			short y1 = hardware_character_cache.y0+font_character->bitmap_height;
 +			short y1 = hardware_character_cache.y0+PORT_LETTER(font_character->bitmap_height);
  
-@@ -561,3 +622,3 @@ static void cache_hardware_format_character(
+@@ -561,3 +624,3 @@ static void cache_hardware_format_character(
  			}
 -			hardware_character_cache.maximum_character_height = font_character->bitmap_height;
 +			hardware_character_cache.maximum_character_height = PORT_LETTER(font_character->bitmap_height);
  		}
-@@ -588,3 +649,8 @@ static void cache_hardware_format_character(
+@@ -588,3 +651,8 @@ static void cache_hardware_format_character(
  			pixels = (byte *)font_header->pixels.address+font_character->pixels_offset;
 -			for (y = 0; y<font_character->bitmap_height; y++)
 +			if (port_letters)
@@ -336,7 +338,7 @@ index 4ede5302eff225996493161e5b46417b49167d69..607087c01fcb5be6a6e2a2ba0f55ba35
 +			}
 +			else for (y = 0; y<font_character->bitmap_height; y++)
  			{
-@@ -599,4 +665,4 @@ static void cache_hardware_format_character(
+@@ -599,4 +667,4 @@ static void cache_hardware_format_character(
  
 -			rasterizer_bitmap_changed(hardware_character_cache.bitmap);
 -			hardware_character_cache.x0 += font_character->bitmap_width;
