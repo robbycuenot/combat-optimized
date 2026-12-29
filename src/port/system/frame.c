@@ -835,6 +835,9 @@ static u32 EXP sampler(void *unused)
 					}
 					break;
 				}
+			if (!s[0]) /* the thread waits: no trap frame, but its kernel stack holds the way there */
+				for (n = i = 0; n < 15 && i < 400 && p + i < end; i++)
+					if ((p[i] >= 0x11000 && p[i] < 0x800000) || p[i] >= 0x80010000 && p[i] < 0x80060000) s[n++] = p[i] | (n ? 0 : 0x40000000);
 			g_sample_in++;
 		}
 	}
