@@ -7,7 +7,7 @@
 enum { PART_SPRITES = 64, PART_ROWS = 512, PART_LEAST = 8 /* squares to be saved in a group */ };
 static struct part_row { unsigned long under, deep; } part_rows[PART_ROWS];
 static struct part_sprite { short row; signed char y0, y1; } part_sprites[PART_SPRITES];
-static struct { struct transparent_geometry_group const *group; int sprites, count; unsigned char first[PART_SPRITES + 1]; } part_plan;
+static struct { struct transparent_geometry_group const *group; int sprites, count; unsigned char first[PART_SPRITES + 1]; unsigned long shut[SMOKE_H]; /* squares no rectangle may pass over: the dust gathered there is laid already */ } part_plan;
 __attribute__((used)) volatile int part_said[4];		/* groups in parts, parts, squares of sprites saved, draws */
 
 static __inline int part_bits(unsigned long v)
@@ -69,6 +69,7 @@ static __attribute__((noinline)) int part_make(struct transparent_geometry_group
 	}
 	part_plan.first[part_plan.count++] = first; least += before;
 	if (whole - least < PART_LEAST) return 0;
+	for (y = 0; y < SMOKE_H; y++) part_plan.shut[y] = open && y >= y0 && y <= y1 ? ~open[y] : 0;
 	part_plan.first[part_plan.count] = n; part_plan.sprites = n; part_plan.group = group; part_said[0]++; part_said[1] += part_plan.count; part_said[2] += whole - least; smoke_saved += MAX(run->squares - least, 0);
 	return 1;
 }
@@ -89,7 +90,7 @@ static void part_squares(struct transparent_geometry_group const *group, int fir
 		unsigned long bits, end; int d = y;
 		x = __builtin_ctzl(left[y]); end = ~(left[y] >> x); i = end ? MIN(__builtin_ctzl(end), 32 - x) : 32;
 		bits = (i == 32 ? 0xffffffff : (1ul << i) - 1) << x; left[y] &= ~bits;
-		while (d < y1 && !((other[d + 1] | (own[d + 1] & ~left[d + 1])) & bits)) left[++d] &= ~bits;		/* nothing twice, nothing of the other kind */
+		while (d < y1 && !((other[d + 1] | part_plan.shut[d + 1] | (own[d + 1] & ~left[d + 1])) & bits)) left[++d] &= ~bits;		/* nothing twice, nothing of the other kind */
 		smoke_add(0, x, y, x + i - 1, d);
 		if (smoke_rects[0] == 8) { part_send(group, first, count, smoke_rect[0], 8, plainly); smoke_rects[0] = 0; }
 	}
