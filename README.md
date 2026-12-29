@@ -39,7 +39,7 @@ The page checks both by itself. To check a file in Windows PowerShell: `Get-File
 
 ## Installing
 
-A web page turns your `default.xbe` into the new one, in your browser. Nothing is uploaded. The page is [combat-optimized.cuenot.io](https://combat-optimized.cuenot.io), made from [`patcher/`](patcher/). Then:
+A web page turns your `default.xbe` into the new one, in your browser. Your file is not uploaded. The page is [combat-optimized.cuenot.io](https://combat-optimized.cuenot.io), made from [`patcher/`](patcher/). Then:
 
 1. In the game's folder on the Xbox, rename `default.xbe` to `default-original.xbe`.
 2. Copy the new `default.xbe` into the same folder. The maps stay as they are.

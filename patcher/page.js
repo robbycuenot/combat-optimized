@@ -25,6 +25,12 @@
 		chosen = v; $('version').textContent = v && ' ' + v; $('old').textContent = v === versions[0] ? '' : 'Older. The newest is ' + versions[0] + '.';
 		if ($('sums').open) sums();
 	};
+	// counts visits and finished patches without cookies; nothing of the file is sent. Only on the real page, not in copies of it
+	const count = path => {
+		if (location.hostname !== 'combat-optimized.cuenot.io' || navigator.webdriver) return;
+		try { navigator.sendBeacon('https://cuenot.io/api/event', JSON.stringify({ s: 'combat-optimized', u: path, r: document.referrer, w: innerWidth, q: location.search })); } catch {}
+	}, counted = {};
+	count('/');
 	const early = () => load().catch(() => {}), painted = () => new Promise(ok => setTimeout(ok, 30));
 
 	async function take(file) {
@@ -41,7 +47,7 @@
 		try { patch = await load(); } catch { return tell('bad', 'The patch could not be loaded: check your connection, then choose the file again.'); }
 		try { r = await CombatPatch.run(patch, bytes, () => { tell('busy', 'Patching…'); return painted(); }); } catch (e) { console.error(e); return tell('bad', 'Patching failed: reload the page and try again.'); }
 		if (mine !== turn) return;
-		if (r.ok) { url = URL.createObjectURL(new Blob([r.bytes], { type: 'application/octet-stream' })); $('save').href = url; tell('done', 'Version ' + patch.version + ' is done and checked.', 'Save it, then follow the steps below.'); $('save').focus({ preventScroll: true }); }
+		if (r.ok) { url = URL.createObjectURL(new Blob([r.bytes], { type: 'application/octet-stream' })); $('save').href = url; tell('done', 'Version ' + patch.version + ' is done and checked.', 'Save it, then follow the steps below.'); $('save').focus({ preventScroll: true }); if (!counted[patch.version]) { counted[patch.version] = true; count('/patched/' + patch.version); } }
 		else if (r.why === 'patched') tell('bad', 'This file is already patched with this version.');
 		else if (r.why === 'not-xbe') tell('bad', 'This is not an Xbox program: choose default.xbe from the game\'s folder.');
 		else if (r.why === 'cut') tell('bad', 'This file is incomplete: copy default.xbe from the Xbox again.');

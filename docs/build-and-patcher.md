@@ -110,6 +110,8 @@ Use only a players' build made by `build.sh` with its own nxdk. Search the XBE f
 
 `.github/workflows/page.yml` puts the page on https://combat-optimized.cuenot.io. It takes `patch-data.js` from the files of the newest GitHub release, test releases included. That of every release with an `update.bin` goes there too, as `patch-VERSION.js`, and `versions.js` lists them: the page starts with the newest, and older ones can be chosen. After a release, start the workflow by hand: `gh workflow run page.yml`. The two videos and their still pictures come from the release `clips`, which holds nothing else.
 
+The page counts visits and finished patches (`count` in `page.js`), on the maintainer's own server. It uses no cookies and keeps nothing in the browser. Counted per day: the page or patched version, the site the visitor came from, country, region and city, browser, system and screen size. The network address is not stored; for two days a scrambled value made from it, the day and the browser keeps one visitor from being counted twice. Nothing about the chosen file is sent.
+
 Releases are tagged `v0.83.0` for build r83, `v0.83.1` for its repair r83.1. From 0.84.0 on the build has the same number as the release (`version.h`). The tag must hold exactly the source the patch was built from.
 
 ### The format
