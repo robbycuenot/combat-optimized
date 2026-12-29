@@ -2,10 +2,11 @@
    sixteenth of the place, only softer. Before, the game's striped stand-in was drawn. As soon as there is a place where nothing was drawn
    for two seconds, the whole texture is read beside it, without waiting, and takes over. Part of cache/xbox_texture_cache.c. Its descriptor
    always says what the whole texture is; only the loaded one is smaller. */
-enum { SOFTER_KEPT = 48 };
+enum { SOFTER_KEPT = 128 };
 static struct softer_texture {
 	struct bitmap_data *bitmap; /* NULL: free as soon as copy has no block */
 	long block; /* the small one */
+	int fewer; /* levels it goes without */
 	struct bitmap_data copy; /* first the whole texture on its way, after the exchange the small one, until its place is needed */
 } softer[SOFTER_KEPT];
 extern int port_pictures, hud_sharp_rest;
@@ -29,7 +30,7 @@ static boolean softer_load(struct bitmap_data *bitmap)
 		}
 	if (!e) return FALSE;
 	hud_sharp_rest = port_pictures + 1200; /* the redrawn pictures of the HUD make room */
-	for (k = 0; k < 2 && !loaded && bitmap->mipmap_count > 1 && MIN(bitmap->width, bitmap->height) >= 64; k++)
+	for (k = 0; k < (PORT_1080 ? 4 : 2) && !loaded && bitmap->mipmap_count > 1 && MIN(bitmap->width, bitmap->height) >= 64; k++)
 	{
 		long finest = bitmap_mipmap_get_pixel_data_size(bitmap, 0);
 
@@ -45,6 +46,7 @@ static boolean softer_load(struct bitmap_data *bitmap)
 	{
 		e->bitmap = bitmap;
 		e->block = bitmap->cache_block_index;
+		e->fewer = k;
 		softer_made++;
 #ifndef PORT_PLAYER
 		port_log("!texture memory full: %s %dx%d instead of %dx%d", tag_get_name(bitmap->tag_index), bitmap->width, bitmap->height, width,
@@ -58,6 +60,32 @@ static boolean softer_load(struct bitmap_data *bitmap)
 	bitmap->pixels_offset = offset;
 
 	return loaded;
+}
+
+/* For the processor, which reads the light on the ground from the textures: is this one in memory? With a full cache the game's own question
+   answers yes for a stand-in too, and then it read where the file happened to point. A small one is described in room as it is */
+boolean port_texture_readable(struct bitmap_data **asked, struct bitmap_data *room)
+{
+	struct bitmap_data const *bitmap = *asked;
+	int i, k;
+
+	if (bitmap->cache_block_index == NONE || !bitmap->base_address) return FALSE;
+	for (i = 0; i < SOFTER_KEPT; i++)
+		if (softer[i].bitmap == bitmap && softer[i].block == bitmap->cache_block_index)
+		{
+			*room = *bitmap;
+			for (k = 0; k < softer[i].fewer; k++)
+			{
+				room->pixels_size -= bitmap_mipmap_get_pixel_data_size(room, 0);
+				room->width /= 2;
+				room->height /= 2;
+				room->mipmap_count--;
+			}
+			*asked = room;
+			break;
+		}
+
+	return TRUE;
 }
 
 /* once in every picture */
