@@ -661,7 +661,7 @@ index 79e42ea672fbdbda374fe0454d8b3c52bb18ff4e..4af134003782dc705d6458d6348265dd
 +	return self->write_requests[write_buffer_index].write_sequence_index == 0 ? WRITE_FILE_BLOCK_SIZE - (long)sizeof(self->header) : WRITE_FILE_BLOCK_SIZE;
  }
 diff --git a/source/cache/cache_files_windows.c b/source/cache/cache_files_windows.c
-index 329aabde7b748ccfb80937b8b608922574703841..60625c0353090cfce5168032e0428b22128f87a9 100644
+index 329aabde7b748ccfb80937b8b608922574703841..fae0df5226c71b7e20f1b48dd3d04b3a0ead70a1 100644
 --- a/source/cache/cache_files_windows.c
 +++ b/source/cache/cache_files_windows.c
 @@ -26,2 +26,12 @@ CACHE_FILES_WINDOWS.C
@@ -747,7 +747,17 @@ index 329aabde7b748ccfb80937b8b608922574703841..60625c0353090cfce5168032e0428b22
 +	port_slim_at = port_slim_size = 0;
 +	if (port_opt[O_slim_corners]) slim_pack(tags_header, port_opt[O_slim_corners] == 2 && !slim_cheats() ? 2 : 1);
  	for (vertex_buffer_index = 0; vertex_buffer_index < tags_header->vertex_buffer_count; vertex_buffer_index++)
-@@ -408,2 +462,19 @@ void tags_header_register_vertex_and_index_buffers(
+@@ -395,2 +449,5 @@ void tags_header_register_vertex_and_index_buffers(
+ 		vertex_buffer->Common = 1 | D3DCOMMON_TYPE_VERTEXBUFFER;
++		/* When the chip last used it. The level files have leftovers here. An even one that is one below the chip's next count when the level is thrown away
++		   made BlockUntilNotBusy wait for a count that never comes, in the original too. 0: not used yet */
++		vertex_buffer->Lock = 0;
+ 		IDirect3DVertexBuffer8_Register(vertex_buffer, NULL);
+@@ -403,2 +460,3 @@ void tags_header_register_vertex_and_index_buffers(
+ 		index_buffer->Common = 1 | D3DCOMMON_TYPE_INDEXBUFFER;
++		index_buffer->Lock = 0;
+ 	}
+@@ -408,2 +466,19 @@ void tags_header_register_vertex_and_index_buffers(
  
 +#ifdef SLIM_TEST	/* offline check only: the frozen game's map is loaded already */
 +void port_slim_test(void)
@@ -767,24 +777,32 @@ index 329aabde7b748ccfb80937b8b608922574703841..60625c0353090cfce5168032e0428b22
 +#endif
 +
  void tags_header_deregister_vertex_and_index_buffers(
-@@ -414,2 +485,4 @@ void tags_header_deregister_vertex_and_index_buffers(
+@@ -414,2 +489,4 @@ void tags_header_deregister_vertex_and_index_buffers(
  
 +	port_slim_at = port_slim_size = 0;
 +	port_lists_clear();
  	for (vertex_buffer_index = 0; vertex_buffer_index < tags_header->vertex_buffer_count; vertex_buffer_index++)
-@@ -492,2 +565,3 @@ static short cache_request_next_free_index(
+@@ -443,2 +520,3 @@ void structure_bsp_header_register_vertex_buffers(
+ 		vertex_buffer->Common = 1 | D3DCOMMON_TYPE_VERTEXBUFFER;
++		vertex_buffer->Lock = 0;
+ 		IDirect3DVertexBuffer8_Register(vertex_buffer, NULL);
+@@ -451,2 +529,3 @@ void structure_bsp_header_register_vertex_buffers(
+ 		vertex_buffer->Common = 1 | D3DCOMMON_TYPE_VERTEXBUFFER;
++		vertex_buffer->Lock = 0;
+ 		IDirect3DVertexBuffer8_Register(vertex_buffer, NULL);
+@@ -492,2 +571,3 @@ static short cache_request_next_free_index(
  	boolean warned = FALSE;
 +	unsigned wait_log;
  
-@@ -499,2 +573,3 @@ static short cache_request_next_free_index(
+@@ -499,2 +579,3 @@ static short cache_request_next_free_index(
  			{
 +				if (warned) port_wait_note(WAIT_LOG_FULL, wait_log, 0, 0);
  				return request_index;
-@@ -505,2 +580,3 @@ static short cache_request_next_free_index(
+@@ -505,2 +586,3 @@ static short cache_request_next_free_index(
  		{
 +			wait_log = STALL_NOW();
  			warned = TRUE;
-@@ -523,3 +599,9 @@ static void cache_requests_flush(
+@@ -523,3 +605,9 @@ static void cache_requests_flush(
  
 -		while (request->pending);
 +		while (request->pending)
@@ -795,11 +813,11 @@ index 329aabde7b748ccfb80937b8b608922574703841..60625c0353090cfce5168032e0428b22
 +			}
 +		}
  	}
-@@ -695,2 +777,3 @@ void cache_files_precache_set_priority(
+@@ -695,2 +783,3 @@ void cache_files_precache_set_priority(
  {
 +	places_blocking = blocking;
  	cache_copy_set_priority(blocking);
-@@ -746,5 +829,18 @@ boolean cache_files_precache_map_begin(
+@@ -746,5 +835,18 @@ boolean cache_files_precache_map_begin(
  		long buffer_size = cache_copy_buffer_size(blocking);
 -		void *buffer = texture_cache_steal_memory(buffer_size);
 -		short map_file_index = cached_map_files_find_free_map(header.size, header.scenario_type);
@@ -821,23 +839,23 @@ index 329aabde7b748ccfb80937b8b608922574703841..60625c0353090cfce5168032e0428b22
 +		map_file = cached_map_file_get(map_file_index);
 +		port_log("map copy: '%s' to place %d, %d KB", stripped_name, map_file_index, header.size >> 10);
  
-@@ -760,2 +856,6 @@ boolean cache_files_precache_map_begin(
+@@ -760,2 +862,6 @@ boolean cache_files_precache_map_begin(
  		error(_error_silent, "starting precaching of map '%s'", stripped_name);
 +		places_blocking = blocking;
 +		places_stopped = places_checked = FALSE;
 +		places_reached = 0.f;
 +		places_start = GetTickCount();
  		cache_copy_begin(
-@@ -764,3 +864,3 @@ boolean cache_files_precache_map_begin(
+@@ -764,3 +870,3 @@ boolean cache_files_precache_map_begin(
  			cached_map_file_get_handle(map_file_index),
 -			cached_map_file_get_size(map_file_index),
 +			map_file_index >= PLACES_FIRST ? header.size : cached_map_file_get_size(map_file_index),
  			path);
-@@ -790,2 +890,3 @@ short cache_files_precache_map_status(
+@@ -790,2 +896,3 @@ short cache_files_precache_map_status(
  	short status;
 +	short copy_status;
  
-@@ -793,3 +894,20 @@ short cache_files_precache_map_status(
+@@ -793,3 +900,20 @@ short cache_files_precache_map_status(
  
 -	switch (cache_copy_get_status(progress))
 +	if (!cache_file_globals.copy_in_progress)
@@ -859,11 +877,11 @@ index 329aabde7b748ccfb80937b8b608922574703841..60625c0353090cfce5168032e0428b22
 +
 +	switch (copy_status)
  	{
-@@ -820,2 +938,3 @@ void cache_files_precache_map_queue_end(
+@@ -820,2 +944,3 @@ void cache_files_precache_map_queue_end(
  	match_assert("c:\\halo\\SOURCE\\cache\\cache_files_windows.c", MATCH_LINE_NTSC(971, 1022), cache_file_globals.copy_in_progress);
 +	places_stopped = TRUE;
  	cache_copy_queue_end();
-@@ -829,6 +948,22 @@ void cache_files_precache_map_end(
+@@ -829,6 +954,22 @@ void cache_files_precache_map_end(
  	match_assert("c:\\halo\\SOURCE\\cache\\cache_files_windows.c", MATCH_LINE_NTSC(980, 1031), cache_file_globals.copy_in_progress);
 +	if (!cache_file_globals.copy_in_progress) return;		/* see cache_files_precache_map_status */
  	cache_copy_end();
@@ -888,26 +906,26 @@ index 329aabde7b748ccfb80937b8b608922574703841..60625c0353090cfce5168032e0428b22
 +			map_file->header.name[0] ? "finished" : "NOT finished", map_file->header.size >> 10, time / 1000, time / 100 % 10);
 +	}
  	cache_file_globals.copy_in_progress = FALSE;
-@@ -906,3 +1041,3 @@ static short cached_map_files_find_map(
+@@ -906,3 +1047,3 @@ static short cached_map_files_find_map(
  
 -	return NONE;
 +	return places_find(name);
  }
-@@ -964,3 +1099,5 @@ static struct cached_map_file *cached_map_file_get(
+@@ -964,3 +1105,5 @@ static struct cached_map_file *cached_map_file_get(
  {
 -	match_assert("c:\\halo\\SOURCE\\cache\\cache_files_windows.c", MATCH_LINE_NTSC(1157, 1208), map_file_index>=0 && map_file_index<NUMBER_OF_CACHED_MAP_FILES);
 +	match_assert("c:\\halo\\SOURCE\\cache\\cache_files_windows.c", MATCH_LINE_NTSC(1157, 1208), map_file_index>=0 && map_file_index<NUMBER_OF_CACHED_MAP_FILES+PLACES);
 +
 +	if (map_file_index >= PLACES_FIRST) return &places_map[map_file_index - PLACES_FIRST];
  
-@@ -1045,3 +1182,5 @@ static unsigned long __stdcall cache_file_windows_thread_proc(
+@@ -1045,3 +1188,5 @@ static unsigned long __stdcall cache_file_windows_thread_proc(
  
 -		while (WaitForSingleObjectEx(cache_file_globals.sleep_event, INFINITE, TRUE) == WAIT_IO_COMPLETION);
 +		while (WaitForSingleObjectEx(cache_file_globals.sleep_event, INFINITE, TRUE) == WAIT_IO_COMPLETION && !stall_held);
 +
 +		stall_held = FALSE;
  
-@@ -1053,3 +1192,26 @@ static unsigned long __stdcall cache_file_windows_thread_proc(
+@@ -1053,3 +1198,26 @@ static unsigned long __stdcall cache_file_windows_thread_proc(
  
 -			for (request_index = 0; request_index < MAXIMUM_SIMULTANEOUS_CACHE_REQUESTS; request_index++)
 +			if (port_opt[O_ordered_reads])
@@ -935,12 +953,12 @@ index 329aabde7b748ccfb80937b8b608922574703841..60625c0353090cfce5168032e0428b22
 +			}
 +			else for (request_index = 0; request_index < MAXIMUM_SIMULTANEOUS_CACHE_REQUESTS; request_index++)
  			{
-@@ -1070,2 +1232,4 @@ static unsigned long __stdcall cache_file_windows_thread_proc(
+@@ -1070,2 +1238,4 @@ static unsigned long __stdcall cache_file_windows_thread_proc(
  				best_request->running = TRUE;
 +				stall_running++;
 +				port_probe_issued((int)(best_request - cache_file_globals.requests));
  				cached_map_issue_async_read(
-@@ -1096,2 +1260,11 @@ static void __stdcall cache_file_read_io_completion_routine(
+@@ -1096,2 +1266,11 @@ static void __stdcall cache_file_read_io_completion_routine(
  	match_assert("c:\\halo\\SOURCE\\cache\\cache_files_windows.c", MATCH_LINE_NTSC(1338, 1389), finished_request->overlapped.hEvent);
 +	stall_running--;
 +	port_probe_done((int)(finished_request - cache_file_globals.requests), stall_asked[finished_request - cache_file_globals.requests], finished_request->overlapped.Offset, bytes_transferred, finished_request->overlapped.hEvent, stall_running);
