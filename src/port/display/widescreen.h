@@ -88,10 +88,12 @@ void port_mem(char const *);
 #ifdef __cplusplus
 }
 #endif
+/* a quarter of 854 dots is 427: its middle lies between two dots, and letters set there showed the edge of their neighbour on the sheet */
+#define PORT_HALF_DOT(w, anchor) (PORT_SCREEN_W == 854 && PORT_SQUEEZE != 1.f && (w) == 320.f && (anchor) == 0.f ? 1.f / 427.f : 0.f)
 /* clip-space x = PORT_CLIP_SCALE * pixel + PORT_CLIP_BIAS */
 #define PORT_CLIP_SCALE(w, k) (2.f / (w) * (k))
 #define PORT_CLIP_BIAS(w, offset, k, anchor) \
-	((k) * ((offset) - 1.f) + (1.f - (k)) * (anchor) - (PORT_SCREEN_W == 854 ? PORT_SQUEEZE : 1.f) / (w))
+	((k) * ((offset) - 1.f) + (1.f - (k)) * (anchor) - (PORT_SCREEN_W == 854 ? PORT_SQUEEZE : 1.f) / (w) + PORT_HALF_DOT(w, anchor))
 #include "port/system/port.h"
 #ifdef BENCH_TRACE
 #define PORT_TRACE(n) port_bench_mark(n)
