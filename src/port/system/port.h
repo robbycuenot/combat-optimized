@@ -218,6 +218,7 @@ enum port_option {
 	O_new_sound_lines, /* walls between a new sound and the player. Bits: 1 the short test, 2 none if it is too far away */
 	O_all_scenery, /* 24,576 instead of 16,384 surfaces of the level in one picture: structure_visibility.c */
 	O_layer_pairs, /* the fire and the smoke of one puff drawn in one pass: port/effects/layer_pairs.h */
+	O_sprite_depths, /* soft smoke: the depth is replaced only for the sprites that need it: port/effects/sprite_depths.h. How many squares more are worth a draw */
 	NUMBER_OF_PORT_OPTIONS
 };
 #ifndef KEPT_GROUND

@@ -567,6 +567,10 @@ static void smoke_add(int kind, int x0, int y0, int x1, int y1)		/* squares, bot
 #ifndef PORT_PLAYER
 __attribute__((used)) volatile short smoke_shares[1024][4];
 #endif
+#ifndef SPRITE_DEPTHS		/* checks set it from outside */
+#define SPRITE_DEPTHS port_opt[O_sprite_depths]
+#endif
+static int part_make(struct transparent_geometry_group const *group, struct smoke_run const *run, unsigned long const *all, int y0, int y1);
 /* 0: as ever, 1: all of it plainly, 2: in two parts, 3: nothing of it can be seen */
 static int smoke_plan(struct transparent_geometry_group const *group)
 {
@@ -605,6 +609,7 @@ static int smoke_plan(struct transparent_geometry_group const *group)
 	for (y = y0; y <= y1; y++) { plain[y] &= ~deep[y]; rest |= deep[y]; some |= plain[y] != 0; }
 	if (!rest && !some) { smoke_said[0]++; smoke_saved += run->squares; return 3; }
 	if (!rest) { smoke_said[0]++; smoke_saved += run->squares; return 1; }
+	if (SPRITE_DEPTHS && part_make(group, run, deep, y0, y1)) return 2;
 	for (y = y0, k = i = 0; y <= y1 && some; y++) { unsigned long bits; for (bits = plain[y]; bits; bits &= bits - 1) k++; for (bits = deep[y]; bits; bits &= bits - 1) i++; }
 	if (k < 4 && !port_opt[O_covered_effects]) return 0;
 	if (k) smoke_saved += run->squares * k / (k + i);
@@ -643,10 +648,13 @@ static void smoke_windows_whole(void)
 	*p++ = 0x2002e0; *p++ = (PORT_OUT_H - 1) << 16; for (i = 0; i < 7; i++) *p++ = 0;
 	*d = (unsigned long)p;
 }
+extern int cloud_drawing;
+#include "port/effects/sprite_depths.h"
 /* Direct3D has the pixel program with the replaced depth: it sends that with the first draw and nothing more with the ones after */
 static void smoke_draw(struct transparent_geometry_group const *group)
 {
 	int kind, i; unsigned long *d, *p;
+	if (SPRITE_DEPTHS && part_plan.group == group && !cloud_drawing) { part_draw(group); return; }
 	for (kind = 0; kind < 2; kind++) for (i = 0; i < smoke_rects[kind]; i += 8)
 	{
 		smoke_windows(smoke_rect[kind] + i, MIN(smoke_rects[kind] - i, 8), kind && !i ? 1 : 0);
