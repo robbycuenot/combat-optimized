@@ -1,28 +1,34 @@
 diff --git a/source/saved games/game_state.c b/source/saved games/game_state.c
-index 381f594d969318bb5077f980dec51851e5272118..30a8e24037ce591f7ef58448688bb4589d3365b6 100644
+index 381f594d969318bb5077f980dec51851e5272118..7841cf164a7c48b052b25eded34b91022acddd40 100644
 --- a/source/saved games/game_state.c	
 +++ b/source/saved games/game_state.c	
-@@ -71,2 +71,4 @@ static FILE *game_state_allocation_file; /* fake name */
+@@ -71,2 +71,5 @@ static FILE *game_state_allocation_file; /* fake name */
  
 +extern long port_state_loaded;	/* data.c */
++extern void port_cinematic_checkpoint(void);	/* cinematics.c */
 +
  static void (*before_save_procs[])(void) =
-@@ -124,2 +126,4 @@ static void game_state_call_before_load_procs(
+@@ -124,2 +127,4 @@ static void game_state_call_before_load_procs(
  
 +	port_state_loaded++;
 +
  	for (proc_index = 0; proc_index < NUMBEROF(before_load_procs); proc_index++)
-@@ -137,2 +141,4 @@ static void game_state_call_after_load_procs(
+@@ -137,2 +142,4 @@ static void game_state_call_after_load_procs(
  
 +	port_state_loaded++;
 +
  	for (proc_index = 0; proc_index < NUMBEROF(after_load_procs); proc_index++)
-@@ -171,2 +177,4 @@ void game_state_initialize_for_new_map(
+@@ -142,2 +149,4 @@ static void game_state_call_after_load_procs(
+ 
++	port_cinematic_checkpoint();
++
+ 	return;
+@@ -171,2 +180,4 @@ void game_state_initialize_for_new_map(
  {
 +	port_stall_finish();	/* all of the state is cleared */
 +	port_state_loaded++;
  	game_state_globals.locked = TRUE;
-@@ -282,5 +290,16 @@ void game_state_save(
+@@ -282,5 +293,17 @@ void game_state_save(
  	game_state_call_before_save_procs();
 -	main_stop_time();
 +
@@ -34,6 +40,7 @@ index 381f594d969318bb5077f980dec51851e5272118..30a8e24037ce591f7ef58448688bb458
 +	port_stall_lost = 0;
  	game_state_globals.saved_game_valid = game_state_write_to_file() != FALSE;
 -	main_start_time();
++	port_cinematic_checkpoint();
 +
 +	if (!port_stall_keep || !port_stall_busy)	/* the disk was waited for after all */
 +	{
@@ -41,7 +48,7 @@ index 381f594d969318bb5077f980dec51851e5272118..30a8e24037ce591f7ef58448688bb458
 +		main_start_time();
 +	}
  
-@@ -292,3 +311,4 @@ void game_state_revert(
+@@ -292,3 +315,4 @@ void game_state_revert(
  {
 -	if (game_state_globals.saved_game_valid || recover_saved_games_hack)
 +	port_stall_finish();	/* only now is it known whether the last one was written */
@@ -118,17 +125,14 @@ index 323575b3168c3b9676626751101d2fe65439ecf9..02d3492e8ac9fed8d124aabbb302991f
 +
  	if (file != INVALID_HANDLE_VALUE)
 diff --git a/source/saved games/player_profile.c b/source/saved games/player_profile.c
+index e86e5a94260485233427500101a8bf1ea609205c..23c97309247443a64333e9de07914847af6333bc 100644
 --- a/source/saved games/player_profile.c	
 +++ b/source/saved games/player_profile.c	
-@@ -733,5 +733,4 @@
- #ifdef DEBUG
+@@ -734,3 +734,2 @@ long player_profile_new(
  			error(_error_silent, "### DEBUG unlocking all solo levels for newly created profile");
 -#endif
  
- 			for (level = 0; level < NUMBER_OF_SINGLE_PLAYER_LEVELS; level++)
-@@ -746,4 +745,5 @@
- 				while (difficulty < NUMBER_OF_GAME_DIFFICULTY_LEVELS);
+@@ -747,2 +746,3 @@ long player_profile_new(
  			}
 +#endif	/* the test version gives a new profile all levels, the game that was sold none */
  
- 			saved_game_file_generate_checksum(profile, sizeof(*profile), &block.profile_block.checksum);

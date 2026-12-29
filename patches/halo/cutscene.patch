@@ -1,8 +1,37 @@
 diff --git a/source/cutscene/cinematics.c b/source/cutscene/cinematics.c
-index d9d0f83840c794d10db27d7033bce9f5284b8d9e..efc23b0760dcd320cc62a59298ca4ef7f560223a 100644
+index d9d0f83840c794d10db27d7033bce9f5284b8d9e..02d21fd41e1ec6b9eb479cbd1938af6f7e28074f 100644
 --- a/source/cutscene/cinematics.c
 +++ b/source/cutscene/cinematics.c
-@@ -171,3 +171,8 @@ void draw_quad(
+@@ -44,2 +44,20 @@ struct cinematic_globals_definition *cinematic_globals = NULL;
+ 
++/* Skipping a scene goes back to the checkpoint its script made just before it, and the script then leaves the scene out. In the original
++   a checkpoint that another script asks for during the scene takes that one's place: the skip goes back into the scene and it plays
++   again, without its music. While this is set such a checkpoint waits for the end of the scene (main_save_map_private) */
++static boolean port_skip_checkpoint;
++
++/* a checkpoint was made or gone back to */
++void port_cinematic_checkpoint(
++	void)
++{
++	port_skip_checkpoint = cinematic_globals->cinematic_skip_in_progress;
++}
++
++boolean port_cinematic_holds_checkpoint(
++	void)
++{
++	return port_skip_checkpoint && cinematic_globals->cinematic_skip_in_progress;
++}
++
+ /* ---------- public code */
+@@ -68,2 +86,3 @@ void cinematic_initialize_for_new_map(
+ 	memset(cinematic_globals, 0, sizeof(*cinematic_globals));
++	port_skip_checkpoint = FALSE;
+ 	memset(cinematic_globals->active_titles, NONE, sizeof(cinematic_globals->active_titles));
+@@ -105,2 +124,3 @@ void cinematic_skip_start(
+ 	cinematic_globals->cinematic_skip_in_progress = TRUE;
++	port_skip_checkpoint = FALSE;	/* the next one is the scene's own */
+ 
+@@ -171,3 +191,8 @@ void draw_quad(
  	parameters.map[0] = bitmap;
 -	rasterizer_psuedo_dynamic_screen_quad_draw(&parameters, vertices);
 +	{	/* an opaque bar need not be mixed with what is behind it */
@@ -12,7 +41,7 @@ index d9d0f83840c794d10db27d7033bce9f5284b8d9e..efc23b0760dcd320cc62a59298ca4ef7
 +		port_quad_opaque = 0;
 +	}
  
-@@ -231,2 +236,14 @@ void cinematic_suppress_bsp_object_creation(
+@@ -231,2 +256,14 @@ void cinematic_suppress_bsp_object_creation(
  
 +/* how far the black bars will be in when cinematic_render draws them at the end of this picture; 0: no bars */
 +real port_letterbox_next(
@@ -27,3 +56,12 @@ index d9d0f83840c794d10db27d7033bce9f5284b8d9e..efc23b0760dcd320cc62a59298ca4ef7
 +}
 +
  void cinematic_render(
+diff --git a/source/cutscene/cinematics.h b/source/cutscene/cinematics.h
+index a91d6101801fcad015f7caf8609d3f5716474d75..4388c30f5a1dd62982c6657708131f239e9f8738 100644
+--- a/source/cutscene/cinematics.h
++++ b/source/cutscene/cinematics.h
+@@ -46,2 +46,4 @@ void cinematic_start(void);
+ boolean cinematic_can_be_skipped(void);
++void port_cinematic_checkpoint(void);
++boolean port_cinematic_holds_checkpoint(void);
+ void cinematic_skip_start(void);

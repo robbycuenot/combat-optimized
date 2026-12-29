@@ -9,7 +9,7 @@ index f4aea41043b0ac21fa1a30398f60cbd8c35645a7..b55aa8cce61ccabe2cfa9587228f642f
 +#endif
  	}
 diff --git a/source/main/main.c b/source/main/main.c
-index 9963887487f706b62c71dee6350eabcc5acc9581..a1223d421c428d6936fa4f44c0f3f6cf956c0b82 100644
+index 9963887487f706b62c71dee6350eabcc5acc9581..d53eb6bb8d29346b935a5377df02b057758b43e6 100644
 --- a/source/main/main.c
 +++ b/source/main/main.c
 @@ -230,3 +230,3 @@ void main_loop(
@@ -67,25 +67,31 @@ index 9963887487f706b62c71dee6350eabcc5acc9581..a1223d421c428d6936fa4f44c0f3f6cf
 +}
 +
  void main_set_multiplayer_map_name(
-@@ -991,3 +1015,5 @@ static void main_queue_map_private(
+@@ -799,3 +823,4 @@ boolean main_saving_map(
+ {
+-	return main_globals.save_map;
++	/* one that waits for the end of a scene does not count: only the script that prepares a skip asks, and it would wait for ever */
++	return main_globals.save_map && !port_cinematic_holds_checkpoint();
+ }
+@@ -991,3 +1016,5 @@ static void main_queue_map_private(
  
 -	if (!cache_files_precache_in_progress())
 +	/* true 1080p: the copy would take the depth buffer away in the middle of play. The level is copied when it is wanted, behind the loading screen */
 +	if (PORT_TRUE1080) main_globals.queue_map = FALSE;
 +	else if (!cache_files_precache_in_progress())
  	{
-@@ -1340,2 +1366,5 @@ void compute_window_bounds(
+@@ -1340,2 +1367,5 @@ void compute_window_bounds(
  
 +extern void port_sound_fade_later(int later);
 +extern int port_sound_fading(void);
 +extern void port_sound_fade_end(void);
  void main_pregame_render(
-@@ -1351,3 +1380,3 @@ void main_pregame_render(
+@@ -1351,3 +1381,3 @@ void main_pregame_render(
  #endif
 -	sound_render();
 +	if (!port_sound_fading()) sound_render();
  
-@@ -1426,2 +1455,18 @@ short main_get_window_count(
+@@ -1426,2 +1456,18 @@ short main_get_window_count(
  
 +/* option sound_manager_30: the sound manager's turn comes 30 times a second, as in the original game, not in each of the 60 pictures: it sits out a picture without a game
 +   step, never two in a row. (A function of its own: main_game_render keeps its shape, so that the compiler's profile still fits it) */
@@ -104,20 +110,20 @@ index 9963887487f706b62c71dee6350eabcc5acc9581..a1223d421c428d6936fa4f44c0f3f6cf
 +}
 +
  static void main_game_render(
-@@ -1441,3 +1486,3 @@ static void main_game_render(
+@@ -1441,3 +1487,3 @@ static void main_game_render(
  #endif
 -	sound_render();
 +	port_sound_render();
  
-@@ -1583,2 +1628,3 @@ static void main_new_map(
+@@ -1583,2 +1629,3 @@ static void main_new_map(
  
 +extern void port_event(char, char const *, char const *, char const *, ...); extern void port_mem(char const *);
  static void main_change_map_name(
-@@ -1596,2 +1642,3 @@ static void main_change_map_name(
+@@ -1596,2 +1643,3 @@ static void main_change_map_name(
  				ui_widgets_set_fade_value(0.f);
 +				main_copy_early(2);
  			}
-@@ -1623,6 +1670,13 @@ static void main_change_map_name(
+@@ -1623,6 +1671,13 @@ static void main_change_map_name(
  			options.difficulty = global_difficulty_level;
 +			port_event('I', "level.change", 0, "to=\"%s\" difficulty=%d", options.map_name, options.difficulty);
 +			port_sound_fade_later(TRUE);
@@ -131,17 +137,19 @@ index 9963887487f706b62c71dee6350eabcc5acc9581..a1223d421c428d6936fa4f44c0f3f6cf
  			main_new_map(&options);
 +			port_event('I', "level.loaded", 0, "name=\"%s\"", options.map_name); port_mem("level loaded");
  
-@@ -1693,3 +1747,5 @@ static void main_saving_map_private(
+@@ -1693,3 +1748,5 @@ static void main_saving_map_private(
  {
 +	port_stall_keep = (port_opt[O_background_checkpoint] & 2) && main_globals.halt_time_scale && !main_globals.restart_time;
  	game_state_save();
 +	port_stall_keep = 0;
  	hud_autosave(FALSE);
-@@ -1703,3 +1759,13 @@ static void main_save_map_private(
+@@ -1703,3 +1760,15 @@ static void main_save_map_private(
  {
 -	if (!game_time_get_paused())
 +	static real turns;	/* all below is counted in turns of 30 a second */
 +	boolean count = TRUE;
++
++	if (port_cinematic_holds_checkpoint()) return;
 +
 +	if (main_globals.save_map_safely)
 +	{
@@ -152,52 +160,52 @@ index 9963887487f706b62c71dee6350eabcc5acc9581..a1223d421c428d6936fa4f44c0f3f6cf
 +
 +	if (count && !game_time_get_paused())
  	{
-@@ -1762,3 +1828,6 @@ static void main_switch_to_structure_bsp_private(
+@@ -1762,3 +1831,6 @@ static void main_switch_to_structure_bsp_private(
  {
 +	unsigned stall_from = STALL_NOW();
 +
  	scenario_switch_structure_bsp(main_globals.switch_to_structure_bsp_index);
 +	port_stall_note(STALL_BSP, stall_from, main_globals.switch_to_structure_bsp_index);
  	main_globals.switch_to_structure_bsp_index = NONE;
-@@ -2077,3 +2146,3 @@ static void main_update_time(
+@@ -2077,3 +2149,3 @@ static void main_update_time(
  			short interval;
 -			short minimum_interval = VBLANKS_PER_SECOND/(rasterizer_globals.refresh_rate ? rasterizer_globals.refresh_rate : TICKS_PER_SECOND);
 +			short minimum_interval = MAX(1, port_refresh/(rasterizer_globals.refresh_rate ? rasterizer_globals.refresh_rate : port_opt[O_draw_60] ? 60 : TICKS_PER_SECOND));
  
-@@ -2145,3 +2214,3 @@ static void main_update_time(
+@@ -2145,3 +2217,3 @@ static void main_update_time(
  
 -				frame_rate = best_interval==0 ? 999 : VBLANKS_PER_SECOND/best_interval;
 +				frame_rate = best_interval==0 ? 999 : port_refresh/best_interval;
  
-@@ -2225,3 +2294,3 @@ static void main_update_time(
+@@ -2225,3 +2297,3 @@ static void main_update_time(
  	{
 -		seconds_elapsed = (target_display_vblank_index-main_globals.last_vblank_index)*(1.f/VBLANKS_PER_SECOND);
 +		seconds_elapsed = (target_display_vblank_index-main_globals.last_vblank_index)*(1.f/port_refresh);
  	}
-@@ -2248,2 +2317,3 @@ static void main_update_time(
+@@ -2248,2 +2320,3 @@ static void main_update_time(
  	main_globals.last_vblank_index = target_display_vblank_index;
 +	if (port_opt[O_test_fixed_step] && port_opt[O_test_fixed_step] < 100) seconds_elapsed = port_opt[O_test_fixed_step]*(1.f/60.f);   /* 100: the real clock, but recorded */
  	main_globals.seconds_elapsed = seconds_elapsed;
-@@ -2257,2 +2327,4 @@ static void main_update_time(
+@@ -2257,2 +2330,4 @@ static void main_update_time(
  
 +int port_shown[8];
 +extern int port_queue;
  void main_rasterizer_throttle(
-@@ -2267,2 +2339,3 @@ void main_rasterizer_throttle(
+@@ -2267,2 +2342,3 @@ void main_rasterizer_throttle(
  
 +	port_refresh_measure((long)rasterizer_globals.vblank_index);
  	main_globals.last_achievable_vblank_index = rasterizer_globals.vblank_index+1;
-@@ -2275,3 +2348,3 @@ void main_rasterizer_throttle(
+@@ -2275,3 +2351,3 @@ void main_rasterizer_throttle(
  	{
 -		__int64 vblank_to_begin_present = main_globals.last_vblank_index-1;
 +		__int64 vblank_to_begin_present = main_globals.last_vblank_index-1-(port_opt[O_draw_60] ? port_opt[O_present_early] + port_queue : 0);
  
-@@ -2473,3 +2546,3 @@ void main_framerate_render(
+@@ -2473,3 +2549,3 @@ void main_framerate_render(
  			{
 -				frame_rate = VBLANKS_PER_SECOND/main_globals.vblank_interval_current;
 +				frame_rate = port_refresh/main_globals.vblank_interval_current;
  			}
-@@ -2660,2 +2733,8 @@ void __cdecl main_vertical_blank_interrupt_handler(
+@@ -2660,2 +2736,8 @@ void __cdecl main_vertical_blank_interrupt_handler(
  	rasterizer_globals.vblank_index++;
 +	if (main_globals.vblank_flip_counter)
 +	{
