@@ -9,7 +9,7 @@ index f4aea41043b0ac21fa1a30398f60cbd8c35645a7..b55aa8cce61ccabe2cfa9587228f642f
 +#endif
  	}
 diff --git a/source/main/main.c b/source/main/main.c
-index 9963887487f706b62c71dee6350eabcc5acc9581..d53eb6bb8d29346b935a5377df02b057758b43e6 100644
+index 9963887487f706b62c71dee6350eabcc5acc9581..470bbed4da6389466cf64fdbc3819316a57fdc86 100644
 --- a/source/main/main.c
 +++ b/source/main/main.c
 @@ -230,3 +230,3 @@ void main_loop(
@@ -58,7 +58,7 @@ index 9963887487f706b62c71dee6350eabcc5acc9581..d53eb6bb8d29346b935a5377df02b057
 +	int when)
 +{
 +	if ((port_opt[O_early_level_copy] & when) && main_globals.main_menu_scenario_loaded && game_connection()==_game_connection_local &&
-+		!PORT_TRUE1080 && !port_first_start_holds && !bink_playback_active())
++		!PORT_TRUE1080 && !port_one_screen && !port_first_start_holds && !bink_playback_active())
 +	{
 +		game_precache_new_map(main_globals.soloplayer_map_name, FALSE);
 +	}
@@ -77,7 +77,7 @@ index 9963887487f706b62c71dee6350eabcc5acc9581..d53eb6bb8d29346b935a5377df02b057
  
 -	if (!cache_files_precache_in_progress())
 +	/* true 1080p: the copy would take the depth buffer away in the middle of play. The level is copied when it is wanted, behind the loading screen */
-+	if (PORT_TRUE1080) main_globals.queue_map = FALSE;
++	if (PORT_TRUE1080 || port_one_screen) main_globals.queue_map = FALSE;
 +	else if (!cache_files_precache_in_progress())
  	{
 @@ -1340,2 +1367,5 @@ void compute_window_bounds(

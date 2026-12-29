@@ -1207,7 +1207,7 @@ index 3b184bb450ea8dd6ba04ccd8489b09304a1f6f9a..47faf82956ea2df3c318a16cb3ceb5ec
  	texture_cache_flush();
 @@ -137,2 +163,7 @@ void texture_cache_idle(
  	lruv_idle(xbox_texture_cache_globals.cache);
-+	softer_idle();
++	softer_idle(); port_texmem_screen();
 +	{ static int pictures; void early_look(void); if (WAIT_LOG_AHEAD & 2 && ++pictures >= 120) { pictures = 0; early_look(); } }
 +#ifdef TEXMEM_TEST
 +	port_texmem_test();
@@ -1488,7 +1488,7 @@ index 3b184bb450ea8dd6ba04ccd8489b09304a1f6f9a..47faf82956ea2df3c318a16cb3ceb5ec
 +
 +	/* 1920x1080 leaves so little memory for textures that some, the ammunition count too, found no place at all. There the large ones go without their finest level, which lies first.
 +	   Done at the first loading, once: the mark is a bit of the flags which the game does not use, and comes fresh from the disk with each level */
-+	if (PORT_1080 && !PORT_TRUE1080 && port_native && port_texture_pages_kept + port_texmem_pages / 4 < 740 && !TEST_FLAG(bitmap->flags, PORT_BITMAP_SEEN))
++	if (PORT_1080 && !PORT_TRUE1080 && !port_one_screen && port_native && port_texture_pages_kept + port_texmem_pages / 4 < 740 && !TEST_FLAG(bitmap->flags, PORT_BITMAP_SEEN))
 +	{
 +		SET_FLAG(bitmap->flags, PORT_BITMAP_SEEN, TRUE);
 +		if (bitmap->type == _bitmap_type_2d && bitmap->mipmap_count > 1 && !TEST_FLAG(bitmap->flags, _bitmap_linear_bit) &&
