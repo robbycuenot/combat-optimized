@@ -2,13 +2,13 @@
 
 Releases are numbered 0.x.0 while this is being tested; x is the number of the build. The game shows this number under SETTINGS, ABOUT; up to 0.83.1 it showed r83 for 0.83.0. A release that only repairs one counts up the last number (r83.1 is 0.83.1). 0.83.0 is described in comparison with the original game. Details and measurements are in [docs/overview.md](docs/overview.md).
 
-## Next
+## 0.88.0 (test release)
 
 ### Changed
 
 - Dense dust, smoke and fire near the player are gathered in a small picture and laid over the scene once. Up to 7 ms less work for the graphics chip in the dust of a grenade. The picture is not exactly the same: differences of up to about 10 of 255, hardly visible
 - Soft smoke: up to 4 ms less work for the graphics chip in heavy smoke, same picture
-- Fog in the swamp of 343 Guilty Spark: 2.5 ms less work for the graphics chip, same picture. The original drew part of it twice
+- Fog in the swamp of 343 Guilty Spark: 3 ms less work for the graphics chip, same picture. The original drew part of it twice
 - The program is 250 KB smaller, which leaves more memory for textures, and the processor needs a little less time
 
 ## 0.87.0 (test release)
