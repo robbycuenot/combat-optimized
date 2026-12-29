@@ -1605,7 +1605,7 @@ index 3a9e8058b9a241ee4d15df9991b6bc8e4ccff34d..24be3dc4486d0ebee2587403850e9560
 +				}
  				break;
 diff --git a/source/rasterizer/xbox/rasterizer_xbox_environment_fog.c b/source/rasterizer/xbox/rasterizer_xbox_environment_fog.c
-index aa87e2349695cfec2045aa46eaefd6db06626076..fc529a04ef6c286928d2201b7e2ca63bf6298a7b 100644
+index aa87e2349695cfec2045aa46eaefd6db06626076..b2379e2951c7cdee81e1cefcc9f28db204ef9493 100644
 --- a/source/rasterizer/xbox/rasterizer_xbox_environment_fog.c
 +++ b/source/rasterizer/xbox/rasterizer_xbox_environment_fog.c
 @@ -19,2 +19,3 @@ RASTERIZER_XBOX_ENVIRONMENT_FOG.C
@@ -1637,9 +1637,9 @@ index aa87e2349695cfec2045aa46eaefd6db06626076..fc529a04ef6c286928d2201b7e2ca63b
  	return result;
 @@ -134,2 +146,7 @@ static boolean rasterizer_environment_fog_screen_is_active(
  
-+/* The first of the two passes draws only into the alpha of the picture, which the second one clears, and then adds black.
-+   What stays of it is depth, where it clears that. 1: such a pass draws nothing, or only the depth */
-+static boolean port_first_pass_empty;
++/* The original draws walls and models twice: the second pass clears the alpha that the first one made, makes the same again and
++   lays the fog over the picture; the rectangles of the first pass only change that alpha and add black. fog_screen_once: the first
++   pass draws walls and models (with their depth, as ever), the second one lays the fog */
 +boolean port_fog_screen_drawn(void) { return rasterizer_environment_fog_screen_is_active(); }	/* hidden_models.h */
 +
  static void rasterizer_environment_fog_screen_wind_update(
@@ -1709,46 +1709,37 @@ index aa87e2349695cfec2045aa46eaefd6db06626076..fc529a04ef6c286928d2201b7e2ca63b
  		rasterizer_set_vertex_shader_permutation(_vertex_shader_environment_fog, vertex_buffer->type, shader_get_vertex_shader_permutation(shader));
 +		if (port_fog_nearest >= 0.f) port_fog_limit(port_fog_nearest);
  		rasterizer_draw_dynamic_triangles_static_vertices(
-@@ -368,2 +437,3 @@ void _rasterizer_environment_fog_screen_begin(
- 	local_fog_pass = pass;
-+	if (pass == 0) port_first_pass_empty = FALSE;
+@@ -616,2 +685,9 @@ void _rasterizer_environment_fog_screen_begin(
  
-@@ -616,2 +686,4 @@ void _rasterizer_environment_fog_screen_begin(
- 
-+			if (pass == 0 && port_opt[O_fog_screen_once] && !clear_zbuffer) { port_first_pass_empty = TRUE; return; }
++			if (pass != 0 && port_opt[O_fog_screen_once])
++			{
++				SetRenderStateSmart(D3DRS_ZFUNC, D3DCMP_EQUAL);
++				SetRenderStateSmart(D3DRS_ZWRITEENABLE, FALSE);
++				return;
++			}
 +
  			D3DCALL(success, IDirect3DDevice8_Clear(global_d3d_device,
-@@ -629,3 +701,3 @@ void _rasterizer_environment_fog_screen_begin(
- 			SetRenderStateSmart(D3DRS_ZENABLE, D3DZB_TRUE);
--			SetRenderStateSmart(D3DRS_ZFUNC, pass ? D3DCMP_EQUAL : D3DCMP_LESSEQUAL);
-+			SetRenderStateSmart(D3DRS_ZFUNC, pass && !port_first_pass_empty ? D3DCMP_EQUAL : D3DCMP_LESSEQUAL);
- 			SetRenderStateSmart(D3DRS_ZWRITEENABLE, pass == 0);
-@@ -633,3 +705,3 @@ void _rasterizer_environment_fog_screen_begin(
- 
--			if (pass == 0)
-+			if (pass == 0 || port_first_pass_empty)
- 			{
-@@ -654,3 +726,3 @@ void _rasterizer_environment_fog_screen_begin(
+@@ -654,3 +730,3 @@ void _rasterizer_environment_fog_screen_begin(
  
 -			memset(&pixel_shader, 0, sizeof(pixel_shader));
 +			port_clear_pixel_shader();
  
-@@ -791,3 +863,3 @@ void _rasterizer_environment_fog_screen_draw(
+@@ -791,3 +867,3 @@ void _rasterizer_environment_fog_screen_draw(
  
 -		if (local_environment_multipass)
-+		if (local_environment_multipass && !(local_fog_pass == 0 && port_first_pass_empty))
++		if (local_environment_multipass && !(local_fog_pass != 0 && port_opt[O_fog_screen_once]))
  		{
-@@ -820,3 +892,3 @@ void _rasterizer_environment_fog_screen_end(
+@@ -820,3 +896,3 @@ void _rasterizer_environment_fog_screen_end(
  
 -	if (rasterizer_environment_fog_screen_is_active())
 +	if (rasterizer_environment_fog_screen_is_active() && !(local_fog_pass == 0 && port_opt[O_fog_screen_once] && (local_environment_multipass || local_model_multipass)))
  	{
-@@ -854,3 +926,3 @@ void _rasterizer_environment_fog_screen_end(
+@@ -854,3 +930,3 @@ void _rasterizer_environment_fog_screen_end(
  
 -		memset(&pixel_shader, 0, sizeof(pixel_shader));
 +		port_clear_pixel_shader();
  		pixel_shader.PSTextureModes = PS_TEXTUREMODES(
-@@ -910,3 +982,3 @@ void _rasterizer_environment_fog_screen_end(
+@@ -910,3 +986,3 @@ void _rasterizer_environment_fog_screen_end(
  
 -			memset(&pixel_shader, 0, sizeof(pixel_shader));
 +			port_clear_pixel_shader();

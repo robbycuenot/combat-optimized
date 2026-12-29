@@ -219,7 +219,7 @@ enum port_option {
 	O_all_scenery, /* 24,576 instead of 16,384 surfaces of the level in one picture: structure_visibility.c */
 	O_layer_pairs, /* the fire and the smoke of one puff drawn in one pass: port/effects/layer_pairs.h */
 	O_sprite_depths, /* soft smoke: the depth is replaced only for the sprites that need it: port/effects/sprite_depths.h. How many squares more are worth a draw */
-	O_fog_screen_once, /* the fog in front of the eye: without the original's first pass, which leaves nothing in the picture: rasterizer_xbox_environment_fog.c */
+	O_fog_screen_once, /* the fog in front of the eye: walls and models drawn once instead of twice for it, the same picture: rasterizer_xbox_environment_fog.c */
 	NUMBER_OF_PORT_OPTIONS
 };
 #ifndef KEPT_GROUND
