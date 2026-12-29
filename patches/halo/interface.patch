@@ -10,7 +10,7 @@ index 52e0b6c2cffe7146b2b65061ac2d3ad698c53162..a3c6e20543b74ca27675d5926a65ccc1
 +{
 +	static real_orientation before[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS][MAXIMUM_NODES_PER_ANIMATION], now[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS][MAXIMUM_NODES_PER_ANIMATION], drawn[MAXIMUM_NODES_PER_ANIMATION];
 +	long tick = game_time_get(), size = nodes*sizeof(real_orientation), elapsed = tick-port_gun_tick[player]; short i;
-+	if (!port_opt[O_draw_60]) return gun->node_orientations;
++	if (!PORT_BETWEEN) return gun->node_orientations;
 +	if (elapsed) memcpy(before[player], now[player], size);
 +	memcpy(now[player], gun->node_orientations, size);
 +	if (elapsed<0 || elapsed>2 || port_gun_index[player]!=gun->weapon_index) memcpy(before[player], now[player], size);
@@ -31,7 +31,7 @@ index 52e0b6c2cffe7146b2b65061ac2d3ad698c53162..a3c6e20543b74ca27675d5926a65ccc1
  static void first_person_weapon_build_node_matrices(
 @@ -1235,2 +1259,4 @@ static void first_person_weapon_build_node_matrices(
  
-+	if (!port_opt[O_draw_60] || port_gun_tick[local_player_index] != game_time_get())	/* once per tick: the gun sways with the turn from tick to tick */
++	if (!PORT_BETWEEN || port_gun_tick[local_player_index] != game_time_get())	/* once per tick: the gun sways with the turn from tick to tick */
 +	{
  	first_person_weapon->last_render_facing = first_person_weapon->render_facing;
 @@ -1239,2 +1265,3 @@ static void first_person_weapon_build_node_matrices(

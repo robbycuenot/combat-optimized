@@ -132,7 +132,7 @@ void port_before_tick(void)
 		*get_global_local_random_seed_address() = s ^ 0x5bd1e995;
 	}
 	objects_step(0);
-	if (!port_opt[O_draw_60]) return;
+	if (!PORT_BETWEEN) return;
 	for (i = objects_first(objects_bits.posed, 0); i >= 0 && i < object_header_data->count; i = objects_first(objects_bits.posed, i + 1))
 	{
 		header = PORT_HEADERS + i;
@@ -377,7 +377,7 @@ void port_between_ticks(float alpha)
 	else if (alpha < last)
 		alpha = 1.f; /* system link: no new step came in time. Things stand still then, and do not go back */
 	last = alpha;
-	if (!port_opt[O_draw_60] || alpha > .999f || alpha < 0.f)
+	if (!PORT_BETWEEN || alpha > .999f || alpha < 0.f)
 	{
 		port_alpha = 1.f;
 		return;

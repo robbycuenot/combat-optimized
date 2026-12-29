@@ -595,14 +595,14 @@ static void governor(u32 busy)
 	   port_level 1 and 2 */
 	static int calm, wait = 20, since;
 	static u32 slow;
-	int before = port_step, half = !port_opt[O_draw_60];
+	int before = port_step, half = !port_opt[O_draw_60]; /* 30, 20 or 15 */
 	if (!port_opt[O_dynamic_detail])
 	{
 		port_step = port_level = 0;
 		port_late = port_opt[O_test_benchmark] ? 4 : 0; /* the benchmark never waits for the screen: a wait would round the times */
 		return;
 	}
-	if (half) busy /= 2; /* 33 ms for each picture */
+	if (half) busy = busy * PORT_TARGET / 60; /* 33 ms or more for each picture */
 	slow = slow ? (slow * 3 + busy) / 4 : busy;
 	since++;
 	/* too slow for the screen: show it at once instead of waiting a whole refresh more */

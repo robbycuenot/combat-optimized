@@ -170,7 +170,7 @@ index 9963887487f706b62c71dee6350eabcc5acc9581..470bbed4da6389466cf64fdbc3819316
 @@ -2077,3 +2149,3 @@ static void main_update_time(
  			short interval;
 -			short minimum_interval = VBLANKS_PER_SECOND/(rasterizer_globals.refresh_rate ? rasterizer_globals.refresh_rate : TICKS_PER_SECOND);
-+			short minimum_interval = MAX(1, port_refresh/(rasterizer_globals.refresh_rate ? rasterizer_globals.refresh_rate : port_opt[O_draw_60] ? 60 : TICKS_PER_SECOND));
++			short minimum_interval = MAX(1, port_refresh/(rasterizer_globals.refresh_rate ? rasterizer_globals.refresh_rate : PORT_TARGET));
  
 @@ -2145,3 +2217,3 @@ static void main_update_time(
  

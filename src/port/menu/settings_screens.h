@@ -185,18 +185,19 @@ static char const *const port_text_help[] = {
 	"Widescreen output resolution with\r4:3 internal rendering and pillarboxing.",
 	"Direct 4:3 output. May require display\radjustment on modern TVs to prevent stretching.", "No frame counter.",
 	"Shows frames per second\rin the corner of the screen.",
+	"Even, but slow to answer the controls.", "Steadier than 30 where 30 cannot be held.\rSlower to answer the controls.",
 	"Original game frame rate.\rRecommended for higher resolutions.", "Smoother. Can dip in big fights.",
 	"Always full detail.\rCan slow down in big fights.", "Full detail, but coarser for a moment\rwhen it would miss the target frame rate.",
 	"Coarser shading all the time.\rThe steadiest frame rate.", "All of the smoke.", "Thinner smoke. Faster in big fights.",
 	"The original speed.", "Overclocked GPU. Thermal paste\rreplacement recommended before use.",
-	PORT_TEXT_FILM "1080p always runs at 30 frames\rper second, the most it allows.", NULL
+	PORT_TEXT_FILM "The most 1080p allows.\rDrops to 15 when a picture is late.", NULL
 };
 static char const *const port_text_ask[] = { "The game must restart\rto make this change.\rRestart now?", NULL };
 static char const *const port_text_hint[] = {
 	"No picture after that? Hold BACK and press the right stick in\rfor 5 seconds to reset these settings.", NULL
 };
 static char const *const port_text_choice[PORT_ROWS][6] = { { PORT_WITH_1080("1080P", ) "720P", "540P", "480P", NULL },
-	{ "16:9", "4:3 BARS", "4:3 DIRECT", NULL }, { "OFF", "ON", NULL }, { "30 FPS", "60 FPS", NULL }, { "FULL", "DYNAMIC", "REDUCED", NULL },
+	{ "16:9", "4:3 BARS", "4:3 DIRECT", NULL }, { "OFF", "ON", NULL }, { "15 FPS", "20 FPS", "30 FPS", "60 FPS", NULL }, { "FULL", "DYNAMIC", "REDUCED", NULL },
 	{ "FULL", "LIGHT", NULL }, { "233 MHZ", "266 MHZ", NULL }, { "OFF", "ON", NULL } };
 
 /* ---- the setup before the first menu, port/menu/first_start.c */
@@ -229,14 +230,23 @@ static short const port_setup_sizes[3] = { 1, 2, 0 }; /* the rows, as numbers of
 /* the rows are the settings in their order; only the sizes are listed from large to small: 1080, 720, 540, 480 */
 enum { PORT_ROW_FILM = 7 }; /* the only row whose setting has another number */
 static short const port_sizes[PORT_SIZES] = { PORT_WITH_1080(3, ) 0, 2, 1 };
+static short const port_rates[4] = { 3, 2, 0, 1 }; /* 15, 20, 30, 60: the file had 0 for 30 and 1 for 60 before there were more */
 static short port_choice_get(short row)
 {
 	short i;
+	if (row == S_smooth)
+	{
+		for (i = 0; i < 3 && port_rates[i] != port_set[S_smooth]; i++);
+		return i;
+	}
 	if (row) return port_set[row == PORT_ROW_FILM ? S_film : row];
 	for (i = 0; i < PORT_SIZES - 1 && port_sizes[i] != port_set[S_size]; i++);
 	return i;
 }
-static void port_choice_set(short row, short value) { port_set[row == PORT_ROW_FILM ? S_film : row] = row ? value : port_sizes[value]; }
+static void port_choice_set(short row, short value) 
+{
+	port_set[row == PORT_ROW_FILM ? S_film : row] = row == S_smooth ? port_rates[value & 3] : row ? value : port_sizes[value];
+}
 static struct ui_widget_definition *port_copy(short n, char const *name)
 {
 	long index = tag_loaded(UI_WIDGET_DEFINITION_TAG, name);
@@ -543,14 +553,21 @@ static void port_screens_make(void)
 	else
 		port_log("!settings screens: a piece is missing, menu left as it was");
 }
-/* 1080P has 30 pictures a second and nothing else to choose. What was chosen for the other resolutions is kept, and comes back with them */
-enum { PORT_ROW_RATE = 3, PORT_HELP_1080 = 20 };
+/* 1080P is sent 30 times a second: only 15 and 30 come out even. What was chosen for the other resolutions is kept (20 runs as 15, 60 as 30),
+   and comes back with them. port_rate_wish: the place in the whole list */
+enum { PORT_ROW_RATE = 3, PORT_HELP_1080 = 22 };
 static short port_rate_wish;
 static struct widget_instance *port_spinner(struct widget_instance *row)
 {
 	struct widget_instance *w = row->children;
 	while (w && w->widget_type != _widget_type_spinner_list) w = w->next;
 	return w;
+}
+/* the second rate is "20 FPS", at 1080 lines "30 FPS": its first letter */
+static wchar_t *port_rate_second(void)
+{
+	struct unicode_string_list_string_reference *r = port_list[T_choice + PORT_ROW_RATE - PORT_WIDGETS].string_references.address;
+	return r[1].string.address;
 }
 static boolean port_rate_limit(struct widget_instance *list)
 {
@@ -561,13 +578,20 @@ static boolean port_rate_limit(struct widget_instance *list)
 	if (!row || !(rate = port_spinner(row))) return FALSE;
 	if (PORT_IS_1080(size->parameters.list_parameters.current_list_item_index))
 	{
-		rate->parameters.list_parameters.number_of_items = 1;
-		rate->parameters.list_parameters.current_list_item_index = 0;
+		if (rate->parameters.list_parameters.number_of_items != 2)
+		{
+			rate->parameters.list_parameters.number_of_items = 2;
+			rate->parameters.list_parameters.current_list_item_index = port_rate_wish > 1;
+			*port_rate_second() = '3';
+		}
+		else if (rate->parameters.list_parameters.current_list_item_index != (port_rate_wish > 1))
+			port_rate_wish = port_rate_wish > 1 ? 0 : 2;
 		return TRUE;
 	}
-	if (rate->parameters.list_parameters.number_of_items == 1)
+	if (rate->parameters.list_parameters.number_of_items == 2)
 	{
-		rate->parameters.list_parameters.number_of_items = 2;
+		rate->parameters.list_parameters.number_of_items = 4;
+		*port_rate_second() = '2';
 		rate->parameters.list_parameters.current_list_item_index = port_rate_wish;
 	}
 	port_rate_wish = rate->parameters.list_parameters.current_list_item_index;
@@ -727,7 +751,7 @@ void port_screen_input(struct widget_instance *list, short function)
 	if (!about) return;
 	for (w = list->children; w && w != list->focused_child; w = w->next, i++)
 		if (function == PORT_INPUT_DISPLAY && port_spinner(w))
-			n += i == PORT_ROW_RATE ? 2 : port_spinner(w)->parameters.list_parameters.number_of_items;
+			n += i == PORT_ROW_RATE ? 4 : port_spinner(w)->parameters.list_parameters.number_of_items;
 	if (!w) return;
 	if (function == PORT_INPUT_SETUP)
 		about->parameters.text_box_parameters.string_list_index = i == 3
@@ -735,7 +759,7 @@ void port_screen_input(struct widget_instance *list, short function)
 			: port_setup_sizes[i] == port_size_shown() ? 3
 													   : i;
 	else if (function == PORT_INPUT_DISPLAY)
-		about->parameters.text_box_parameters.string_list_index = only && i == PORT_ROW_RATE
+		about->parameters.text_box_parameters.string_list_index = only && i == PORT_ROW_RATE && port_rate_wish > 1
 			? PORT_HELP_1080
 			: n + (port_spinner(w) ? port_spinner(w)->parameters.list_parameters.current_list_item_index : 0);
 	else if (about->children && about->children->next)

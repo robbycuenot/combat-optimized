@@ -17,6 +17,7 @@ The display settings set these when the game starts and when the player changes 
 | `O_frame_counter` | 1 | 0 off, 1 counter, 2 more lines (test build); set by FRAME COUNTER, for players 0 |
 | `O_block_phases` | 0 | phases always shaded once per 2x2 dots; set by DETAIL |
 | `O_draw_60` | 1 | 60 pictures a second as the target |
+| `O_slow_rate` | 0 | 20 or 15: that target instead of 30, when `O_draw_60` is 0. At 20, objects are drawn between two steps as at 60 |
 | `O_dynamic_detail` | 0 | coarser shading when a picture would be late |
 | `O_gpu_clock` | 32 | multiplier of the chip's clock: 28 is 233 MHz, 32 is 266. The settings set it at the start, for players to 28 |
 | `O_thin_smoke` | 0 | 2 always fewer smoke sprites, set by SMOKE |

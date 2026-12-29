@@ -10,7 +10,7 @@ Text, one event a line, so that it can be read without a tool and is still of us
 
     #combat-optimized-log 1
     0.000 I session.start version=0.86.0 build=8600 kind=player clock="2026-12-28 19:36:02"
-    0.261 I settings size=720p shape=16:9 fps_shown=0 fps_60=1 dynamic_detail=0 smoke=0 gpu_266=0 film=1 file=1
+    0.261 I settings size=720p shape=16:9 fps_shown=0 fps=60 dynamic_detail=0 smoke=0 gpu_266=0 film=1 file=1
     58.102 I game.error level=2 msg="failed to open 'z:\\lastprof.txt'"
 
 `seconds since the start, level, event, key=value ...`
