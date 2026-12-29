@@ -8,6 +8,7 @@ Releases are numbered 0.x.0 while this is being tested; x is the number of the b
 
 - Dense dust, smoke and fire near the player are gathered in a small picture and laid over the scene once. Up to 7 ms less work for the graphics chip in the dust of a grenade. The picture is not exactly the same: differences of up to about 10 of 255, hardly visible
 - Soft smoke: up to 4 ms less work for the graphics chip in heavy smoke, same picture
+- Fog in the swamp of 343 Guilty Spark: 2.5 ms less work for the graphics chip, same picture. The original drew part of it twice
 - The program is 250 KB smaller, which leaves more memory for textures, and the processor needs a little less time
 
 ## 0.87.0 (test release)

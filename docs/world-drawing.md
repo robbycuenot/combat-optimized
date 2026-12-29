@@ -227,6 +227,15 @@ Triangles are grouped by material once per picture, and all passes use the resul
 - **Measured:** `O_fog_by_depth` 0.26 ms of chip time at two frozen moments, 480 lines.
 - **Limit:** not used in blocks.
 
+### Fog in front of the eye
+
+**File:** `source/rasterizer/xbox/rasterizer_xbox_environment_fog.c`. Option `O_fog_screen_once`.
+
+- **Before:** in the swamp, fog drifts in front of the eye. The original draws it in two passes. Each one draws the walls and the near models once more, to note in the alpha of the picture how much fog lies in front of them. The first pass then lays the fog into that alpha only, and adds black to the picture. The second one clears the alpha, makes it again and lays the fog over the picture.
+- **Change:** the first pass draws walls and models, with their depth as before. The second one only lays the fog over the picture.
+- **Why the result is the same:** the first pass keeps the nearest surface in every dot, and the second one drew exactly those again. Nothing else reads the alpha between them.
+- **Measured** on the console at 266 MHz, at the start of the swamp: 2.5 ms less chip time (20.0 to 17.5 ms), .16 ms less processor time. Averages of frozen pictures differ no more than two of the same setting.
+
 ## 6. Lights and shadows
 
 ### Drawing only inside a rectangle
