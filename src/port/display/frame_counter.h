@@ -63,7 +63,7 @@ static int port_count_make(void)
 	port_count.mx = (int)(5.f * out / 640.f) + 3;
 	port_count.my = (int)(3.f * sy) + 2; /* the loading screen moves everything outwards, at the left edge up to 5.5 dots of a picture 640
 	                                        wide, however wide the screen is: that far around the counter is taken from below it too */
-	port_count.x = (int)(67.f * sx) + (port_narrow ? port_narrow_side : 0);
+	port_count.x = (int)(67.f * sx) + (port_narrow && !port_one_screen ? port_narrow_side : 0);
 	port_count.y = (int)(15.f * sy);
 	port_count.w = (int)((W + H * COUNT_SLANT) * sx) + 3;
 	port_count.h = (int)(H * sy) + 2;

@@ -510,34 +510,13 @@ static void port_scale_to_screen(void)
 	port_unsynced += now;
 	if (!port_one_screen) port_to_screen(); /* else after Present: with one buffer the refresh it waits for is the moment to begin */
 }
-static void port_to_screen(void)
+/* squares of one texture, both in dots of a picture that is `to` wide */
+static void port_screen_states(int to)
 {
-	IDirect3DSurface8 *screen;
-	COUNT_TIME(0);
-	int const to = port_narrow ? PORT_SCREEN_W : PORT_OUT_W, side = port_narrow ? port_narrow_side : 0, copy = !port_native || port_narrow;
-	D3DVIEWPORT8 v = { 0, 0, to, PORT_OUT_H, 0.f, PORT_FAR };
-	short const w = port_narrow ? PORT_OUT_W : RASTERIZER_TARGET_RENDER_PRIMARY_WIDTH,
-				h = port_narrow ? PORT_OUT_H : RASTERIZER_TARGET_RENDER_PRIMARY_HEIGHT;
 	real c[VSH_CONSTANTS__SCREENPROJ_COUNT][4] = { { 2.f / to, 0.f, 0.f, port_narrow ? -1.f : -1.f - 1.f / to },
 		{ 0.f, -2.f / PORT_OUT_H, 0.f, port_narrow ? 1.f : 1.f + 1.f / PORT_OUT_H }, { 0.f, 0.f, 0.f, .5f }, { 0.f, 0.f, 0.f, 1.f },
 		{ 1.f, 1.f, 0.f, 1.f } };
 	D3DPIXELSHADERDEF ps;
-	int i;
-
-	if (port_narrow)
-	{ /* the picture is finished in memory of its own. Only the copy needs a screen buffer that is off the screen, so the chip waits here
-		 and not, as Direct3D has it, before the picture: until then it was already at work, and a quick picture's spare time covers a slow
-		 one after it, as with three buffers */
-		unsigned long *d = D3D_DEVICE, *p;
-		port_stamp(P_wait);
-		p = D3D_START_PUSH(d);
-		*p++ = CHIP_COMMAND(CHIP_FLIP_STALL, 1);
-		*p++ = 0;
-		*d = (unsigned long)p;
-	}
-	port_stamp(P_scale);
-	IDirect3DDevice8_GetBackBuffer(global_d3d_device, 0, D3DBACKBUFFER_TYPE_MONO, &screen);
-	rasterizer_set_target_as_texture(0, _rasterizer_target_render_primary, 0);
 	SetTextureStageStateSmart(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
 	SetTextureStageStateSmart(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
 	SetTextureStageStateSmart(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
@@ -558,6 +537,43 @@ static void port_to_screen(void)
 	ps.PSFinalCombinerInputsABCD = PS_COMBINERINPUTS(PS_REGISTER_ZERO, PS_REGISTER_ZERO, PS_REGISTER_ZERO, PS_REGISTER_T0);
 	ps.PSFinalCombinerInputsEFG = PS_COMBINERINPUTS(PS_REGISTER_ZERO, PS_REGISTER_ZERO, PS_REGISTER_T0 | PS_CHANNEL_ALPHA, 0);
 	rasterizer_set_pixel_shader(&ps);
+}
+static void port_to_screen(void)
+{
+	IDirect3DSurface8 *screen;
+	COUNT_TIME(0);
+	int const to = port_narrow ? PORT_SCREEN_W : PORT_OUT_W, side = port_narrow ? port_narrow_side : 0, copy = !port_native || port_narrow;
+	D3DVIEWPORT8 v = { 0, 0, to, PORT_OUT_H, 0.f, PORT_FAR };
+	short const w = port_narrow ? PORT_OUT_W : RASTERIZER_TARGET_RENDER_PRIMARY_WIDTH,
+				h = port_narrow ? PORT_OUT_H : RASTERIZER_TARGET_RENDER_PRIMARY_HEIGHT;
+	int i;
+
+	if (port_one_screen)
+	{ /* the counter goes into the picture: after the copy the television has its lines already */
+		v.Width = PORT_OUT_W;
+		port_screen_states(PORT_OUT_W);
+		port_narrow_target(&port_color, 0x0128);
+		IDirect3DDevice8_SetViewport(global_d3d_device, &v);
+		rasterizer_set_stencil_mode(_rasterizer_stencil_mode_none);
+		port_draw_overlay(&port_color);
+		IDirect3DDevice8_SetTexture(global_d3d_device, 0, NULL);
+		v.Width = to;
+	}
+	if (port_narrow)
+	{ /* the picture is finished in memory of its own. Only the copy needs a screen buffer that is off the screen, so the chip waits here
+		 and not, as Direct3D has it, before the picture: until then it was already at work, and a quick picture's spare time covers a slow
+		 one after it, as with three buffers */
+		unsigned long *d = D3D_DEVICE, *p;
+		port_stamp(P_wait);
+		p = D3D_START_PUSH(d);
+		*p++ = CHIP_COMMAND(CHIP_FLIP_STALL, 1);
+		*p++ = 0;
+		*d = (unsigned long)p;
+	}
+	port_stamp(P_scale);
+	IDirect3DDevice8_GetBackBuffer(global_d3d_device, 0, D3DBACKBUFFER_TYPE_MONO, &screen);
+	rasterizer_set_target_as_texture(0, _rasterizer_target_render_primary, 0);
+	port_screen_states(to);
 	if (port_narrow)
 		port_narrow_target(screen, 0x0123);
 	else
@@ -606,7 +622,7 @@ static void port_to_screen(void)
 	}
 	port_stamp(P_overlay);
 	COUNT_TIME(1);
-	port_draw_overlay(port_narrow ? screen : port_whole ? &port_middle : screen);
+	if (!port_one_screen) port_draw_overlay(port_narrow ? screen : port_whole ? &port_middle : screen);
 	COUNT_TIME(2);
 	IDirect3DDevice8_SetTexture(global_d3d_device, 0, NULL);
 	IDirect3DSurface8_Release(screen);
