@@ -2,6 +2,13 @@
 
 Releases are numbered 0.x.0 while this is being tested; x is the number of the build. The game shows this number under SETTINGS, ABOUT; up to 0.83.1 it showed r83 for 0.83.0. A release that only repairs one counts up the last number (r83.1 is 0.83.1). 0.83.0 is described in comparison with the original game. Details and measurements are in [docs/overview.md](docs/overview.md).
 
+## Next
+
+### Fixed
+
+- Four players at 480P in 16:9: letters in the menus had a faint mark beside them, and menus were half a dot out of place
+- The frame counter covered the title of the settings in the first player's part of a split screen. It is hidden while they are open there
+
 ## 0.92.0 (test release)
 
 ### New

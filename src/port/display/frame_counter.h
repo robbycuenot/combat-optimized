@@ -11,6 +11,8 @@ static struct {
 	int made, x, y, w, h, dw, dh, dx, dy, step, mx, my, uw, uh, kept;
 } port_count;
 extern int port_pictures;
+int port_counter_away = -9; /* the last picture in which the settings lay where the counter is (port/menu/settings_panel.h) */
+#define PORT_COUNTER_AWAY (port_pictures - port_counter_away < 3)
 int port_loading_now;
 #define COUNT_SLANT .36f
 #ifndef PORT_PLAYER
@@ -162,7 +164,7 @@ static void port_count_keep(IDirect3DSurface8 *screen)
 int port_count_under(IDirect3DBaseTexture8 **from, D3DRECT *place, int *x, int *y)
 {
 	port_loading_now = 1;
-	if (port_opt[O_frame_counter] < 1 || port_count.made < 1) return 0;
+	if (port_opt[O_frame_counter] < 1 || port_count.made < 1 || PORT_COUNTER_AWAY) return 0;
 	place->x1 = port_count.x - port_count.mx;
 	place->y1 = port_count.y - port_count.my;
 	place->x2 = port_count.x + port_count.w;

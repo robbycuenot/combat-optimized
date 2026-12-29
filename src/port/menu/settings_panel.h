@@ -310,7 +310,11 @@ static void port_pause_draw(struct widget_instance *widget, point2d offset)
 	long n = widget->ui_widget_tag_index - PORT_TAG_BASE;
 	real a = widget_instance_get_cumulative_alpha_modifier(widget);
 	if (n == W_display)
+	{
+		extern int port_counter_away, port_pictures;
+		if (port_page.y < 40 && !render.camera.viewport_bounds.x0 && !render.camera.viewport_bounds.y0) port_counter_away = port_pictures; /* it would cover the title */
 		port_pause_box(offset.x + port_page.x, offset.y + port_page.y, port_page.w, port_page.h, a);
+	}
 	else if (n >= W_row && n < W_row + PORT_PAUSE_ROWS && widget->parent && widget->parent->focused_child == widget)
 	{
 		short x = offset.x + 8, y = offset.y, h = MAX(port_page.pitch, 18); /* the letters need that much */

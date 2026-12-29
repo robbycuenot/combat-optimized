@@ -2,13 +2,13 @@
 
 Halo: Combat Evolved for the original Xbox, recompiled and optimized: widescreen, higher resolutions and up to 60 frames per second, on the original console.
 
-**Status: test release [0.92.0](https://github.com/robbycuenot/combat-optimized/releases).** So far it has been tested on one console only. Not tried yet: an original hard disk, a console without Project Stellar, and a whole multiplayer match. Split screen was only tried briefly.
+**Status: test release [0.92.0](https://github.com/robbycuenot/combat-optimized/releases).** So far it has been tested on one console only. Not tried yet: an original hard disk, a console without Project Stellar, and a whole multiplayer match. Split screen was tried with one to four players on one map.
 
 This is an unofficial project. It is not affiliated with or endorsed by Microsoft, Bungie or Halo Studios. It contains no game files: **you need your own copy of the game**.
 
 ## What you get
 
-- **Widescreen and more dots:** 854x480, 960x540 or 1280x720, in 16:9 or 4:3. 854x480 and 960x540 need the display modes of Project Stellar; without them the game uses the nearest mode the console has.
+- **Widescreen and more dots:** 854x480, 960x540 or 1280x720, in 16:9 or 4:3, and 1920x1080 as an experiment. 854x480 and 960x540 need the display modes of Project Stellar; without them the game uses the nearest mode the console has.
 - **Up to 60 frames per second.** The game itself still runs its original 30 steps per second. Its rules, maps and balance are unchanged.
 - **Sharper displays:** HUD, letters, menu pictures and the menu's logo are redrawn on the console, from your own game files.
 - **Checkpoints without a stop, and faster loading.** Levels are unpacked in about half the time, and each campaign level only once if the drive has room. The loading screen runs smoothly.

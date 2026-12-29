@@ -35,7 +35,7 @@ The state and the level block must lie at these addresses, because the map files
 - **Now:** it is packed at load into 16-bit numbers (24 bits for one kind). The section is read from the disk in two parts and pushed to the end of the level block. The room this leaves stays in the same place when the section changes.
 - **Same result because:** all index values survive the packing. Offline, 9.4 million elements from 67 sections and 2,675 models were equal after unpacking, and frozen game steps gave the same state.
 - **Gain:** 743 to 1,176 KB per level. The processor time was only estimated with a model of its cache: about the same or slightly less. Not measured on the console separately.
-- **Limits:** `packed_bsp_fits` checks the counts first; a level that does not fit keeps the original form. Multiplayer maps were not tested. An edge without a second surface is stored as 65535, and the code that reads edges turns that back into "none". No campaign level has such an edge.
+- **Limits:** `packed_bsp_fits` checks the counts first; a level that does not fit keeps the original form. Of the multiplayer maps only Blood Gulch was tried. An edge without a second surface is stored as 65535, and the code that reads edges turns that back into "none". No campaign level has such an edge.
 - **Files:** `port/collision/packed_bsp_nodes.h`, `port/collision/packed_bsp_surfaces.h`, `port/collision/packed_bsp_load.h`; `source/cache/cache_files.c`. All code that reads collision data uses the `COL_...` macros.
 
 ### Memory that is idle most of the time (`O_idle_memory`, default 3)

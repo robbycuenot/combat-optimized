@@ -111,4 +111,4 @@ Before a release, all of these with the **player build**, and also:
 4. The chip at its original speed, the default.
 5. The patcher's test, and a search of the program for private data.
 
-Not tested so far, and worth a report: another console, an original hard drive, a console without Project Stellar, system link, multiplayer maps.
+Not tested so far, and worth a report: another console, an original hard drive, a console without Project Stellar, system link, multiplayer maps other than Blood Gulch.
