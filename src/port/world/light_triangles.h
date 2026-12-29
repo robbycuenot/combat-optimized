@@ -288,6 +288,8 @@ static long lamp_lit_list(long light, boolean specular, long *surfaces, long cou
 		float one = 1000.f * job.radius / (16.f * job.away * job.away);
 		scale = _mm_mul_ps(scale, _mm_set1_ps(one)); one *= 16.f * job.away * job.away;
 		reach1 = _mm_set1_ps((specular ? 1.21f : 1.08f) * job.radius); much1 = _mm_set1_ps(specular ? 0.f : .13f * job.radius); much2 = _mm_set1_ps(.23f * job.radius); much3 = _mm_set1_ps(.51f * job.radius);
+#define LIGHT_FADE_REACH 1.0225f		/* light_fade.h */
+		if (job.fade) { reach1 = _mm_set1_ps(LIGHT_FADE_REACH * job.radius); much1 = _mm_set1_ps((1.21f - LIGHT_FADE_REACH) * job.radius); }		/* from there on as before */
 		step1 = _mm_set1_ps(one * 1.001f); step2 = _mm_set1_ps(one * .501f); step3 = _mm_set1_ps(one * .251f);
 	}
 	for (index = 0; (in = lamp_fill(&adding, surfaces, index, count, &four)); index += 4)

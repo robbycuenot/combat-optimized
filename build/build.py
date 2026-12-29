@@ -2,7 +2,10 @@
 Called by build.sh, in the work folder it prepares. Arguments go to the compiler, but for
   -LINK=...   to the linker; the optimiser of -flto=thin runs there
   -SMALL      code that hardly ever runs, by the profile, is made small instead of fast (180 KB less)
-  -SMALLSTEP  the files of the game step are made small too"""
+  -SMALLSTEP  the files of the game step are made small too
+  -HOT=n      only code that runs more than n times per picture is built into its callers without regard to size (1.1)
+  -BELOW=n    functions that run at most n times per picture are made small (1.016)
+  -TINY=n     and these as small as possible (1/40)"""
 import collections
 import glob
 import json
@@ -77,8 +80,13 @@ FLAGS = [
     '-DCONFIG_VERSION=2276', '-DVERSION_2276_cache', '-Dxbox', '-D_XBOX',
     '-DPORT_IP=' + os.environ.get('PORT_IP', '0,0,0,0'),
 ]
-FLAGS += [a for a in sys.argv[1:] if a not in ('-SMALL', '-SMALLSTEP') and not a.startswith('-LINK=')]
+OWN = ('-LINK=', '-BELOW=', '-TINY=', '-HOT=')
+FLAGS += [a for a in sys.argv[1:] if a not in ('-SMALL', '-SMALLSTEP') and not a.startswith(OWN)]
 LINK = [a[len('-LINK='):] for a in sys.argv[1:] if a.startswith('-LINK=')]
+
+
+def option(name, normal):
+    return next((a[len(name) + 2:] for a in sys.argv[1:] if a.startswith('-%s=' % name)), normal)
 
 
 # ---- code that hardly ever runs is made small. The busy functions stay as they are
@@ -112,22 +120,23 @@ if '-SMALL' in sys.argv:
     # compiled without the optimiser on purpose (#pragma optimize): the two do not go together
     most.pop('ai_handle_spatial_effect', 0)
     pictures = most['render_frame']
-    once = pictures * 1.016
+    once = pictures * float(option('BELOW', 1.016))
+    tiny = pictures * float(option('TINY', 1 / 40))
     # before the profile is read: only functions without any count, others could lose their profile
     write_attributes('obj/never.csv', [(f, ('optsize', 'minsize')) for f in sorted(most) if not most[f]])
-    # after it: no block of these ran more than once per picture
+    # after it: no block of these ran more than BELOW times per picture (once, if not given)
     write_attributes('obj/small.csv', [
-        (f, ('cold',) if not most[f] else ('optsize', 'minsize') if most[f] <= pictures // 40 else ('optsize',))
+        (f, ('cold',) if not most[f] else ('optsize', 'minsize') if most[f] <= int(tiny) else ('optsize',))
         for f in sorted(most) if most[f] <= once])
     FLAGS += ['-mllvm', '-forceattrs-csv-path=' + os.path.abspath('obj/never.csv')]
     # The compiler takes as hot what makes up 99 % of all counts. That can reach down to code that runs once per picture, and then
     # nearly all of a picture is built into one function. So hot is only what runs more often
-    HOT = '-profile-summary-hot-count=%d' % (pictures * 1.1)
+    HOT = '-profile-summary-hot-count=%d' % (pictures * float(option('HOT', 1.1)))
     FLAGS += ['-mllvm', HOT]
     LINK.append('/mllvm:' + HOT)
     SMALL = os.path.abspath('obj/small.csv')
     print('small:', sum(not c for c in most.values()), 'never run,',
-          sum(0 < c <= once for c in most.values()), 'at most once per picture')
+          sum(0 < c <= once for c in most.values()), 'at most', option('BELOW', 1.016), 'times per picture')
 
 
 # ---- compile

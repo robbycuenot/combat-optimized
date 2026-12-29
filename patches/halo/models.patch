@@ -172,7 +172,7 @@ index 5d4e330837707e6ea84eace12ec68e2c2c5777b0..5831cc53137b84c6b4cf5f33ae17126e
 +			port_blend_rotations(&this_rotation, &next_rotation, fraction, result);
  		}
 diff --git a/source/models/models.c b/source/models/models.c
-index d0ff489baf3c45eea5df4a70052a35fe92299f89..859dda6619972e5ec632b13e3b2607d730e35340 100644
+index d0ff489baf3c45eea5df4a70052a35fe92299f89..44d5780f0b1cbedd578a0f738f67dc543c557532 100644
 --- a/source/models/models.c
 +++ b/source/models/models.c
 @@ -17,2 +17,14 @@ MODELS.C
@@ -190,17 +190,20 @@ index d0ff489baf3c45eea5df4a70052a35fe92299f89..859dda6619972e5ec632b13e3b2607d7
 +#include "port/models/model_groups.h"
 +__declspec(dllimport) void *__stdcall MmAllocateContiguousMemoryEx(unsigned long, unsigned long, unsigned long, unsigned long, unsigned long);
  
-@@ -34,4 +46,8 @@ enum
+@@ -34,4 +46,11 @@ enum
  
 -static void render_model_parts(struct model const *model, char const *region_permutation_indices, struct render_skinning const *skinning, long object_index, short geometry_detail_level_index, short forced_shader_permutation_index, unsigned long flags);
 +static void render_model_parts(struct port_parts const *parts, struct render_skinning const *skinning, long object_index, short forced_shader_permutation_index, unsigned long flags, int behind);
 +static int hidden_hidden(long object_index, struct port_parts const *parts, struct model const *model, real_matrix4x3 const *nodes, struct render_model_effect const *effect, unsigned long flags);
 +static void hidden_new_list(int list);
++static int hidden_any(long object_index, struct port_parts const *parts, struct model const *model, real_matrix4x3 const *nodes, struct render_model_effect const *effect, unsigned long flags);
++static struct { unsigned short first; short count; } piece_lists[192];	/* PORT_LISTS; hidden_pieces.h: the boxes of each list; 0 not known yet, -1 none */
++static void piece_list_new(int list);
  static void model_geometry_part_build_tangent_matrices(struct model_geometry_part *part);
 +static inline void port_part_ahead(struct port_part const *p, struct port_part const *before, boolean shadow);
 +static inline void port_part_ahead_second(struct port_part const *p, struct port_part const *before, boolean shadow);
  
-@@ -45,4 +61,39 @@ boolean render_model_nodes;
+@@ -45,4 +64,39 @@ boolean render_model_nodes;
  
 +float port_bone_constants[RASTERIZER_MAXIMUM_NODES_PER_MODEL][3][4] __attribute__((aligned(32)));
 +real_matrix4x3 const *port_bone_matrices;
@@ -240,7 +243,7 @@ index d0ff489baf3c45eea5df4a70052a35fe92299f89..859dda6619972e5ec632b13e3b2607d7
 +}
 +
  /* ---------- public code */
-@@ -78,5 +129,6 @@ void render_model(
+@@ -78,5 +132,6 @@ void render_model(
  	{
 -		real_matrix4x3 relative_node_matrices[MAXIMUM_NODES_PER_MODEL];
 -		struct rasterizer_model_begin_parameters model_parameters;
@@ -249,7 +252,7 @@ index d0ff489baf3c45eea5df4a70052a35fe92299f89..859dda6619972e5ec632b13e3b2607d7
 +		struct port_parts const *parts;
 +		int hidden_behind;
  
-@@ -107,2 +159,80 @@ void render_model(
+@@ -107,2 +162,80 @@ void render_model(
  
 +		geometry_detail_level_index = NUMBER_OF_DETAIL_LEVELS_PER_MODEL-1;
 +		while (geometry_detail_level_index>0 && level_of_detail_pixels<model->detail_cutoff_pixels[geometry_detail_level_index])
@@ -276,7 +279,7 @@ index d0ff489baf3c45eea5df4a70052a35fe92299f89..859dda6619972e5ec632b13e3b2607d7
 +		}
 +		port_probe_use(2, (unsigned long)model + geometry_detail_level_index);
 +		parts = port_parts_get(model, region_permutation_indices, geometry_detail_level_index);
-+		hidden_behind = HIDDEN_ON && hidden_hidden(object_index, parts, model, node_matrices, model_effect, flags);
++		hidden_behind = HIDDEN_ON && hidden_any(object_index, parts, model, node_matrices, model_effect, flags);
 +		if (hidden_behind && !parts->count[_render_model_pass_transparent])
 +		{	/* wholly behind the level */
 +			rasterizer_model_cortana_hack = FALSE;
@@ -330,7 +333,7 @@ index d0ff489baf3c45eea5df4a70052a35fe92299f89..859dda6619972e5ec632b13e3b2607d7
 +		}
 +
  		if (node_matrices)
-@@ -110,4 +240,16 @@ void render_model(
+@@ -110,4 +243,16 @@ void render_model(
  			short node_index;
 +			float const *bones;
  
@@ -348,14 +351,14 @@ index d0ff489baf3c45eea5df4a70052a35fe92299f89..859dda6619972e5ec632b13e3b2607d7
 +			}
 +			if (!port_bone_matrices) for (node_index = 0; node_index<model->nodes.count; node_index++)
  			{
-@@ -115,2 +257,6 @@ void render_model(
+@@ -115,2 +260,6 @@ void render_model(
  
 +				AHEAD((char const *)&node[2].runtime_default_inverse_matrix);
 +				AHEAD((char const *)&node[2].runtime_default_inverse_matrix + 32);
 +				AHEAD((char const *)&node_matrices[node_index + 3]);
 +
  				matrix4x3_multiply(&node_matrices[node_index], &node->runtime_default_inverse_matrix, &relative_node_matrices[node_index]);
-@@ -128,14 +274,2 @@ void render_model(
+@@ -128,14 +277,2 @@ void render_model(
  
 -		geometry_detail_level_index = NUMBER_OF_DETAIL_LEVELS_PER_MODEL-1;
 -		while (geometry_detail_level_index>0 && level_of_detail_pixels<model->detail_cutoff_pixels[geometry_detail_level_index])
@@ -370,7 +373,7 @@ index d0ff489baf3c45eea5df4a70052a35fe92299f89..859dda6619972e5ec632b13e3b2607d7
 -		match_assert("c:\\halo\\SOURCE\\models\\models.c", 169, geometry_detail_level_index>=0 && geometry_detail_level_index<NUMBER_OF_DETAIL_LEVELS_PER_MODEL);
 -
  #ifdef DEBUG
-@@ -285,7 +419,17 @@ void render_model(
+@@ -285,7 +422,17 @@ void render_model(
  
 +		if (parts->count[0] + parts->count[1]>0) port_part_ahead_second(parts->first, NULL, TEST_FLAG(flags, _render_model_shadow_bit));
  		model_parameters.unique_id = object_index;
@@ -392,12 +395,12 @@ index d0ff489baf3c45eea5df4a70052a35fe92299f89..859dda6619972e5ec632b13e3b2607d7
 +			port_copy_words(&model_parameters.effect, model_effect, sizeof(model_parameters.effect)/4);
 +		}
  		model_parameters.animation.colors = change_colors;
-@@ -312,3 +456,3 @@ void render_model(
+@@ -312,3 +459,3 @@ void render_model(
  
 -		render_model_parts(model, region_permutation_indices, &model_parameters.skinning, object_index, geometry_detail_level_index, forced_shader_permutation_index, flags);
 +		render_model_parts(parts, &model_parameters.skinning, object_index, forced_shader_permutation_index, flags, hidden_behind);
  
-@@ -322,30 +466,108 @@ void render_model(
+@@ -322,30 +469,109 @@ void render_model(
  		}
 +		port_bone_matrices = NULL;
  	}
@@ -467,6 +470,7 @@ index d0ff489baf3c45eea5df4a70052a35fe92299f89..859dda6619972e5ec632b13e3b2607d7
 +struct port_part const *port_part_now;
 +#include "port/models/slim_corners.h"
 +#include "port/models/hidden_models.h"
++#include "port/models/hidden_pieces.h"
 +
 +/* what rasterizer_set_texture would choose, or nothing if it is not that simple */
 +static struct bitmap_data *port_part_map(short type, short usage, long group_index, short index)
@@ -507,7 +511,7 @@ index d0ff489baf3c45eea5df4a70052a35fe92299f89..859dda6619972e5ec632b13e3b2607d7
 +	}
 +
 +	list = &port_part_lists[port_part_list_count];
-+	port_part_bones[port_part_list_count] = NULL; hidden_new_list(port_part_list_count);
++	port_part_bones[port_part_list_count] = NULL; hidden_new_list(port_part_list_count); piece_list_new(port_part_list_count);
 +	list->model = model;
 +	list->permutations[0] = low;
 +	list->permutations[1] = high;
@@ -522,7 +526,7 @@ index d0ff489baf3c45eea5df4a70052a35fe92299f89..859dda6619972e5ec632b13e3b2607d7
  
 +		list->count[pass] = 0;
  		for (region_index = 0; region_index<model->regions.count; region_index++)
-@@ -357,9 +579,5 @@ static void render_model_parts(
+@@ -357,9 +583,5 @@ static void render_model_parts(
  				struct model_region_permutation *permutation = TAG_BLOCK_GET_ELEMENT(&region->permutations, region_permutation_indices[region_index], struct model_region_permutation);
 -				short geometry_index = permutation->geometry_indices[geometry_detail_level_index];
 +				short geometry_index = permutation->geometry_indices[level];
@@ -533,7 +537,7 @@ index d0ff489baf3c45eea5df4a70052a35fe92299f89..859dda6619972e5ec632b13e3b2607d7
  				if (geometry_index!=NONE)
 -#endif
  				{
-@@ -376,26 +594,7 @@ static void render_model_parts(
+@@ -376,26 +598,7 @@ static void render_model_parts(
  						{
 +							short kind = _render_model_pass_solid;
 +
@@ -563,7 +567,7 @@ index d0ff489baf3c45eea5df4a70052a35fe92299f89..859dda6619972e5ec632b13e3b2607d7
 -								}
 +								kind = _render_model_pass_transparent;
  							}
-@@ -404,25 +603,29 @@ static void render_model_parts(
+@@ -404,25 +607,29 @@ static void render_model_parts(
  							{
 -								if (pass==_render_model_pass_decal)
 -								{
@@ -612,7 +616,7 @@ index d0ff489baf3c45eea5df4a70052a35fe92299f89..859dda6619972e5ec632b13e3b2607d7
  								}
 +								list->count[pass]++;
  							}
-@@ -433,18 +636,168 @@ static void render_model_parts(
+@@ -433,18 +640,168 @@ static void render_model_parts(
  		}
 +	}
  
@@ -792,7 +796,7 @@ index d0ff489baf3c45eea5df4a70052a35fe92299f89..859dda6619972e5ec632b13e3b2607d7
 +					*sort_filth[other_sort_filth_index].prev_group_presorted_index_reference = sort_filth[sort_filth_index].group_index;
 +					break;
  				}
-@@ -606,2 +959,28 @@ short model_find_marker(
+@@ -606,2 +963,28 @@ short model_find_marker(
  		short high = model->markers.count-1;
 +		/* what was asked for last time, one line each; the text is the caller's name as it was then: the same letters in the same map give the same answer. Longer names are looked up each time */
 +		static struct port_known_marker { struct model *model; char const *name; int tags; short index; char text[18]; } port_known_markers[128] __attribute__((aligned(32)));
@@ -821,7 +825,7 @@ index d0ff489baf3c45eea5df4a70052a35fe92299f89..859dda6619972e5ec632b13e3b2607d7
 +			known = NULL;
 +		}
  
-@@ -626,2 +1005,3 @@ short model_find_marker(
+@@ -626,2 +1009,3 @@ short model_find_marker(
  			{
 +				if (known) known->index = middle;
  				return middle;
