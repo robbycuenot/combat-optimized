@@ -478,7 +478,7 @@ static void port_screens_make(void)
 			if (TEST_FLAG(e[i].flags, _event_handler_open_widget_bit)) e[i].ui_widget_tag.index = PORT_ID(W_settings);
 	}
 	else
-		port_log("settings screens: a piece is missing, menu left as it was");
+		port_log("!settings screens: a piece is missing, menu left as it was");
 }
 /* 1080P has 30 pictures a second and nothing else to choose. What was chosen for the other resolutions is kept, and comes back with them */
 enum { PORT_ROW_RATE = 3, PORT_HELP_1080 = 20 };

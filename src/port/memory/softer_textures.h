@@ -47,7 +47,7 @@ static boolean softer_load(struct bitmap_data *bitmap)
 		e->block = bitmap->cache_block_index;
 		softer_made++;
 #ifndef PORT_PLAYER
-		port_log("texture memory full: %s %dx%d instead of %dx%d", tag_get_name(bitmap->tag_index), bitmap->width, bitmap->height, width,
+		port_log("!texture memory full: %s %dx%d instead of %dx%d", tag_get_name(bitmap->tag_index), bitmap->width, bitmap->height, width,
 			height);
 #endif
 	}

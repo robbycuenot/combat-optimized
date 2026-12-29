@@ -143,7 +143,7 @@ void port_update_first(void)
 		u32 size = 2 * sizeof *update_copy;
 		if (NtAllocateVirtualMemory(&at, 0, &size, 0x3000 /* MEM_RESERVE | MEM_COMMIT */, 4 /* PAGE_READWRITE */) < 0)
 		{
-			port_log("update: no memory to take its place");
+			port_log("!update: no memory to take its place");
 			return;
 		}
 		update_copy = at;

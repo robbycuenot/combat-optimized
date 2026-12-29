@@ -111,7 +111,7 @@ index 9963887487f706b62c71dee6350eabcc5acc9581..a1223d421c428d6936fa4f44c0f3f6cf
  
 @@ -1583,2 +1628,3 @@ static void main_new_map(
  
-+extern void port_log(char const *, ...);
++extern void port_event(char, char const *, char const *, char const *, ...); extern void port_mem(char const *);
  static void main_change_map_name(
 @@ -1596,2 +1642,3 @@ static void main_change_map_name(
  				ui_widgets_set_fade_value(0.f);
@@ -119,17 +119,17 @@ index 9963887487f706b62c71dee6350eabcc5acc9581..a1223d421c428d6936fa4f44c0f3f6cf
  			}
 @@ -1623,6 +1670,13 @@ static void main_change_map_name(
  			options.difficulty = global_difficulty_level;
-+			port_log("map change: to %s", options.map_name);
++			port_event('I', "level.change", 0, "to=\"%s\" difficulty=%d", options.map_name, options.difficulty);
 +			port_sound_fade_later(TRUE);
  			game_dispose_from_old_map();
 +			port_sound_fade_later(FALSE);
  			game_precache_new_map(options.map_name, TRUE);
 +			port_sound_fade_end();
-+			port_log("map change: copy done, unload");
++			port_event('I', "level.copied", 0, "");
  			game_unload();
-+			port_log("map change: load");
++			port_event('I', "level.load", 0, "");
  			main_new_map(&options);
-+			port_log("map change: loaded");
++			port_event('I', "level.loaded", 0, "name=\"%s\"", options.map_name); port_mem("level loaded");
  
 @@ -1693,3 +1747,5 @@ static void main_saving_map_private(
  {

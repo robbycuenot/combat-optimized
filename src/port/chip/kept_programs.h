@@ -34,7 +34,7 @@ int port_program_jump(u32 const *code, u32 row)
 #ifdef REUSE_BITS	/* the frozen game cannot give memory: the end of its room for lists */
 		g_program_space = g_space + SPACE;
 #else
-		if (!(g_program_space = MmAllocateContiguousMemoryEx(PROGRAM_SPACE * 4, 0, 0x3ffb000, 0x1000, 0x404))) { g_program_failed = 1; port_log("no memory for kept programs"); return 0; }
+		if (!(g_program_space = MmAllocateContiguousMemoryEx(PROGRAM_SPACE * 4, 0, 0x3ffb000, 0x1000, 0x404))) { g_program_failed = 1; port_log("!no memory for kept programs"); return 0; }
 #endif
 	}
 	done = **(u32 volatile **)(dev + 0x3f0 / 4);

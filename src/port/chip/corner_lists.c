@@ -116,7 +116,7 @@ void port_draw_list(u32 type, u32 count, u16 const *s)
 	struct strips_part const *cut = strips_wish.part;
 	u32 *dev = *(u32 **)0x192390, done, key = count << 4 | type, *p; struct list *l; u16 *head, k, first = 0, before = 0;
 	if (!port_opt[O_corner_lists] || count < SHORT || g_failed || g_lent) goto old;
-	if (!g_space && !(g_space = MmAllocateContiguousMemoryEx(SPACE * 4, 0, 0x3ffb000, 0x1000, 0x404))) { g_failed = 1; port_log("no memory for kept lists"); goto old; }
+	if (!g_space && !(g_space = MmAllocateContiguousMemoryEx(SPACE * 4, 0, 0x3ffb000, 0x1000, 0x404))) { g_failed = 1; port_log("!no memory for kept lists"); goto old; }
 	take_over();
 #ifdef STRIPS_RUN	/* for an offline check that is not in the repository: empty lists, as after loading */
 	{ static int once; if (!once) { once = 1; g_space = (u32 *)0x84000000; g_count = g_used = g_emptying = 0; for (key = 0; key < 1024; key++) g_first[key] = 0; key = count << 4 | type; } }

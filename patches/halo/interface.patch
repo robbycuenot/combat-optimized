@@ -763,37 +763,41 @@ diff --git a/source/interface/ui_widget.c b/source/interface/ui_widget.c
 index e9aeb20d31f7463a68912ec7f92855c06c5de75f..c91e625fdab2e55a6124039ad09c4e9fc2668028 100644
 --- a/source/interface/ui_widget.c
 +++ b/source/interface/ui_widget.c
-@@ -670,2 +670,5 @@ void ui_widget_delete(
+@@ -493,2 +493,3 @@ struct widget_instance *ui_widget_load_by_name_or_tag(
+ 				widget_globals.active_widgets[widget_stack] = widget;
++				{ extern void port_event(char, char const *, char const *, char const *, ...); port_event('D', "menu.screen", 0, "name=\"%s\"", tag_get_name(tag_index)); }
+ 
+@@ -670,2 +671,5 @@ void ui_widget_delete(
  
 +#include "port/menu/settings_screens.h"
 +#include "port/menu/settings_panel.h"
 +
  void process_ui_widgets(
-@@ -710,2 +713,4 @@ void process_ui_widgets(
+@@ -710,2 +714,4 @@ void process_ui_widgets(
  	{
 +		port_menu_frame();
 +
  		if (virtual_keyboard_active())
-@@ -1525,4 +1530,5 @@ void main_screen_shell_load(
+@@ -1525,4 +1531,5 @@ void main_screen_shell_load(
  		ui_widgets_close_all();
 +		port_screens_make();
  
 -		if (!ui_widget_load_by_name_or_tag(MAIN_MENU_WIDGET_NAME, NONE, NULL, NONE, NONE, NONE, NONE))
 +		if (!ui_widget_load_by_name_or_tag(port_first_start_holds && port_screens_ok ? NULL : MAIN_MENU_WIDGET_NAME, port_first_start_holds && port_screens_ok ? PORT_ID(port_first_start_direct() ? W_work : W_setup) : NONE, NULL, NONE, NONE, NONE, NONE))
  		{
-@@ -1697,4 +1703,4 @@ void draw_bitmap_in_rect(
+@@ -1697,4 +1704,4 @@ void draw_bitmap_in_rect(
  			vertices[vertex_index].color = argb;
 -			vertices[vertex_index].texcoord.x = (vertex_index % 3) ? u : 0.f;
 -			vertices[vertex_index].texcoord.y = (vertex_index > 1) ? v : 0.f;
 +			vertices[vertex_index].texcoord.x = ((vertex_index % 3) ? u : 0.f) + port_crop_x;
 +			vertices[vertex_index].texcoord.y = ((vertex_index > 1) ? v : 0.f) + port_crop_y;
  			vertices[vertex_index].position = points[vertex_index];
-@@ -3726,2 +3732,4 @@ static void widget_instance_render_recursive(
+@@ -3726,2 +3733,4 @@ static void widget_instance_render_recursive(
  
 +		port_screen_draw(widget, offset);
 +
  		switch (widget->widget_type)
-@@ -4903,2 +4911,7 @@ static boolean ui_check_for_pause_game(
+@@ -4903,2 +4912,7 @@ static boolean ui_check_for_pause_game(
  		{
 +			if (!game_time_get_paused())
 +			{

@@ -31,7 +31,7 @@ index a4b992b59fa78490ddcf8cea600b5cb47583264e..d33fcc2729a083e0ddaebcc479f26cb7
  	return;
 @@ -160,2 +170,3 @@ void error(
  	char buffer[1024];
-+	{ va_list pv; extern void port_log(char const *, ...); extern int vsnprintf(); va_start(pv, format); vsnprintf(buffer, 1000, format, pv); va_end(pv); port_log("error %d: %s", priority, buffer); } /* xbox-clang: mirror to the port log */
++	{ va_list pv; extern void port_event(char, char const *, char const *, char const *, ...); extern int vsnprintf(); va_start(pv, format); vsnprintf(buffer, 1000, format, pv); va_end(pv); port_event('W', "game.error", buffer, "level=%d", priority); } /* xbox-clang: mirror to the port log */
  
 @@ -210,3 +221,3 @@ void error(
  

@@ -189,7 +189,7 @@ static short places_find(char const *name)
 			port_log("map place: '%s' is ready, %s", name, path);
 			return PLACES_FIRST + k;
 		}
-		port_log("map place: %s is unfinished or of another game", path);
+		port_log("!map place: %s is unfinished or of another game", path);
 		places_end(k);
 	}
 	places_absent[level] = TRUE;

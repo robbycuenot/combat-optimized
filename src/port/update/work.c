@@ -157,7 +157,7 @@ static size_t ask(char const *file)
 	while ((r = mbedtls_ssl_handshake(&g_tls)))
 		if (r != MBEDTLS_ERR_SSL_WANT_READ && r != MBEDTLS_ERR_SSL_WANT_WRITE)
 		{
-			port_log("update: secure connection refused, -%x, %x", -r, mbedtls_ssl_get_verify_result(&g_tls));
+			port_log("!update: secure connection refused, -%x, %x", -r, mbedtls_ssl_get_verify_result(&g_tls));
 			return failed(WHY_SECURE);
 		}
 	port_log("update: secure, %u ms", GetTickCount() - t);

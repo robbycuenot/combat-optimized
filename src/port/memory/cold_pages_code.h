@@ -766,7 +766,7 @@ static unsigned cold_set_gate(unsigned to)
 /* a level this cannot work with, while the chip already draws into the run: nothing to fall back to */
 static void cold_stop(char const *why)
 {
-	port_log("page8: STOP, %s (tags %d pages, lowest section page %d, cold %d)", why, cold_tags_pages, cold_low_wanted, cold_colds);
+	port_log("!page8: STOP, %s (tags %d pages, lowest section page %d, cold %d)", why, cold_tags_pages, cold_low_wanted, cold_colds);
 	port_stall_direct = 1;
 	port_large_off();
 	HalReturnToFirmware(1);
@@ -827,7 +827,7 @@ void *port_cold_start(void)
 		"page8: on (%d), run of %u KB at physical %08x", cold_how, cold_run * 4, (COLD_PAGES_BASE & 0x7fffffff) + (COLD_PAGES_RUN << 12));
 	return first;
 no:
-	port_log("page8: REFUSED at block %d, page entry %08x", k, k < 3 ? COLD_PAGES_PTE(cold_piece[k].from) : 0);
+	port_log("!page8: REFUSED at block %d, page entry %08x", k, k < 3 ? COLD_PAGES_PTE(cold_piece[k].from) : 0);
 	p8 = 0;
 	cold_how = 0;
 	port_opt[O_cold_pages] = 0;
@@ -912,7 +912,7 @@ static void cold_look_at_run(void) /* test: is the pattern still there? Read thr
 	unsigned *w = (unsigned *)(COLD_PAGES_WINDOW + (at << 12));
 	for (i = 0; i < 1024; i++)
 		if (w[i] != (unsigned)(at * 1024 + i) * 0x9e3779b1u) bad++;
-	if (bad) port_log("page8: page %d of the run was written to, %d words", at, bad);
+	if (bad) port_log("!page8: page %d of the run was written to, %d words", at, bad);
 	at = (at + 1) % COLD_PAGES_RUN_PAGES;
 }
 /* once a picture, from port_frame_end */
@@ -934,7 +934,7 @@ void port_cold_picture(void)
 	{
 		seen = port_cold_stats[10] + port_cold_stats[13];
 		if (seen)
-			port_log("page8: %u reads got zeros, last %08x at %08x; %u writes, last %08x at %08x", port_cold_stats[10], port_cold_stats[12],
+			port_log("!page8: %u reads got zeros, last %08x at %08x; %u writes, last %08x at %08x", port_cold_stats[10], port_cold_stats[12],
 				port_cold_stats[11], port_cold_stats[13], port_cold_stats[15], port_cold_stats[14]);
 	}
 	port_cold_idle();

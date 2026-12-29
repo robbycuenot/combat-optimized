@@ -265,6 +265,13 @@ void port_stall_rest(void);
 int port_stall_line(char const *text, int size);
 extern volatile int port_stall_busy;
 extern int port_stall_lost, port_stall_keep, port_stall_direct;
+/* the log, docs/log.md. port_log("map copy: ...") for words, port_event for values */
+void port_log(char const *, ...);
+void port_event(char level, char const *name, char const *msg, char const *f, ...);
+/* how the pictures of the last minute came, in the log */
+extern struct port_picture_pace {
+	unsigned long pictures, over[3] /* longer than 20, 40, 100 ms */, worst /* us */, reset;
+} port_picture_pace;
 #define STALL_NOW processor_clock
 void port_frame_end(void);
 void port_xdk_forget(void); /* d3d_fast.c: nothing is known about the state of the chip any more */

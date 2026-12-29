@@ -132,7 +132,7 @@ static void port_pause_make(boolean split)
 	list = PORT_LOADED(split ? PORT_PG "coop_pause_list" : PORT_PG "pause_list");
 	if (!port_screens_ok || list == NONE)
 	{
-		port_log("pause menu: a piece is missing, left as it was");
+		port_log("!pause menu: a piece is missing, left as it was");
 		return;
 	}
 	d = ui_widget_definition_get(list);

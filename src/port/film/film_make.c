@@ -68,7 +68,7 @@ static void *room(U32 n)
 static void *__stdcall bink_new(U32 n)
 {
 	void *a = room(n + 64);
-	if (!a) port_log("film: no room for %u bytes of the film library", n);
+	if (!a) port_log("!film: no room for %u bytes of the film library", n);
 	return a;
 }
 static void __stdcall bink_old(void *a) {}

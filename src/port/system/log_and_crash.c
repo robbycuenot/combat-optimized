@@ -12,48 +12,136 @@ struct _EXCEPTION_RECORD {
 	unsigned long NumberParameters, ExceptionInformation[15];
 };
 int _vsnprintf(char *, unsigned, char const *, va_list);
-/* ---- log and crash report: \Device\Harddisk0\Partition1\halodbg.txt (E:\halodbg.txt), then reboot to the dashboard */
+/* ---- the log: E:\halodbg.txt, and the four before it as halodbg-1.txt (the last one) to halodbg-4.txt. One event a line,
+   "seconds level event key=value ...", see docs/log.md. After a crash the console goes back to the dashboard */
+#include "port/update/files.h"
+#include "port/system/version.h"
 __declspec(dllimport) void EXP HalReturnToFirmware(int);
+#define LOG_AT "\\Device\\Harddisk0\\Partition1\\halodbg"
+enum { LOG_KEPT = 4, LOG_MOST = 240 << 10, LOG_REPORT = 14 << 10 /* a crash or a freeze still fits behind a full log */ };
 static void *g_log;
+static unsigned long log_size, log_start;
+int port_log_report; /* a crash or a freeze is being written: straight to the disk, and past LOG_MOST */
 void port_net_log(char const *, int);
 void port_log_write(char const *, int);
-void port_log(char const *f, ...)
+extern unsigned strlen(char const *);
+static void log_name(file_name *f, int i) { snprintf(f->s, sizeof f->s, i ? LOG_AT "-%d.txt" : LOG_AT ".txt", i); }
+static void log_open(void)
 {
-	char b[512];
-	unsigned long io[2];
-	int n;
-	va_list v;
-	extern unsigned strlen(char const *);
-	if (!g_log)
+	file_name f, to;
+	int i;
+	log_start = GetTickCount();
+	for (i = LOG_KEPT; i > 0; i--)
 	{
-		char *p = "\\Device\\Harddisk0\\Partition1\\halodbg.txt";
+		log_name(&f, i - 1);
+		log_name(&to, i);
+		file_rename(&f, &to); /* there may be none yet */
+	}
+	log_name(&f, 0);
+	{
 		struct kernel_string s;
 		struct kernel_object o;
-		s.text = p;
-		s.length = strlen(p);
-		s.room = s.length + 1;
-		o.root = 0;
-		o.name = &s;
-		o.attributes = 0x40;
+		unsigned long io[2];
+		kernel_name(&o, &s, f.s, strlen(f.s));
 		if (NtCreateFile(&g_log, KERNEL_WRITE, &o, io, 0, KERNEL_NORMAL, KERNEL_SHARE_READ, KERNEL_MAKE_NEW,
 				KERNEL_WAIT | KERNEL_WRITE_THROUGH | KERNEL_FILE) < 0)
 			g_log = (void *)-1;
 	}
-	va_start(v, f);
-	_vsnprintf(b, sizeof b - 2, f, v);
-	va_end(v);
-	n = strlen(b);
+}
+static void log_line(char const *b, int n)
+{
+	port_net_log(b, n);
+	if (g_log == (void *)-1 || (!port_log_report && port_opt[O_background_log] && port_stall_line(b, n))) return;
+	port_log_write(b, n);
+}
+/* msg: words for people, goes last and in quotes; or 0 */
+static void log_event(char level, char const *name, int name_n, char const *fields, char const *msg)
+{
+	char b[500];
+	unsigned long t;
+	int n, i;
+	if (!g_log)
+	{
+		SYSTEMTIME c;
+		log_open();
+		GetSystemTime(&c);
+		log_line("#combat-optimized-log 1\r\n", 25);
+		n = snprintf(b, sizeof b, "0.000 I session.start version=" PORT_VERSION " build=%d kind=%s clock=\"%04d-%02d-%02d %02d:%02d:%02d\"\r\n", PORT_BUILD,
+#ifdef PORT_PLAYER
+			"player",
+#else
+			"test",
+#endif
+			c.wYear, c.wMonth, c.wDay, c.wHour, c.wMinute, c.wSecond);
+		log_line(b, n);
+	}
+	t = GetTickCount() - log_start;
+	n = snprintf(b, sizeof b, "%lu.%03lu %c %.*s%s%s", t / 1000, t % 1000, level, name_n, name, fields && *fields ? " " : "", fields ? fields : "");
+	if (n < 0 || n > (int)sizeof b - 3) n = sizeof b - 3;
+	if (msg && n < (int)sizeof b - 20)
+	{
+		n += snprintf(b + n, 8, " msg=\"");
+		for (i = 0; msg[i] && n < (int)sizeof b - 6; i++)
+		{
+			char c = msg[i];
+			if (c == '\r' || c == '\n' && !msg[i + 1]) continue;
+			if (c == '"' || c == '\\' || c == '\n') b[n++] = '\\';
+			b[n++] = c == '\n' ? 'n' : c < 32 || c > 126 ? '?' : c;
+		}
+		b[n++] = '"';
+	}
 	b[n++] = '\r';
 	b[n++] = '\n';
-	port_net_log(b, n);
-	if (g_log == (void *)-1 || (port_opt[O_background_log] && port_stall_line(b, n))) return;
-	port_log_write(b, n);
+	log_line(b, n);
+}
+/* an event with values of its own: port_event('W', "game.error", text or 0, "level=%d", 2) */
+void port_event(char level, char const *name, char const *msg, char const *f, ...)
+{
+	char b[400];
+	va_list v;
+	va_start(v, f);
+	_vsnprintf(b, sizeof b - 1, f, v);
+	va_end(v);
+	b[sizeof b - 1] = 0;
+	log_event(level, name, strlen(name), b, msg);
+}
+/* words for people. What stands before the first colon becomes the event: "map copy: ..." is map_copy msg="...". With ! in front it is a
+   warning */
+void port_log(char const *f, ...)
+{
+	char b[420], name[24];
+	int n, warn = *f == '!';
+	va_list v;
+	va_start(v, f);
+	_vsnprintf(b, sizeof b - 1, f + warn, v);
+	va_end(v);
+	b[sizeof b - 1] = 0;
+	for (n = 0; n < (int)sizeof name && b[n] != ':'; n++)
+	{
+		char c = b[n];
+		if (c >= 'A' && c <= 'Z') c += 32;
+		if (c == ' ') c = '_';
+		if (!(c >= 'a' && c <= 'z' || n && (c == '_' || c >= '0' && c <= '9'))) break;
+		name[n] = c;
+	}
+	if (n < 2 || n == sizeof name || b[n] != ':' || b[n + 1] != ' ')
+		log_event(warn ? 'W' : 'I', "note", 4, 0, b);
+	else
+		log_event(warn ? 'W' : 'I', name, n, 0, b + n + 2);
 }
 void port_log_write(char const *b, int n)
 {
 	unsigned long io[2];
 	unsigned t = STALL_NOW();
 	extern volatile int port_wait_log_logging;
+	if (log_size + n > LOG_MOST + (port_log_report ? LOG_REPORT : 0))
+	{
+		static int said;
+		if (said++) return;
+		b = "0.000 W log.full\r\n";
+		n = 18;
+	}
+	log_size += n;
 	port_wait_log_logging = 1;
 	NtWriteFile(g_log, 0, 0, 0, io, b, n, 0);
 	NtFlushBuffersFile(g_log, io);
@@ -65,132 +153,47 @@ void port_mem(char const *when)
 {
 	unsigned long m[9] = { sizeof m };
 	MmQueryStatistics(m);
-	port_log("memory %s: %u KB free of %u KB, image %u KB", when, m[2] * 4, m[1] * 4, m[8] * 4);
+	port_event('I', "memory", 0, "at=\"%s\" free_kb=%u ram_kb=%u image_kb=%u", when, m[2] * 4, m[1] * 4, m[8] * 4);
 }
 __declspec(dllimport) unsigned char EXP MmIsAddressValid(void *);
 static int there(unsigned long *p, int n) { return MmIsAddressValid(p) && MmIsAddressValid(p + n - 1); }
+static int log_step(void)
+{
+	extern unsigned char game_time_initialized(void);
+	extern long game_time_get(void);
+	return game_time_initialized() ? game_time_get() : -1;
+}
+static void log_words(char level, char const *name, unsigned long *w)
+{
+	port_event(level, name, 0, "at=%08X words=%08X,%08X,%08X,%08X,%08X,%08X,%08X,%08X", w, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
+}
 long port_filter(struct _EXCEPTION_POINTERS *e)
 {
 	struct _CONTEXT *c = e->ContextRecord;
 	struct _EXCEPTION_RECORD *r = e->ExceptionRecord;
 	unsigned long *s;
-	int i;
-	port_stall_direct = 1;
+	char b[260];
+	int i, n;
+	port_stall_direct = port_log_report = 1;
 	port_stall_rest();
-	port_log("CRASH code %08X at %08X  info %08X %08X", r->ExceptionCode, r->ExceptionAddress, r->ExceptionInformation[0],
-		r->ExceptionInformation[1]);
-	port_log("eax %08X ebx %08X ecx %08X edx %08X esi %08X edi %08X ebp %08X esp %08X", c->Eax, c->Ebx, c->Ecx, c->Edx, c->Esi, c->Edi,
-		c->Ebp, c->Esp);
-	for (i = 0, s = (unsigned long *)c->Ebp; i < 24 && s && (unsigned long)s > 0x10000 && !((unsigned long)s & 3) && there(s, 2); i++)
+	port_event('F', "crash", 0, "code=%08X at=%08X info=%08X,%08X step=%d", r->ExceptionCode, r->ExceptionAddress, r->ExceptionInformation[0],
+		r->ExceptionInformation[1], log_step());
+	port_event('F', "crash.registers", 0, "eax=%08X ebx=%08X ecx=%08X edx=%08X esi=%08X edi=%08X ebp=%08X esp=%08X", c->Eax, c->Ebx, c->Ecx,
+		c->Edx, c->Esi, c->Edi, c->Ebp, c->Esp);
+	for (i = 0, n = 0, s = (unsigned long *)c->Ebp; i < 24 && s && (unsigned long)s > 0x10000 && !((unsigned long)s & 3) && there(s, 2); i++)
 	{
-		port_log("  ret %08X", s[1]);
+		n += snprintf(b + n, sizeof b - n, "%s%X", n ? "," : "", s[1]);
 		if (s[0] <= (unsigned long)s) break;
 		s = (unsigned long *)s[0];
 	}
-	for (i = 0, s = (unsigned long *)c->Esp; i < 48 && there(s + i, 8); i += 8)
-		port_log("  %08X: %08X %08X %08X %08X %08X %08X %08X %08X", s + i, s[i], s[i + 1], s[i + 2], s[i + 3], s[i + 4], s[i + 5], s[i + 6],
-			s[i + 7]);
+	if (n) port_event('F', "crash.returns", 0, "addrs=%s", b);
+	for (i = 0, s = (unsigned long *)c->Esp; i < 48 && there(s + i, 8); i += 8) log_words('F', "crash.stack", s + i);
 	return 1;
 }
-
-#ifdef PORT_WATCH
-/* test builds: log the free memory while the pictures stand still, and where everything waits when that lasts */
-extern int port_pictures;
-static unsigned long watch_top;
-static unsigned long *watch_main;
-static void watch_stack(unsigned long *t)
-{
-	unsigned long *p = (unsigned long *)t[9], *e = (unsigned long *)t[7];
-	int n = 0;
-	char b[260];
-	int k = 0;
-	extern int snprintf(char *, unsigned, char const *, ...);
-	port_log("WATCH thread %08X stack %08X limit %08X at %08X  state words %08X %08X %08X %08X", t, e, t[8], p, t[0x58 / 4], t[0x5c / 4],
-		t[0x60 / 4], t[0x64 / 4]);
-	for (; p < e && n < 160; p++)
-		if ((*p >= 0x11000 && *p < 0x760000) || (*p >= 0x80010000 && *p < 0x80040000))
-		{
-			k += snprintf(b + k, sizeof b - k, " %X", *p);
-			n++;
-			if (k > 220)
-			{
-				port_log("WATCH%s", b);
-				k = 0;
-			}
-		}
-	if (k) port_log("WATCH%s", b);
-}
-/* where the graphics chip stands: errors it reported, the command that failed, how far it has read, the commands around that place */
-static void watch_chip(void)
-{
-	static unsigned short const at[] = { 0x100, 0x108, 0x700, 0x704, 0x708, 0x70c, 0x720 };
-	unsigned long g[7], get, put, *w;
-	int i;
-	for (i = 0; i < 7; i++) g[i] = CHIP_REGISTER(0x400000 + at[i]);
-	get = CHIP_REGISTER(0x003244);
-	put = CHIP_REGISTER(0x003240);
-	port_log("WATCH chip: intr %08X source %08X status %08X trap %08X data %08X %08X fifo %08X  master %08X pfifo intr %08X", g[0], g[1],
-		g[2], g[3], g[4], g[5], g[6], CHIP_REGISTER(0x000100), CHIP_REGISTER(0x002100));
-	port_log("WATCH chip: read to %08X written to %08X state %08X cache %08X %08X  flip %08X %08X %08X", get, put, CHIP_REGISTER(0x003228),
-		CHIP_REGISTER(0x003210), CHIP_REGISTER(0x003270), CHIP_REGISTER(0x400950), CHIP_REGISTER(0x400954), CHIP_REGISTER(0x400958));
-	port_log("WATCH chip: colour %08X depth %08X pitch %08X format %08X clip %08X %08X", CHIP_REGISTER(0x400828), CHIP_REGISTER(0x40082c),
-		CHIP_REGISTER(0x400858), CHIP_REGISTER(0x400804), CHIP_REGISTER(0x4019b4), CHIP_REGISTER(0x4019b8));
-	if (get > 0x10000 && get < 0x3fff000)
-		for (w = (unsigned long *)(0x80000000 | get & ~31ul) - 24, i = 0; i < 6; i++, w += 8)
-			port_log("WATCH %08X: %08X %08X %08X %08X %08X %08X %08X %08X", w, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
-}
-static unsigned long EXP watch_thread(void *x)
-{
-	int seen = -1, still = 0;
-	unsigned long least = 0xffffffff;
-	for (;; Sleep(50))
-	{
-		unsigned long m[9] = { sizeof m };
-		MmQueryStatistics(m);
-		if (seen != port_pictures)
-		{
-			if (still > 20) port_log("WATCH pictures again after %d ms, least free %u KB, now %u KB", still * 50, least * 4, m[2] * 4);
-			seen = port_pictures;
-			still = 0;
-			least = m[2];
-			continue;
-		}
-		still++;
-		if (m[2] < least)
-		{
-			least = m[2];
-			if (still > 4)
-				port_log("WATCH %d ms: %u KB free, pool %u, cache %u, stacks %u, virtual %u, image %u pages", still * 50, m[2] * 4, m[5],
-					m[7], m[6], m[3], m[8]);
-		}
-		if (still == 300)
-		{
-			port_log("WATCH STUCK after %d pictures, %u KB free", port_pictures, m[2] * 4);
-			watch_stack(watch_main);
-			watch_chip();
-			port_log("WATCH end");
-			Sleep(500);
-			port_large_off();
-			HalReturnToFirmware(1);
-		}
-	}
-	return 0;
-}
-void port_watch(void)
-{
-	unsigned long *t;
-	/* clang-format off */
-	__asm { mov eax, fs:[0x28]
-		mov t, eax } /* the thread that is running */
-	/* clang-format on */
-	watch_main = t;
-	SetThreadPriority(CreateThread(0, 16384, watch_thread, 0, 0, 0), 15);
-}
-#endif
+#include "port/system/freeze_report.h"
 int __cdecl halo_main(int, char **);
 int __cdecl port_main(int c, char **v)
 {
-	port_log("port_main: recompiled Halo starting");
 	port_mem("at start");
 	{
 		extern void port_processor_measure(void);
@@ -204,9 +207,7 @@ int __cdecl port_main(int c, char **v)
 		extern void port_idle_pages_start(void);
 		port_idle_pages_start();
 	}
-#ifdef PORT_WATCH
-	port_watch();
-#endif
+	port_freeze_start();
 #ifdef PORT_BALLAST
 	{
 		static char ballast[PORT_BALLAST];
@@ -216,7 +217,7 @@ int __cdecl port_main(int c, char **v)
 	__try
 	{
 		halo_main(0, 0);
-		port_log("halo_main returned");
+		port_event('I', "session.end", 0, "reason=quit");
 	} __except (port_filter(GetExceptionInformation()))
 	{}
 	{
