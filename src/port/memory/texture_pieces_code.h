@@ -168,6 +168,7 @@ extern unsigned packed_bsp_room_start,
 	packed_bsp_room_end; /* packed_bsp_load.h: the room in front of the sections, the same for all of them */
 void port_texmem_level(void)
 {
+	port_texmem_screen();
 	if (TEXMEM_ON & 1 && packed_bsp_n && packed_bsp_room_end)
 		port_texture_run_add((void *)(0x80000000 | packed_bsp_room_start), packed_bsp_room_end - packed_bsp_room_start);
 	if (TEXMEM_ON & 2 && port_slim_size) port_texture_run_add((void *)(0x80000000 | port_slim_at), port_slim_size);
