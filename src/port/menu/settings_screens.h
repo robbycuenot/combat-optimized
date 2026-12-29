@@ -1093,7 +1093,7 @@ static void port_note_quad(point2d offset, short x, short y, short w, short h, u
 	r.y1 = offset.y + MIN(NOTES_BOTTOM, y + h);
 	if (r.y1 > r.y0) draw_quad(&r, PIXEL32_FROM_ALPHA(fast_ftol(a * 255.f)) | color);
 }
-static void port_notes_draw(point2d offset, real a)
+static void port_notes_draw(point2d offset, real whole)
 {
 	static int shown; /* the build whose lines are ready */
 	static short high;
@@ -1143,7 +1143,10 @@ static void port_notes_draw(point2d offset, real a)
 			struct font_header *font = head ? NS.large : NS.small;
 			short y = NOTES_TOP + p->y - (short)at, j;
 			real_argb_color color = { 1.f, .72f, .85f, 1.f };
-			if (y > NOTES_BOTTOM || y + 2 * NS.line < NOTES_TOP) continue;
+			short const out = MAX(NOTES_TOP - y, y + (p->look == NOTE_RULE ? 1 : NS.line - 2) - NOTES_BOTTOM);
+			real a = whole;
+			if (out > 0) a *= 1.f - out / 10.f; /* a line that is cut fades away */
+			if (a <= 0.f) continue;
 			if (!pass)
 			{
 				if (p->look == NOTE_BOX) port_note_quad(offset, -2, y, p->w + 4, NS.line, 0x0b2f63, a * .7f);
@@ -1184,8 +1187,8 @@ static void port_notes_draw(point2d offset, real a)
 			port_letter_lean = port_letter_shift = 0.f;
 		}
 	if (high <= page) return;
-	port_note_quad(offset, room + 10, NOTES_TOP, 4, page, 0x1c3f70, a * .63f); /* there is more: where in the text this is */
-	port_note_quad(offset, room + 10, NOTES_TOP + (short)(at * page / high), 4, page * page / high, 0x4aa0ff, a);
+	port_note_quad(offset, room + 10, NOTES_TOP, 4, page, 0x1c3f70, whole * .63f); /* there is more: where in the text this is */
+	port_note_quad(offset, room + 10, NOTES_TOP + (short)(at * page / high), 4, page * page / high, 0x4aa0ff, whole);
 }
 #undef NS
 /* what has no picture of its own in the game: the titles, set in letters of its other titles, and the television of its split screen
