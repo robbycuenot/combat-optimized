@@ -148,8 +148,6 @@ enum port_option {
 	O_kept_sound_lines,
 	O_kept_ear_filters,
 	O_scene_savings, /* see port/world/scene_savings.h */
-	O_window_savings, /* split screen: 1 every window takes the next buffer of corners, 2 groups before the fog, 4 kept triangle lists, for each
-	                     window */
 	O_program_reuse, /* program_reuse_options.h: 1 corner programs jumped to, 2 places from a table, 4 that there is no light is not sent
 	                    twice */
 	O_kept_ground_tree,
@@ -227,6 +225,8 @@ enum port_option {
 	O_one_screen_1080, /* start only: 1920x1080 with one 16-bit screen buffer, copied to behind the refresh: output.h */
 	O_slow_rate, /* 20 or 15: that many pictures per second as the target, with O_draw_60 = 0. 0: 30 */
 	O_test_pads, /* test: bits 0 to 3 controllers that are only pretended, bits 4 to 7 who gets the first one's buttons: input_xbox.c */
+	O_window_savings, /* split screen: 1 every window takes the next buffer of corners, 2 groups before the fog, 4 kept triangle lists, for each
+	                     window */
 	NUMBER_OF_PORT_OPTIONS
 };
 /* pictures lie between two steps of the game: at 60, and at 20, where every second one falls halfway */
