@@ -1027,7 +1027,7 @@ index 8226f5c92ca1bd460ae161ece264152682464f41..784bf22efeab02066c4ec86f2b4fc085
 +	port_fixed_memory();
 +	{ extern int port_third_buffer_reserve(void); port_texture_pages -= port_third_buffer_reserve(); }
 +	if (port_narrow) port_texture_pages -= ((long)PORT_COLOR_PITCH * PORT_BUFFER_H - (long)(8192 - PORT_DEPTH_PITCH) * PORT_BUFFER_H + 0x3fff) >> 14;
-+	if (PORT_1080 && port_native) port_texture_pages += -32 /* half a megabyte more sound */ + (port_opt[O_two_corner_buffers] ? 12 : 0) + ((port_opt[O_idle_memory] & 3) == 3 ? 26 : 0);	/* what they save goes to the textures */
++	if (PORT_1080 && port_native) port_texture_pages += -32 /* half a megabyte more sound */ + (port_opt[O_two_corner_buffers] ? 12 : 0) + ((port_opt[O_idle_memory] & 3) == 3 ? 26 : 0) + (port_one_screen && !port_opt[O_corner_lists] ? 32 : 0);	/* what they save goes to the textures */
 +	port_texture_pages_kept = port_texture_pages;
  	match_assert("c:\\halo\\SOURCE\\cache\\physical_memory_map.c", 46, (unsigned long)physical_memory_map_globals.game_state_base_address==GAME_STATE_BASE_ADDRESS);
 @@ -48,3 +86,2 @@ void physical_memory_allocate(

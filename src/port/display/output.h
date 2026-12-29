@@ -63,6 +63,7 @@ static void port_choose_mode(D3DPRESENT_PARAMETERS *p)
 		? (port_set[S_shape] ? port_opt[O_narrow_1080] * 3 / 4 : port_opt[O_narrow_1080]) & ~31
 		: 0;
 	port_color16 = port_out_h == 1080 && port_opt[O_narrow_1080] == 16; /* for tests: 1920 dots in 16 bits */
+	if (port_one_screen) port_opt[O_corner_lists] = 0; /* they save the processor work, which here always waits for the chip: 512 KB for textures instead */
 	port_narrow_side = port_set[S_shape] ? 240 : 0; /* 4:3: 1440 dots in the middle, black beside them */
 	port_out_w = port_narrow ? port_narrow : port_screen_w;
 	if (!port_narrow && port_set[S_shape] && port_out_h >= 480 && port_screen_w * 3 > port_out_h * 4)
