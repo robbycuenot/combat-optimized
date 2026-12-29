@@ -2,7 +2,7 @@
 
 Halo: Combat Evolved for the original Xbox, recompiled and optimized: widescreen, higher resolutions and up to 60 frames per second, on the original console.
 
-**Status: test release [0.90.0](https://github.com/robbycuenot/combat-optimized/releases).** So far it has been tested on one console only. Not tried yet: an original hard disk, a console without Project Stellar, and a whole multiplayer match. Split screen was only tried briefly.
+**Status: test release [0.90.1](https://github.com/robbycuenot/combat-optimized/releases).** So far it has been tested on one console only. Not tried yet: an original hard disk, a console without Project Stellar, and a whole multiplayer match. Split screen was only tried briefly.
 
 This is an unofficial project. It is not affiliated with or endorsed by Microsoft, Bungie or Halo Studios. It contains no game files: **you need your own copy of the game**.
 
@@ -35,7 +35,7 @@ Halo: Combat Evolved for Xbox, North America (title 4D530004), build 01.10.12.22
 | Before: 2001, first printing | 2,535,424 bytes | `ed3a8e962351ad6c4b3b620768fb6a0bda658963390252439ea036d5ede3a3ac` |
 | Before: 2002 (Rev 1) | 2,535,424 bytes | `e0eca392e4aa0c174e60329a7a6799de6c1b18292cddb1905e46c20ca2fbfdde` |
 | Before: 2003 (Rev 2) | 2,535,424 bytes | `4094e994243ddeae3f1b478bde6a7ee81498218ccd7c9d7bc2327db547d95aae` |
-| After: 0.90.0 | 5,058,560 bytes | `6d9f26a01815ecbc49e97c925c8bc7d7ad8a4fe15ffbbb832cef8f9d647cef8f` |
+| After: 0.90.1 | 5,062,656 bytes | `dd1545a9974447c3a4ae91286eec29ce9c27f17002d8f0c167503bc4adf18beb` |
 
 The page checks them by itself. To check a file in Windows PowerShell: `Get-FileHash default.xbe`. Versions before 0.87.0 only accept the one of 2003. Discs of other regions are refused for now. If yours is, please open an issue with its SHA-256 (never the file).
 
