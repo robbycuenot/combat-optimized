@@ -161,6 +161,11 @@ for address in range(0x1f1260, 0x1f1290, 4):  # functions the C library calls at
 
 # ---- the head: the original's up to its list of sections, then a new list, counters of shared pages, names
 head = bytearray(old[:number(old, 0x108)])
+# Only here do the printings of the disc differ: signature of the head; date, version and alternate keys of the certificate. The new program
+# needs none of them (its signature could not be right anyway). Empty, it is the same whichever of them it is made from
+certificate = number(old, 0x118) - HEAD
+for at, size in ((4, 256), (certificate + 4, 4), (certificate + 0xac, 4), (certificate + 0xd0, 256)):
+    head[at:at + size] = bytes(size)
 head += bytes(-len(head) % 16)
 list_at = len(head)
 head += bytes(len(out) * LIST_ENTRY)

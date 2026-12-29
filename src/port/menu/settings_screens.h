@@ -775,6 +775,7 @@ static void port_update_say(void)
 		"The connection was cut off. Nothing was changed.\rTry again.", "The update is not signed by this project.\rNothing was changed.",
 		"Your original default.xbe is needed. Put it in\rthe game's folder as default-original.xbe.", "The update is damaged. Nothing was changed.\rTry again later.",
 		"There is not enough memory.\rStart the game again, then try once more.", "The hard drive could not be written.\rIs it full? Nothing was changed.",
+		[WHY_PRINTING] = "This version does not support your printing of\rthe disc yet. Choose 0.87.0 or later.",
 	};
 	char line[200];
 	struct unicode_string_list_string_reference *r = port_list[T_update - PORT_WIDGETS].string_references.address;

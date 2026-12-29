@@ -8,7 +8,7 @@ Where things are in the repository. Which files belong to which subject is also 
 |---|---|
 | [`README.md`](../README.md), [`CHANGELOG.md`](../CHANGELOG.md), [`CONTRIBUTING.md`](../CONTRIBUTING.md), [`CREDITS.md`](../CREDITS.md), [`LICENSE`](../LICENSE) | what it is, what changed, how to work on it, whose work it builds on, AGPL-3.0 |
 | [`build.sh`](../build.sh) | builds the program from your own `default.xbe` |
-| `build/` | `build.py` (compiles), `mkxbe.py` (merges), `libsyms.json` (addresses of the library functions), `halo.profdata` (the compiler's profile), `retail.sha256` (the supported version), `gen/` (replacements for headers) |
+| `build/` | `build.py` (compiles), `mkxbe.py` (merges), `libsyms.json` (addresses of the library functions), `halo.profdata` (the compiler's profile), `retail.sha256` (the supported originals), `gen/` (replacements for headers) |
 | `docs/` | these pages |
 | `patcher/` | the web page, and the script that makes its data |
 | `patches/` | our changes to the decompiled game, one file for each folder below `source/`, and to the headers of OpenCE |

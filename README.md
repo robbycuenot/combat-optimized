@@ -21,21 +21,23 @@ How fast is it? In one heavy battle on "The Silent Cartographer", at 854x480 wit
 ## What you need
 
 - An original Xbox that runs unsigned software, with the game installed on its hard disk.
-- Your own `default.xbe` of the one supported version. The patcher tells you if yours is another one.
+- Your own `default.xbe` from any North American printing of the game. The patcher tells you if yours is another one.
 - For more than the original picture: a component (HD) cable, and 480p or 720p allowed in the dashboard.
 
 It is made to work with an original 8 GB hard disk, at the chip's original speed and without Project Stellar. An original hard disk and a console without Project Stellar have not been tried yet.
 
 ### Supported version
 
-Halo: Combat Evolved for Xbox, build 01.10.12.2276, with the certificate of November 14, 2003 (North America, title 4D530004).
+Halo: Combat Evolved for Xbox, North America (title 4D530004), build 01.10.12.2276. All three printings of the disc work. Their programs differ only in signature, date and version number, their maps are the same, and the patched file is the same too.
 
 | `default.xbe` | Size | SHA-256 |
 |---|---|---|
-| Before: your original | 2,535,424 bytes | `4094e994243ddeae3f1b478bde6a7ee81498218ccd7c9d7bc2327db547d95aae` |
+| Before: 2001, first printing | 2,535,424 bytes | `ed3a8e962351ad6c4b3b620768fb6a0bda658963390252439ea036d5ede3a3ac` |
+| Before: 2002 (Rev 1) | 2,535,424 bytes | `e0eca392e4aa0c174e60329a7a6799de6c1b18292cddb1905e46c20ca2fbfdde` |
+| Before: 2003 (Rev 2) | 2,535,424 bytes | `4094e994243ddeae3f1b478bde6a7ee81498218ccd7c9d7bc2327db547d95aae` |
 | After: 0.86.1 | 5,361,664 bytes | `6f9f162008310d5c12fa31ab2c47143c6e7175c475aed03c0dc315fcc4a79bb0` |
 
-The page checks both by itself. To check a file in Windows PowerShell: `Get-FileHash default.xbe`. Other printings of the disc can have another checksum, and are refused for now. If yours is, please open an issue with its SHA-256 (never the file).
+The page checks them by itself. To check a file in Windows PowerShell: `Get-FileHash default.xbe`. Versions before 0.87.0 only accept the one of 2003. Discs of other regions are refused for now. If yours is, please open an issue with its SHA-256 (never the file).
 
 ## Installing
 

@@ -13,14 +13,14 @@ cd "$(dirname "$0")"
 R=$PWD
 X=$1
 export WORK=${WORK:-$R/work}
-RETAIL=$(cat build/retail.sha256)
 HALO=5dad78f93a4e62cac0c01aa05a33fc6713e088cf
 OPENCE=a693b2156f1e5f4b3dac15b477570649faf0a69f
 NX=29638d0b001f179b73c3513489af10ddc2986216
 
 [ -f "$X" ] || { echo "usage: ./build.sh path/to/default.xbe"; exit 1; }
-[ "$(sha256sum < "$X" | cut -d' ' -f1)" = "$RETAIL" ] || {
-	echo "This default.xbe is not the version this project is made for (sha256 $RETAIL)"
+grep -q "^$(sha256sum < "$X" | cut -d' ' -f1) " build/retail.sha256 || {
+	echo "This default.xbe is not one of the versions this project is made for (sha256):"
+	cat build/retail.sha256
 	exit 1
 }
 X=$(realpath "$X")

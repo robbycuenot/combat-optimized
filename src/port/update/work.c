@@ -259,7 +259,7 @@ static unsigned char *original(struct update const *u)
 	static char const *const names[] = { "default-original.xbe", "default.xbe" };
 	unsigned char *p = update_new(u->from_size + 1), sha[32];
 	file_name f;
-	int i;
+	int i, k, why = WHY_ORIGINAL;
 	if (!p) return failed(WHY_MEMORY), (unsigned char *)0;
 	for (i = 0; i < 2; i++)
 	{
@@ -268,10 +268,12 @@ static unsigned char *original(struct update const *u)
 		if (h) NtClose(h);
 		if (n != (int)u->from_size) continue;
 		sha_of(p, n, sha);
-		if (!memcmp(sha, u->from_sha, 32)) return p;
+		if (update_from(u, sha)) return p;
+		for (k = 0; k < port_update_count; k++) /* another printing of the disc, which versions before 0.87.0 do not know */
+			if (g_choice[k].head && update_from(&g_choice[k].u, sha)) why = WHY_PRINTING;
 	}
 	update_free(p);
-	failed(WHY_ORIGINAL);
+	failed(why);
 	return 0;
 }
 static int store(unsigned char const *p, struct update const *u)

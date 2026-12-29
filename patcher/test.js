@@ -1,4 +1,4 @@
-// node test.js patch-data.js original.xbe expected.xbe
+// node test.js patch-data.js original.xbe expected.xbe [another printing's original.xbe...]
 const fs = require('fs');
 const assert = require('assert');
 globalThis.window = globalThis;
@@ -13,6 +13,12 @@ const { PATCH, CombatPatch: { run } } = window;
 	const r = await run(PATCH, from);
 	assert(r.ok && Buffer.compare(Buffer.from(r.bytes), to) === 0);
 	console.log('right file: result identical');
+
+	for (const f of process.argv.slice(5)) {
+		const o = await run(PATCH, fs.readFileSync(f));
+		assert(o.ok && o.sha !== r.sha && Buffer.compare(Buffer.from(o.bytes), to) === 0);
+		console.log('another printing: result identical');
+	}
 
 	assert.equal((await run(PATCH, to)).why, 'patched');
 	console.log('already patched: told so');

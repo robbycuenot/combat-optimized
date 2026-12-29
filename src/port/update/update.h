@@ -27,7 +27,8 @@ enum { /* port_update_why */
 	WHY_DRIVE,
 	WHY_BUSY,
 	WHY_CLOSED,
-	WHY_REFUSED
+	WHY_REFUSED,
+	WHY_PRINTING /* the original is of a printing this version does not know */
 };
 extern int volatile port_update_state, port_update_why, port_update_done /* of 1000 */, port_update_stop;
 extern int volatile port_update_go; /* the player wants this one of the list, counted from 1 */

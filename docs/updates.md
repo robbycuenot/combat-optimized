@@ -19,9 +19,10 @@ Every file is written under another name, read again and compared before it gets
 | No newer version | "You have the newest version". An older one is installed only when the player chooses it |
 | Download damaged or cut off, wrong certificate, silent server | said, nothing is changed |
 | Original missing or another version | said before the download |
+| Original of a printing the chosen version does not know (before 0.87.0) | said before the download, with the version to choose |
 | The result differs from what was signed | thrown away |
 
-Two locks: HTTPS (the page's certificate must come from Let's Encrypt), and our own signature (RSA, 3072 bits, SHA-256) over the version and the digests of the original, the patch and the result. The dates of certificates are not checked, because a console whose clock ran out thinks it is 2000.
+Two locks: HTTPS (the page's certificate must come from Let's Encrypt), and our own signature (RSA, 3072 bits, SHA-256) over the version and the digests of the originals it can be made from, the patch and the result. The dates of certificates are not checked, because a console whose clock ran out thinks it is 2000.
 
 ## How it is built in
 

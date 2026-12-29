@@ -2,6 +2,12 @@
 
 Releases are numbered 0.x.0 while this is being tested; x is the number of the build. The game shows this number under SETTINGS, ABOUT; up to 0.83.1 it showed r83 for 0.83.0. A release that only repairs one counts up the last number (r83.1 is 0.83.1). 0.83.0 is described in comparison with the original game. Details and measurements are in [docs/overview.md](docs/overview.md).
 
+## 0.87.0 (test release)
+
+### New
+
+- All three North American printings of the disc can be used: 2001, 2002 (Rev 1) and 2003 (Rev 2). Until now only the last one was accepted. The game on them is the same, and so is the patched file. The updater in the game accepts them too, for versions from this one on.
+
 ## 0.86.1 (test release)
 
 ### Fixed

@@ -41,6 +41,7 @@ else:
     data = base64.b64decode(p['data']); ops = gzip.decompress(data); major, minor, repair = map(int, p['version'].split('.')); build = minor * 100 + repair # PORT_BUILD in src/port/system/version.h
     assert major == 0 and repair < 100
     facts = b'COU1' + struct.pack('<II20s4I', 1, build, p['version'].encode()[:19], p['from_size'], p['to_size'], len(data), len(ops)) + bytes.fromhex(p['from_sha256']) + bytes.fromhex(p['to_sha256']) + hashlib.sha256(data).digest()
+    also = p.get('from_also', []); assert len(also) <= 3; facts += b''.join(map(bytes.fromhex, also)) # other printings that give the same file
     facts = facts.ljust(256, b'\0')
     open(sys.argv[4], 'wb').write(facts + key.sign(facts, padding.PKCS1v15(), hashes.SHA256()) + data)
     print(p['version'], 'build', build, 256 + 384 + len(data), 'bytes')

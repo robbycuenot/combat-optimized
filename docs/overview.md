@@ -178,8 +178,8 @@ Small differences that come from optimizations: [Known limits of world drawing](
 - **One console.** Everything was tested and measured on one console, with Project Stellar installed. Other consoles, an original hard drive, and a console without Stellar have not been tried.
 - **System link has not been tested yet.** With the original game on the other console, the different rounding of the arithmetic could matter. Reports are welcome. [Details](simulation-and-timing.md#the-same-as-the-original-program)
 - **Not bit for bit the original's run.** The rules are the same, but the same inputs lead to another run of a battle after a while. [Details](simulation-and-timing.md#2-is-it-still-the-same-game)
-- **Multiplayer maps, split screen and languages other than the one supported version's** were not tested as a whole.
-- **One version of the game.** The patcher and the build accept one `default.xbe` only. [Details](build-and-patcher.md#safety)
+- **Multiplayer maps, split screen and languages other than English** were not tested as a whole.
+- **North American discs only.** The patcher and the build accept the `default.xbe` of the three North American printings. Those of other regions have not been looked at. [Details](build-and-patcher.md#safety)
 - **Short jumps.** An object moved by less than 5 units in one step is drawn once halfway. [Details](simulation-and-timing.md#known-limits)
 - **Hidden models.** A wall that is solid but not drawn would hide the models behind it. None is known. [Details](world-drawing.md#leaving-out-hidden-models)
 - **The film file stays** when ENHANCED INTRO goes back to OFF. [Details](display.md#11-known-limits)
