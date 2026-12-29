@@ -1207,7 +1207,7 @@ index 3e3a6509a6df372d387e291a83d98aa51302b194..5f76888991848a2b725fe5ebd4a6cfad
 +		if (unseen_dots) unseen_window(0, 0, PORT_OUT_W - 1, PORT_OUT_H - 1);
  		SetTextureStageStateSmart(0, D3DTSS_ALPHAKILL, D3DTALPHAKILL_DISABLE);
 diff --git a/source/rasterizer/xbox/rasterizer_xbox_environment.c b/source/rasterizer/xbox/rasterizer_xbox_environment.c
-index 3a9e8058b9a241ee4d15df9991b6bc8e4ccff34d..42bf1f5c890ae67eca3988ecc4abdcb13c4127b3 100644
+index 3a9e8058b9a241ee4d15df9991b6bc8e4ccff34d..d4e49b0b601282c74744a6d04fbaf31481c8aff7 100644
 --- a/source/rasterizer/xbox/rasterizer_xbox_environment.c
 +++ b/source/rasterizer/xbox/rasterizer_xbox_environment.c
 @@ -18,2 +18,3 @@ RASTERIZER_XBOX_ENVIRONMENT.C
@@ -1615,16 +1615,13 @@ index 3a9e8058b9a241ee4d15df9991b6bc8e4ccff34d..42bf1f5c890ae67eca3988ecc4abdcb1
  		short reflection_type;
 +		boolean mirror;		/* INEXACT where bumps are steep: the direction of the reflection as it is on a flat wall, and how it turns with the bump, are worked out in the corners. The chip needs far longer to do it in every dot */
  
-@@ -2010,2 +2239,4 @@ void _rasterizer_environment_reflection_draw(
- 			rasterizer_set_vertex_shader_permutation(_vertex_shader_environment_reflection_flat, vertex_buffer->type, reflection_type);
-+			mirror = reflection_type == _shader_environment_reflection_type_bumped && port_opt[O_flat_mirrors];
-+			if (mirror) rasterizer_set_vertex_shader(_vertex_shader_environment_vectors_debug5);	/* holds port/world/mirror_program.h */
+@@ -2009,3 +2238,5 @@ void _rasterizer_environment_reflection_draw(
  
-@@ -2014,3 +2245,3 @@ void _rasterizer_environment_reflection_draw(
- 				{
--					{shader_environment->environment.diffuse.runtime_bump_map_scale.i, shader_environment->environment.diffuse.runtime_bump_map_scale.j, RASTERIZER_TARGET_RENDER_SECONDARY_WIDTH, RASTERIZER_TARGET_RENDER_SECONDARY_HEIGHT},
-+					{shader_environment->environment.diffuse.runtime_bump_map_scale.i, shader_environment->environment.diffuse.runtime_bump_map_scale.j, mirror ? .5f : RASTERIZER_TARGET_RENDER_SECONDARY_WIDTH, RASTERIZER_TARGET_RENDER_SECONDARY_HEIGHT},
- 					{1.f, 0.f, 0.f, 0.f},
+-			rasterizer_set_vertex_shader_permutation(_vertex_shader_environment_reflection_flat, vertex_buffer->type, reflection_type);
++			mirror = reflection_type == _shader_environment_reflection_type_bumped && port_opt[O_flat_mirrors];
++			if (mirror) rasterizer_set_vertex_shader_permutation(_vertex_shader_environment_vectors_debug0, vertex_buffer->type, 5);	/* holds port/world/mirror_program.h */
++			else rasterizer_set_vertex_shader_permutation(_vertex_shader_environment_reflection_flat, vertex_buffer->type, reflection_type);
+ 
 @@ -2030,3 +2261,4 @@ void _rasterizer_environment_reflection_draw(
  
 -			memset(&pixel_shader, 0, sizeof(pixel_shader));
