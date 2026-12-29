@@ -20,8 +20,34 @@
 		show('Loading…', 'Loading…');
 		try { const p = await load(); show(CombatPatch.known(p).join('\n'), p.to_sha256); } catch { show('Could not be loaded. Close and open this again.', ''); }
 	};
+	// notes.js: the release notes, made by notes.py when the page is published: words with a few kinds of formatting, never HTML
+	const tags = { b: 'strong', i: 'em', c: 'code', s: 's' };
+	const span = s => {
+		if (typeof s === 'string') return s;
+		let e = s[1];
+		for (const k of [...s[0]].reverse()) {
+			let o;
+			if (k === 'a') { if (!/^https:\/\//.test(s[2])) continue; o = document.createElement('a'); o.href = s[2]; } else if (tags[k]) o = document.createElement(tags[k]); else continue;
+			o.append(e); e = o;
+		}
+		return e;
+	};
+	const notes = v => {
+		const n = (window.NOTES || []).find(n => n.version === v), box = $('notes'); let list;
+		$('news').hidden = !n; $('newsof').textContent = v; box.textContent = '';
+		for (const [kind, depth, spans] of n ? n.blocks : []) {
+			const item = kind === 'li' || kind === 'n', e = document.createElement(item ? 'li' : kind === 'h' ? 'h2' : kind === 'pre' ? 'pre' : 'p');
+			if (depth) e.className = 'in' + depth;
+			if (kind === 'n') e.classList.add('n');
+			e.append(...spans.map(span));
+			if (!item) { list = null; box.append(e); continue; }
+			if (!list) box.append(list = document.createElement('ul'));
+			list.append(e);
+		}
+	};
 	const choose = v => {
 		chosen = v; $('version').textContent = v && ' ' + v; $('old').textContent = v === versions[0] ? '' : 'Older. The newest is ' + versions[0] + '.';
+		notes(v);
 		if ($('sums').open) sums();
 	};
 	// counts visits and finished patches without cookies; nothing of the file is sent. Only on the real page, not in copies of it

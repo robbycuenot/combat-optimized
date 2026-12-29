@@ -148,3 +148,14 @@ To update, patch the **original** file again. A file made by an earlier release 
 - Microsoft SDK files
 
 `.gitignore` covers XBE, map, EXE, ISO, BIN and object files, the standard work folder and `patch-data.js`. A work folder with another name inside the repository is **not** covered.
+
+## Release notes
+
+The text of each GitHub release is also shown on the page (`notes.js`) and prepared for the updater in the game (`notes.bin`). `patcher/notes.py`
+makes both when the page is published. GitHub turns the Markdown into HTML; the script takes only the words and a few kinds of
+formatting from it (headings, lists, bold, code, links), so nothing in a release can put HTML into the page. Tables are left out.
+Everything from "To get it" on is left out too, since each release explains there how to install it.
+
+For the game the text becomes plain ASCII: emojis are dropped, accents and special signs are written another way, struck out words
+are removed. A version has 2 KB. Check with `python3 patcher/notes_test.py`. If this step fails, the page is still published, without notes.
+After changing the text of a release, run the workflow "page" again.
