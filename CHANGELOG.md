@@ -6,7 +6,7 @@ Releases are numbered 0.x.0 while this is being tested; x is the number of the b
 
 ### Fixed
 
-- Skipping a cutscene could start it again, without its music, for example the jail break on The Truth and Reconciliation. It happened when the level asked for a checkpoint during the scene: that took the place of the one the skip goes back to. Such a checkpoint now waits until the scene is over. The original game has the same fault.
+- Skipping a cutscene could start it again, without its music, for example the jail break on The Truth and Reconciliation. It happened when the level asked for a checkpoint during the scene: that took the place of the one the skip goes back to. Such a checkpoint now waits until the scene is over. From its code, the original game does the same.
 
 ## 0.86.0 (test release)
 
