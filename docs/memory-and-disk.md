@@ -13,7 +13,7 @@ Paths beginning with `port/` are our own code, in `src/port/` of this repository
 | Game state | 3,348 KB at 0x80061000 | everything a checkpoint saves; address and layout as in the original |
 | Level block | 22 MB at 0x803A6000 | tags (all data of the level), and at its end one level section, the part the player is in |
 | Texture cache | 22 MB in the original | smaller here at high resolutions, see below |
-| Sound cache | 4 MB | as in the original (2.5 MB at 1080 lines, test build only) |
+| Sound cache | 4 MB | as in the original (2.5 MB at 1080 lines) |
 | Picture buffers | depends on the resolution | two or three pictures and one depth buffer |
 
 The state and the level block must lie at these addresses, because the map files and saved games contain addresses. They are therefore taken first, before Direct3D starts (`port_fixed_memory` in `source/cache/physical_memory_map.c`). When they were taken later, with 1920x1080 buffers, something small was in their way in about half of all starts.

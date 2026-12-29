@@ -16,7 +16,7 @@ The display settings set these when the game starts and when the player changes 
 |---|---|---|
 | `O_frame_counter` | 1 | 0 off, 1 counter, 2 more lines (test build); set by FRAME COUNTER, for players 0 |
 | `O_block_phases` | 0 | phases always shaded once per 2x2 dots; set by DETAIL |
-| `O_draw_60` | 1 | 60 pictures a second as the target |
+| `O_draw_60` | 1 | 60 pictures per second as the target |
 | `O_slow_rate` | 0 | 20 or 15: that target instead of 30, when `O_draw_60` is 0. At 20, objects are drawn between two steps as at 60 |
 | `O_dynamic_detail` | 0 | coarser shading when a picture would be late |
 | `O_gpu_clock` | 32 | multiplier of the chip's clock: 28 is 233 MHz, 32 is 266. The settings set it at the start, for players to 28 |
@@ -148,8 +148,8 @@ In the program but not in use. Do not switch one on without testing it: some cha
 | `O_test_faded_sprites` | 0 | faded and empty sprites as empty boxes; `O_sprites_out_of_view` does more |
 | `O_merged_wall_passes` | 0 | finds walls whose passes can be joined |
 | `O_sprite_outlines` | 0 | sprites cut along their outline |
-| `O_sound_sources_30` | 0 | playing sounds follow their source 30 times a second |
-| `O_sound_manager_30` | 0 | sound manager 30 times a second |
+| `O_sound_sources_30` | 0 | playing sounds follow their source 30 times per second |
+| `O_sound_manager_30` | 0 | sound manager 30 times per second |
 | `O_depth_placement` | 0 | other place of the depth buffer in the memory banks |
 | `O_joined_blips` | 0 | motion sensor marks in one draw |
 | `O_model_strips` | 0 | unseen runs of models left out; 2 and 3 to measure |

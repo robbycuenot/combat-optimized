@@ -3,7 +3,7 @@
 One line for each change. The last column leads to the full description.
 
 - **Same result?** *Exact*: the picture or the state of the game is meant to be the same, and was compared with our own first build where a comparison is described. *Agreed*: different on purpose. *Nearly*: a small known difference, described in the details.
-- **Gain** is given only if it was measured for this change. "–" means not measured separately. "fps" are pictures a second in one fixed battle on the level b30 ("The Silent Cartographer") with the graphics chip at 266 MHz, on earlier builds. Gains do not add up. Everything was measured on one console. All changes from 0.83.0 to 0.84.0 together: 56.95 to 58.28 fps in that battle, at 854x480 with full detail; processor time 15.40 to 14.13 ms and chip time 14.35 to 13.94 ms per picture.
+- **Gain** is given only if it was measured for this change. "–" means not measured separately. "fps" are pictures per second in one fixed battle on the level b30 ("The Silent Cartographer") with the graphics chip at 266 MHz, on earlier builds. Gains do not add up. Everything was measured on one console. All changes from 0.83.0 to 0.84.0 together: 56.95 to 58.28 fps in that battle, at 854x480 with full detail; processor time 15.40 to 14.13 ms and chip time 14.35 to 13.94 ms per picture.
 - **Option** is the entry that switches the change, see [options.md](options.md). "–" means always on.
 - Paths beginning with `port/` are in `src/port/`; paths beginning with `source/` are the decompiled game.
 
@@ -12,13 +12,13 @@ One line for each change. The last column leads to the full description.
 | Subject | What the original did | What we do | Same result? | Gain | Option | Files | Details |
 |---|---|---|---|---|---|---|---|
 | Resolution and shape | 640x480 | 854x480, 960x540, 1280x720, in 16:9 or 4:3, every dot drawn | Agreed | – | menu | `port/display/output.h`, `port/menu/display_settings.c` | [details](display.md#2-modes) |
-| 60 pictures | One picture for each of the 30 steps a second | Up to 60 pictures; objects are drawn between the last two steps, the steps stay 30 | Agreed (picture); steps unchanged | – | `O_draw_60` | `port/display/interpolation.h`, `source/main/main.c` | [details](simulation-and-timing.md#1-60-pictures-30-steps) |
-| Counters per turn of the loop | Weapon exchange, automatic checkpoint and levelling of the view counted turns of the loop | They count time | Exact at 30 | 29.9 counts a second at 60 pictures, 30.0 at 30 | – | `source/game/player_control.c`, `source/main/main.c` | [details](simulation-and-timing.md#counters-per-turn-of-the-loop) |
-| Clock | Took 60 refreshes a second for granted | Measures whether it is 60 or 30 | Exact at 60 | – | – | `port/system/frame.c` | [details](simulation-and-timing.md#the-clock) |
+| 60 pictures | One picture for each of the 30 steps per second | Up to 60 pictures; objects are drawn between the last two steps, the steps stay 30 | Agreed (picture); steps unchanged | – | `O_draw_60` | `port/display/interpolation.h`, `source/main/main.c` | [details](simulation-and-timing.md#1-60-pictures-30-steps) |
+| Counters per turn of the loop | Weapon exchange, automatic checkpoint and levelling of the view counted turns of the loop | They count time | Exact at 30 | 29.9 counts per second at 60 pictures, 30.0 at 30 | – | `source/game/player_control.c`, `source/main/main.c` | [details](simulation-and-timing.md#counters-per-turn-of-the-loop) |
+| Clock | Took 60 refreshes per second for granted | Measures whether it is 60 or 30 | Exact at 60 | – | – | `port/system/frame.c` | [details](simulation-and-timing.md#the-clock) |
 | Third screen buffer | Two buffers: a late picture waits and the chip stands still | A third one, at 720 lines taken from texture memory | Exact | 32.3 to 38.6 fps at 720 lines, with the memory savings it needs | `O_third_buffer`, `O_two_corner_buffers` | `port/display/third_buffer.h` | [details](display.md#3-showing-the-picture) |
 | Rare lockup | – (seen in our program) | Line length and address of the drawing surface are sent twice after a change | Exact | 5000 pictures before a stop, 19000 without one, in a stress test | – | `port/display/output.h` | [details](world-drawing.md#1-preventing-a-rare-lockup) |
 | Coarser shading | – | DETAIL: some drawing steps shaded once for 2x2 dots, when needed or always | Agreed, off by default | 26.25 to 21.06 ms of chip time in one picture (transparent things) | `O_dynamic_detail`, `O_block_phases` | `port/display/output.h`, `port/system/frame.c` | [details](world-drawing.md#2-detail-settings-shading-in-2x2-blocks) |
-| Loading screen | Slept 16 ms, then waited for the screen too: 36 to 40 pictures a second | 60 pictures a second, animation at its old pace | Agreed | 1257 of 1258 pictures on time | `O_draw_60` | `source/interface/progress_bar.c` | [details](display.md#7-loading-screen) |
+| Loading screen | Slept 16 ms, then waited for the screen too: 36 to 40 pictures per second | 60 pictures per second, animation at its old pace | Agreed | 1257 of 1258 pictures on time | `O_draw_60` | `source/interface/progress_bar.c` | [details](display.md#7-loading-screen) |
 | Start of the loading screen | Stood still .33 to .38 s while sounds faded | The fade goes on during the loading screen | Agreed | .04 to .13 s | – | `source/sound/sound_manager.c` | [details](display.md#7-loading-screen) |
 | Shadow pictures | Picture and blurred copy in the same memory bank | In different banks, 480 lines only | Exact | .02 to .06 ms of chip time | `O_shadow_placement` | `port/display/buffer_placement.h` | [details](world-drawing.md#shadow-pictures-in-faster-memory-places) |
 
@@ -156,7 +156,7 @@ One line for each change. The last column leads to the full description.
 
 | Subject | What the original did | What we do | Same result? | Gain | Option | Files | Details |
 |---|---|---|---|---|---|---|---|
-| Enhanced intro | 640x480 at 30 a second | If wanted, made again on the console: 1280x960 at 60 | Agreed, off by default | – | menu | `port/film/film_make.c`, `port/film/film_play.c` | [details](display.md#10-the-enhanced-intro-film) |
+| Enhanced intro | 640x480 at 30 per second | If wanted, made again on the console: 1280x960 at 60 | Agreed, off by default | – | menu | `port/film/film_make.c`, `port/film/film_play.c` | [details](display.md#10-the-enhanced-intro-film) |
 | Late controller | Connecting one stopped the film | The film goes on | Agreed | – | – | `source/bink/bink_playback.c` | [details](display.md#playing-it) |
 
 ## Agreed differences
@@ -186,7 +186,7 @@ Small differences that come from optimizations: [Known limits of world drawing](
 - **0.83.0 restarts the console** when more than 768 lens flares are in view: in the hangar of the first level's opening film and at the end of the final drive. Fixed in 0.83.1. [Details](memory-and-disk.md#large-pages-o_large_pages-default-1)
 - **0.83.0 can also restart the console in the multiplayer lobby** while it waits for players: a message sent every 5 seconds was read into a place that is 2 bytes too short. The original game has the same mistake, but there it does no harm. Fixed in 0.83.1, without changing what is sent. **File:** `source/networking/network_messages.h`.
 - **1280x720 does not hold 60** in heavy scenes. 854x480 is the recommended resolution, and even there heavy battles fall below 60.
-- **1080 lines** exist only in the test build. There is too little memory for textures, and a change of level can hang.
+- **1080 lines** are experimental: often about 15 pictures per second, less in heavy scenes, and the game itself slows down below 15. [Details](display.md#2-modes)
 
 ## Tried and dropped
 
@@ -199,7 +199,7 @@ So that nobody has to try them again without a new idea:
 | Remembering the answers of sphere tests | No gain |
 | Pieces of models outside the view | .9 % slower |
 | Testing for shadows before the model is drawn | Between .2 % faster and .5 % slower |
-| Another order of triangles in models | .2 % more pictures a second, for 1.44 times the memory for corner numbers |
+| Another order of triangles in models | .2 % more pictures per second, for 1.44 times the memory for corner numbers |
 | Cutting sprites at the edge of the picture | .39 ms more |
 | Sprites cut along their outline (`O_sprite_outlines`) | No gain; still there, off |
 | Shorter lightmap and wall shaders (`O_short_lightmap_shader`, `O_short_wall_shader`) | No gain; still there, off |

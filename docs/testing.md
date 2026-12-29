@@ -8,7 +8,7 @@ What there is to check a change with, and what to run. Everything so far was run
 
 `PORT_IP` is the address the console shall use for the debug link, with commas. Without it the link has no address. **Never give a test build to anyone**: whoever is in the same network can read and write the console's memory.
 
-It has, beyond the player build: the debug link, options that can be changed while the game runs, the benchmark player, more lines in the frame counter, and 1080 lines in the menu. It starts with other settings (720 lines, faster clock).
+It has, beyond the player build: the debug link, options that can be changed while the game runs, the benchmark player, and more lines in the frame counter. It starts with other settings (720 lines, faster clock).
 
 ## The debug link
 
@@ -42,7 +42,7 @@ After each step a sum over the places, health and shields of all objects is note
 
 When comparing speed:
 
-- Compare pictures a second over the whole run, not single pictures. Runs of the same build differ by about .3 pictures a second.
+- Compare pictures per second over the whole run, not single pictures. Runs of the same build differ by about .3 pictures per second.
 - Compare builds with the same settings and the same clock.
 - The benchmark shows late pictures at once and has tearing. The game never does (`O_present_at_once`).
 - **Frozen moments** are better for small differences in chip time: with the game's speed set to 0 (`w`, field `speed` of `game_time_globals`) the same picture is drawn hundreds of times.

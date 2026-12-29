@@ -15,7 +15,7 @@
 #define PORT_OUT_W port_out_w /* chosen at the start: display_settings.c */
 #define PORT_OUT_H port_out_h
 #endif
-/* 1920x1080: the console's interlaced mode, which Stellar ("Force 1080p30") sends as 30 whole pictures a second. 16-bit colour, less sound
+/* 1920x1080: the console's interlaced mode, which Stellar ("Force 1080p30") sends as 30 whole pictures per second. 16-bit colour, less sound
    and fewer textures kept, or it does not fit */
 #define PORT_1080 (PORT_OUT_H == 1080)
 extern int port_narrow; /* 1920x1080 in 16:9: drawn into a picture of our own, so many dots wide, and stretched to the screen at the end */

@@ -36,7 +36,7 @@
 - `port/...` is our own code, in `src/port/...` of this repository.
 - `source/...` is the decompiled game. It is not in this repository. After a build it is in `work/halo/source/...`.
 - `O_...` is an [option](options.md).
-- **Step** is one of the 30 turns a second of the game's simulation. **Picture** is one image on the screen.
+- **Step** is one of the 30 turns per second of the game's simulation. **Picture** is one image on the screen.
 - **KB** and **MB** are based on 1024.
 - **Lines** is the height of the picture: 480, 540 or 720.
 - Levels are named after their map files. b30 is "The Silent Cartographer".

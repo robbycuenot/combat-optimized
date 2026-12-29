@@ -74,7 +74,7 @@ void port_wait_log_note(int kind, unsigned start, unsigned bytes, unsigned what)
 	}
 	wait_log_row(kind, us, bytes, what, flags, g_phase);
 }
-/* a picture that took over 25 ms and half as long again as they do now (at 30 a second 33 ms are ordinary) */
+/* a picture that took over 25 ms and half as long again as they do now (at 30 per second 33 ms are ordinary) */
 static void wait_log_picture(u32 us, u32 const *cpu)
 {
 	static u32 usual = 16700;

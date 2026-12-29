@@ -22,7 +22,7 @@ The main loop read the controllers, ran the steps that were due, moved the camer
 
 ### What we do
 
-The main loop runs once per refresh, up to 60 times a second. The simulation still runs 30 steps per second. Usually every second turn of the loop runs a step.
+The main loop runs once per refresh, up to 60 times per second. The simulation still runs 30 steps per second. Usually every second turn of the loop runs a step.
 
 A turn of the loop (`main_loop` in `source/main/main.c`):
 
@@ -58,7 +58,9 @@ The kept poses are dropped when a level starts, when a checkpoint is loaded and 
 
 The mixing changes memory of the game for the time of a picture. Two tables of poses change places each step, so that a pose is copied only once.
 
-**Option:** `O_draw_60`. The player's choice of 30 pictures turns it off. The main loop then runs 30 times a second and nothing is mixed.
+**Option:** `O_draw_60`. The player's choice of 30 pictures turns it off. The main loop then runs 30 times per second and nothing is mixed.
+
+**15 and 20 pictures per second:** `O_slow_rate`. The loop waits for 4 or 3 refreshes (at 1080 lines 2 of the 30). The game keeps its 30 steps: at 15 every picture has two, at 20 one or two in turn, and every second picture is mixed halfway as at 60. For places where 30 cannot be held, an even slower rate looks steadier than a changing one. The controls answer later.
 
 **Memory:** two tables of 96 KB, 40 KB for mixed bones, and about 60 KB of lists.
 
@@ -76,7 +78,7 @@ Some things in the original are counted once per turn of the main loop, not per 
 - the tests that must pass before an automatic checkpoint,
 - the levelling of the view while walking, and the limits of looking up and down that change with it.
 
-A turn of the loop counts as the part of 1/30 s that has gone by, and never as more than one. Measured on the console: 29.9 counts a second at 60 pictures and 30.0 at 30. Files: `source/game/player_control.c`, `source/main/main.c`.
+A turn of the loop counts as the part of 1/30 s that has gone by, and never as more than one. Measured on the console: 29.9 counts per second at 60 pictures and 30.0 at 30. Files: `source/game/player_control.c`, `source/main/main.c`.
 
 ### Sounds
 

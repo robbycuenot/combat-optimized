@@ -152,7 +152,7 @@ static u32 g_film_start;
 static int g_film_first;
 #define FILM_NAME "\\intro.film"
 enum { FILM_RESERVED = 200000000 }; /* bytes, more than it needs */
-/* 0 nothing of use, 1 a part of the film's own pictures, 2 all of those: 30 a second, 3 everything */
+/* 0 nothing of use, 1 a part of the film's own pictures, 2 all of those: 30 per second, 3 everything */
 static int film_head(struct film_file_head *d)
 {
 	void *h = file(FILM_NAME, FILE_READ);

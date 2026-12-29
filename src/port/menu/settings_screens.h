@@ -180,15 +180,8 @@ static char const *const port_text_version[] = { "COMBAT-OPTIMIZED",
 static char const *const port_text_labels[] = {
 	"RESOLUTION:", "SHAPE:", "FRAME COUNTER:", "TARGET FRAME RATE:", "DETAIL:", "SMOKE:", "GRAPHICS CHIP:", "ENHANCED INTRO:", NULL
 };
-#ifdef PORT_PLAYER /* 1080 lines are not offered yet: too little memory is left for textures, and a change of level can hang */
-#define PORT_WITH_1080(...)
-#define PORT_IS_1080(choice) 0
-enum { PORT_SIZES = 3 };
-#else
-#define PORT_WITH_1080(...) __VA_ARGS__
 #define PORT_IS_1080(choice) ((choice) == 0)
 enum { PORT_SIZES = 4 };
-#endif
 /* the same words in the settings and in the setup */
 #define PORT_TEXT_720 "Note: lock to 30FPS for\rthe most consistent gameplay experience."
 #define PORT_TEXT_540 "Perfect integer scaling for 1080p / 4K TVs."
@@ -197,7 +190,8 @@ enum { PORT_SIZES = 4 };
 	"The film before the menu, as it always was.", \
 		"Frame-interpolated and upscaled\rintro video.",
 static char const *const port_text_help[] = {
-	PORT_WITH_1080("Very sharp but slow: up to 30 frames per second.\rFor Stellar, with its Force 1080p30 setting on.", ) PORT_TEXT_720,
+	"Experimental. For Stellar, with Force 1080p30 on.\rOften about 15 FPS, and busy scenes run in\rslow motion. 720P or 480P is better for playing.",
+	PORT_TEXT_720,
 	PORT_TEXT_540, PORT_TEXT_480, "Widescreen.",
 	"Widescreen output resolution with\r4:3 internal rendering and pillarboxing.",
 	"Direct 4:3 output. May require display\radjustment on modern TVs to prevent stretching.", "No frame counter.",
@@ -213,7 +207,7 @@ static char const *const port_text_ask[] = { "The game must restart\rto make thi
 static char const *const port_text_hint[] = {
 	"No picture after that? Hold BACK and press the right stick in\rfor 5 seconds to reset these settings.", NULL
 };
-static char const *const port_text_choice[PORT_ROWS][6] = { { PORT_WITH_1080("1080P", ) "720P", "540P", "480P", NULL },
+static char const *const port_text_choice[PORT_ROWS][6] = { { "1080P", "720P", "540P", "480P", NULL },
 	{ "16:9", "4:3 BARS", "4:3 DIRECT", NULL }, { "OFF", "ON", NULL }, { "15 FPS", "20 FPS", "30 FPS", "60 FPS", NULL }, { "FULL", "DYNAMIC", "REDUCED", NULL },
 	{ "FULL", "LIGHT", NULL }, { "233 MHZ", "266 MHZ", NULL }, { "OFF", "ON", NULL } };
 
@@ -246,7 +240,7 @@ static short const port_setup_sizes[3] = { 1, 2, 0 }; /* the rows, as numbers of
 
 /* the rows are the settings in their order; only the sizes are listed from large to small: 1080, 720, 540, 480 */
 enum { PORT_ROW_FILM = 7 }; /* the only row whose setting has another number */
-static short const port_sizes[PORT_SIZES] = { PORT_WITH_1080(3, ) 0, 2, 1 };
+static short const port_sizes[PORT_SIZES] = { 3, 0, 2, 1 };
 static short const port_rates[4] = { 3, 2, 0, 1 }; /* 15, 20, 30, 60: the file had 0 for 30 and 1 for 60 before there were more */
 static short port_choice_get(short row)
 {
@@ -599,7 +593,7 @@ static void port_screens_make(void)
 	else
 		port_log("!settings screens: a piece is missing, menu left as it was");
 }
-/* 1080P is sent 30 times a second: only 15 and 30 come out even. What was chosen for the other resolutions is kept (20 runs as 15, 60 as 30),
+/* 1080P is sent 30 times per second: only 15 and 30 come out even. What was chosen for the other resolutions is kept (20 runs as 15, 60 as 30),
    and comes back with them. port_rate_wish: the place in the whole list */
 enum { PORT_ROW_RATE = 3, PORT_HELP_1080 = 22 };
 static short port_rate_wish;
@@ -1509,7 +1503,7 @@ static void port_setup_frame(void)
 		port_first_start_start(0, NULL);
 	if (port_first_start_state == 1)
 		Sleep(port_first_start_film ? 60 : 27); /* the game waits for the next picture in a loop, and the work of lower priority would never
-		                                           have its turn: 30 pictures a second and the rest for the work */
+		                                           have its turn: 30 pictures per second and the rest for the work */
 	if (port_first_start_state < 2)
 	{
 		since = widget_globals.current_system_milliseconds;

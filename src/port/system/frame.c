@@ -46,7 +46,7 @@ void port_processor_measure(void)
 	if (n < 700 || n > 770) port_mhz = n < 300 ? 733 : n;
 	port_event('I', "system.processor", 0, "mhz=%d", n);
 }
-/* The game keeps its time by counting refreshes of the screen, 60 a second. 1920x1080 progressive has 30. Measured, over half a second to
+/* The game keeps its time by counting refreshes of the screen, 60 per second. 1920x1080 progressive has 30. Measured, over half a second to
    two; changed when two in a row say so. By the kernel's milliseconds: by the processor's clocks one of 1000 MHz or more gave 30 for 60,
    and the game ran twice as fast */
 int port_refresh = 60;
@@ -61,7 +61,7 @@ void port_refresh_measure(long count)
 	if (since && t < 2000)
 	{
 		n = (count - from) * 1000 < (long)t * 45 ? 30 : 60;
-		if (n == last && n != port_refresh) port_log("the screen takes %d pictures a second", n);
+		if (n == last && n != port_refresh) port_log("the screen takes %d pictures per second", n);
 		if (n == last) port_refresh = n;
 		last = n;
 	}

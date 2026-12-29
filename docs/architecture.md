@@ -20,7 +20,7 @@ The program is tied to the addresses of one build of the game, 01.10.12.2276. Al
 
 ## 2. One picture from start to end
 
-The simulation runs 30 steps a second. The main loop (`source/main/main.c`) runs once for each picture, up to 60 times a second.
+The simulation runs 30 steps per second. The main loop (`source/main/main.c`) runs once for each picture, up to 60 times per second.
 
 1. **Controllers** are read, and the view turns by the time that has gone by.
 2. **Steps** that are due are run, usually one in every second turn. The poses of all objects before the step are kept (`port/display/interpolation.h`).
@@ -106,7 +106,7 @@ Changes in the game's files are marked by names that begin with `port_`, `PORT_`
 
 The chip reports when it begins and ends its work. From these times `port/system/frame.c` decides two things:
 
-- **Coarser shading**, only with DETAIL set to DYNAMIC. There are three steps. At 60 pictures a second it goes one step up when pictures come late and the chip needed more than about 16 ms, and down again when there is room. [Details](world-drawing.md#2-detail-settings-shading-in-2x2-blocks)
+- **Coarser shading**, only with DETAIL set to DYNAMIC. There are three steps. At 60 pictures per second it goes one step up when pictures come late and the chip needed more than about 16 ms, and down again when there is room. [Details](world-drawing.md#2-detail-settings-shading-in-2x2-blocks)
 - **Savings that cost processor time.** Some changes move work from the chip to the processor. They are used only while the chip is short of time (`O_tight_from`). They do not change the picture, so they may come and go at any time. [Details](world-drawing.md#options)
 
 Without memory for the chip's reports, `O_gpu_timing` turns itself off.
@@ -117,7 +117,7 @@ Without memory for the chip's reports, `O_gpu_timing` turns itself off.
 |---|---|---|
 | Made with | `./build.sh default.xbe` | `TEST=1 ./build.sh default.xbe` |
 | `PORT_PLAYER` | defined | not defined |
-| Debug link, benchmark, 1080 lines | no | yes |
+| Debug link, benchmark | no | yes |
 | Options | fixed, apart from the settings | can be changed while the game runs |
 
 Code that only tests need is inside `#ifndef PORT_PLAYER`. A few test options are still compiled into the player build, but nothing there can switch them on. More: [Testing](testing.md).

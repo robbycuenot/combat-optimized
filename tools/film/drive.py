@@ -1,5 +1,5 @@
 """Plays the finished film from drives of different speeds, with the reading order of src/port/film/film_play.c, and says when it goes on with
-30 pictures a second and how long the film's own pictures had to wait:  drive.py intro.film"""
+30 pictures per second and how long the film's own pictures had to wait:  drive.py intro.film"""
 import struct
 import sys
 
@@ -7,7 +7,7 @@ PICTURES = 481  # in each of the two tracks: the film's own, and the ones betwee
 PIECE = 1 << 18  # one read
 ROOM = 7680 << 10  # bytes read ahead for each track
 SLOW = 20  # MB/s; below that only the first track is read once the film starts
-STEPS = 16  # of the simulation for each refresh of the screen, 60 a second
+STEPS = 16  # of the simulation for each refresh of the screen, 60 per second
 
 
 def picture_sizes(path):
@@ -78,7 +78,7 @@ def play(sizes, mb):
         in_a_row = in_a_row + 1 if shown[0] < picture else 0
         waited += in_a_row > 0
         longest = max(longest, in_a_row)
-    return '30 a second from picture %-5s refreshes waited %3d, at most %3d in a row' % (slow_from, waited, longest)
+    return '30 per second from picture %-5s refreshes waited %3d, at most %3d in a row' % (slow_from, waited, longest)
 
 
 sizes = picture_sizes(sys.argv[1])

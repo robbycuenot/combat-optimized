@@ -346,4 +346,4 @@ An earlier set of particle and effect changes gave 0.2% at 480 lines. The rest w
 
 ## Only in test builds
 
-The network link, changing options while running, showing the time stamps of each phase, the benchmark player, and 1080 lines in the menu. A few test options, such as magenta for unpainted spots (`O_test_uncovered_magenta`), are still compiled into the players' build but cannot be switched on there.
+The network link, changing options while running, showing the time stamps of each phase, and the benchmark player. A few test options, such as magenta for unpainted spots (`O_test_uncovered_magenta`), are still compiled into the players' build but cannot be switched on there.

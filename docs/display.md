@@ -15,17 +15,17 @@ The settings are in the main menu under SETTINGS, DISPLAY SETTINGS. ABOUT, next 
 
 | Setting | Choices | Default for players | Takes effect |
 |---|---|---|---|
-| RESOLUTION | 720P, 540P, 480P (*test build* also 1080P) | 480P | after a restart |
+| RESOLUTION | 1080P (experimental), 720P, 540P, 480P | 480P | after a restart |
 | SHAPE | 16:9, 4:3 BARS, 4:3 DIRECT | 4:3 DIRECT (up to 0.85.0: 16:9) | after a restart |
 | FRAME COUNTER | OFF, ON | OFF | at once |
-| TARGET FRAME RATE | 30 FPS, 60 FPS | 60 FPS | at once |
+| TARGET FRAME RATE | 15 FPS, 20 FPS, 30 FPS, 60 FPS | 60 FPS | at once |
 | DETAIL | FULL, DYNAMIC, REDUCED | FULL | at once |
 | SMOKE | FULL, LIGHT | FULL | at once |
 | GRAPHICS CHIP | 233 MHZ, 266 MHZ | 233 MHZ, the original speed | at once |
 | ENHANCED INTRO | OFF, ON | OFF | at the next start; made first if needed |
 
 - DYNAMIC lowers the shading detail for a moment when the frame rate would be missed. REDUCED does so always for a fixed set of drawing steps. "Coarser" means that 2x2 dots share one shading result, while edges and depth keep every dot.
-- At 1080 lines the rate is always 30.
+- At 1080 lines only 15 and 30 can be chosen, because the output takes 30 pictures per second and 20 would not come out even. The choice for the other resolutions is kept.
 - The file is `E:\halo-display.cfg`: a mark, a count of 7, then nine whole numbers. The count stays 7 so that older builds can still read the file. A value outside its range is ignored.
 - A restart starts the same program file again. Before that the chip's clock is put back, a level copy that is under way is ended, and a checkpoint that is still being written is finished.
 - **A restart from inside a level** first stores the last checkpoint in the player's profile, exactly as SAVE AND QUIT does, so CAMPAIGN goes on from there. A level played by two is never stored, in the original either; the question says so.
@@ -50,9 +50,9 @@ The original draws and shows 640x480. We draw every dot of the chosen mode direc
 | 720P, 16:9 | 1280x720 | 1280x720 | 2, or 3 |
 | 720P, 4:3 BARS | 960x720 inside 1280x720 | the same | 2, or 3 |
 | 720P, 4:3 DIRECT | 960x720 | 960x720 inside 1280x720 | 2, or 3 |
-| 1080P (*test build*) | 1920x1080 | 1920x1080 interlaced | 2 |
+| 1080P (experimental) | 1920x1080, sent as whole pictures with Force 1080p30 | not tested | 1 |
 
-All modes but the original one need an HD (component) cable, and the matching mode must be allowed in the dashboard: 480p for up to 540 lines, 720p, or 1080i. If the chosen size cannot be sent, the game uses 640x480 at 60 full pictures a second, as long as 480p is allowed. If that is not allowed either, it uses the original output. In the original output the frame counter is not shown and the HUD, letters and logo are not redrawn.
+All modes but the original one need an HD (component) cable, and the matching mode must be allowed in the dashboard: 480p for up to 540 lines, 720p, or 1080i. If the chosen size cannot be sent, the game uses 640x480 at 60 full pictures per second, as long as 480p is allowed. If that is not allowed either, it uses the original output. In the original output the frame counter is not shown and the HUD, letters and logo are not redrawn.
 
 **How a mode is found.** `port_choose_mode` in `port/display/output.h` asks Direct3D what the cable and dashboard allow. The modes of Stellar are missing from Direct3D's table. `port_mode_wide` in `port/menu/display_settings.c` looks for the mode's number in the system software's own list in memory. If it is there, one unused 720x480 line of Direct3D's table is replaced with it. If it is not, nothing is changed and the next mode is used.
 
@@ -66,10 +66,15 @@ All modes but the original one need an HD (component) cable, and the matching mo
 
 **Memory.** One screen buffer takes 1680 KB at 854x480, 2176 KB at 960x540 and 3600 KB at 1280x720 (computed from the code). The depth buffer has about the same size. The texture cache gives up the room.
 
-**1080 lines (*test build*).** The mode is not offered to players: too little memory is left for textures, and a change of level can hang. Options exist to draw fewer dots and stretch them (`O_narrow_1080`), and to use 16-bit colour.
+**1080 lines (experimental).** The console has 6.75 times as many dots to draw as at 640x480, so this is slow: often about 15 pictures per second, and about 9 in the heaviest scenes. Below 15 the game itself slows down, because one turn of the main loop never counts for more than 1/15 s, as in the original. 720P or 480P is better for playing.
+
+- The console's own 1080 mode is interlaced. Stellar's setting "Force 1080p30" sends it as 30 whole pictures per second. That is the most there can be, and a picture that is late waits for the next of the 30, so the rate drops from 30 to 15.
+- There is one screen buffer with 16-bit colour (`O_one_screen_1080`). The game draws into a 32-bit picture of its own, which is copied to the screen behind the refresh, so nothing tears. A second screen buffer would take 4 MB that textures need.
+- The chip shows a few dots from after the end of the buffer in the top line. That memory is kept black.
+- Options exist to draw fewer dots and stretch them (`O_narrow_1080`).
 
 ## 3. Showing the picture
-**Third screen buffer.** With two buffers, a picture that is a little late waits for the next refresh, and the chip stands still meanwhile. With three it can go on. Up to 540 lines Direct3D is asked for three. At 720 lines there is no gap-free run of memory for three. `port/display/third_buffer.h` therefore takes the third one from anywhere else and adds it to Direct3D's list after the start. The option `O_third_buffer` says how many 16 KB pages of texture memory it may cost (225 by default). If that is not enough there are two buffers. One battle at 1280x720, 266 MHz, went from 32.3 to 38.6 pictures a second with the third buffer and the memory savings that make room for it; the buffer alone was not measured.
+**Third screen buffer.** With two buffers, a picture that is a little late waits for the next refresh, and the chip stands still meanwhile. With three it can go on. Up to 540 lines Direct3D is asked for three. At 720 lines there is no gap-free run of memory for three. `port/display/third_buffer.h` therefore takes the third one from anywhere else and adds it to Direct3D's list after the start. The option `O_third_buffer` says how many 16 KB pages of texture memory it may cost (225 by default). If that is not enough there are two buffers. One battle at 1280x720, 266 MHz, went from 32.3 to 38.6 pictures per second with the third buffer and the memory savings that make room for it; the buffer alone was not measured.
 
 **Changing the drawing surface.** Direct3D changes from the small shadow surface to the main one without waiting. In rare cases the chip used the line length of the small surface with the address of the large one, wrote past the end of memory and stopped. `port_surface_again` in `port/display/output.h` sends line length and address a second time. Measured on a console with 100 times as many changes as usual: it stopped after 5000 pictures without this, and ran 19000 with it. The picture is the same.
 
@@ -112,7 +117,7 @@ Option `O_sharp_pictures` (default 15): 1 smooth meters, 2 HUD pictures, 4 lette
 ## 7. Loading screen
 Each picture of the loading screen is made from the one before it: moved a little, blurred and mixed with the logo.
 
-**Speed.** The original slept 16 ms in every picture and then waited for the screen as well. That gave 36 to 40 pictures a second. Now it only waits for the screen. With 60 FPS chosen, 1257 of 1258 pictures came on time at 480 lines and 1009 of 1010 at 720. With 30 FPS chosen it waits for two refreshes.
+**Speed.** The original slept 16 ms in every picture and then waited for the screen as well. That gave 36 to 40 pictures per second. Now it only waits for the screen. With 60 FPS chosen, 1257 of 1258 pictures came on time at 480 lines and 1009 of 1010 at 720. With 30 FPS chosen it waits for two refreshes.
 
 **The animation keeps its pace.** Every picture moves things on. At 60 each step is therefore made smaller (.6 of the original one), and brightness and fading are adjusted to match. Very small fading steps would be rounded away, so every eighth picture takes off one level of grey more. At 30 the steps are the original's. Running at 60 is an agreed difference.
 
@@ -152,7 +157,7 @@ The first word of a logo file is written last. A file that was cut off by a powe
 Files: `port/menu/first_start.c`, `port/menu/settings_screens.h`, `port/menu/sharp_pictures_draw.h` (loads the logo in the menu).
 
 ## 10. The enhanced intro film
-The original film is 640x480 with 481 pictures at 30 a second. It fills the whole 4:3 picture. If the player wants it, the console makes a 1280x960 version with 60 pictures a second from the player's own `intro.bik`.
+The original film is 640x480 with 481 pictures at 30 per second. It fills the whole 4:3 picture. If the player wants it, the console makes a 1280x960 version with 60 pictures per second from the player's own `intro.bik`.
 
 One film serves every setting:
 
@@ -160,8 +165,8 @@ One film serves every setting:
 |---|---|
 | 4:3 | the whole picture, scaled to the size of the mode |
 | 16:9 | the middle 1280x720, scaled to the size of the mode; dot for dot at 720p |
-| 60 pictures a second | the film's own pictures and the ones made in between |
-| 30 pictures a second | the film's own pictures only |
+| 60 pictures per second | the film's own pictures and the ones made in between |
+| 30 pictures per second | the film's own pictures only |
 
 It plays at 30 at 1080p, when the drive is too slow, or while the pictures in between are not made yet.
 
@@ -169,12 +174,12 @@ It plays at 30 at 1080p, when the drive is too slow, or while the pictures in be
 
 | | |
 |---|---|
-| Time to make | about 9½ minutes; the first 3½ give the film of 30 a second |
+| Time to make | about 9½ minutes; the first 3½ give the film of 30 per second |
 | Room on the drive | 181 MB; 200,000,000 bytes are reserved while it is made |
-| Drive speed for 60 a second all the way, by calculation | about 28 MB a second |
-| Drive speed for 30 a second, by calculation | about 13 MB a second |
+| Drive speed for 60 per second all the way, by calculation | about 28 MB per second |
+| Drive speed for 30 per second, by calculation | about 13 MB per second |
 
-**Slow drives.** The picture stands still for the first 4.8 seconds. In that time the player reads ahead and measures the drive. Under 20 MB a second it reads only the film's own pictures from then on, so the film plays at 30 without a visible change. From 20 to about 27 the film starts at 60 and goes on at 30 when what was read ahead runs out: the film's own pictures are read first, so only the ones in between run out. Below about 13 the picture stops for a moment in the busiest scene. `tools/film/drive.py` calculates this for a finished film.
+**Slow drives.** The picture stands still for the first 4.8 seconds. In that time the player reads ahead and measures the drive. Under 20 MB per second it reads only the film's own pictures from then on, so the film plays at 30 without a visible change. From 20 to about 27 the film starts at 60 and goes on at 30 when what was read ahead runs out: the film's own pictures are read first, so only the ones in between run out. Below about 13 the picture stops for a moment in the busiest scene. `tools/film/drive.py` calculates this for a finished film.
 
 Both ways were tried on the console with the reading slowed down on purpose. An original drive has not been tried.
 
@@ -185,7 +190,7 @@ Both ways were tried on the console with the reading slowed down on purpose. An 
 4. **Pictures in between** (`port/film/film_between.h`). A table says how each 4x4 block moves from one picture to the next. The lines, symbols and time code drawn over the film are taken off first. Both neighbours are moved half the way and mixed. Then the overlay is put back, moved by its own amount.
 5. **Pack.** The result is DXT1, stored without further loss in about a third of its size.
 
-The film's own pictures are made first, about a third of the work. From then on it can be played with 30 pictures a second. B stops the work: before that point nothing is kept, after it the film stays one of 30, and the console does not go on by itself. Setting ENHANCED INTRO to OFF and to ON again makes the rest.
+The film's own pictures are made first, about a third of the work. From then on it can be played with 30 pictures per second. B stops the work: before that point nothing is kept, after it the film stays one of 30, and the console does not go on by itself. Setting ENHANCED INTRO to OFF and to ON again makes the rest.
 
 Work is saved every 16 pictures. After a power loss it goes on from there. The code and the motion table are separate sections of the program file and are in memory only while the film is made.
 
@@ -212,7 +217,7 @@ The game's own film runs on underneath, without its picture (`port/film/film_pla
 
 - A thread reads ahead in pieces of 256 KB, always for the track with less in store, into the 20 MB which the menu's level leaves unused. That level is loaded before the film plays. The three textures lie there too. The texture cache would be too small for them at 720p.
 - At each refresh the next picture is unpacked and copied to one of three textures.
-- If pictures in between come too late three times, the rest plays at 30 pictures a second.
+- If pictures in between come too late three times, the rest plays at 30 pictures per second.
 - If the picture is more than two refreshes away from the film's clock, it jumps to the right place.
 - If the file or the memory is missing, the original film plays. If reading fails in the middle, the last picture stays and the sound goes on.
 

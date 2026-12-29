@@ -67,7 +67,6 @@ The result is not signed. It runs only on consoles that accept unsigned programs
 | Debug link over the network | no | yes |
 | Test options changeable while running | no | yes |
 | Benchmark player | no | yes |
-| 1080 lines | no | yes |
 | First settings | 480 lines, 16:9, original clock | 720 lines, faster clock |
 
 The difference in the source is the symbol `PORT_PLAYER`.

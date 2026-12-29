@@ -9,7 +9,7 @@ This is an unofficial project. It is not affiliated with or endorsed by Microsof
 ## What you get
 
 - **Widescreen and more dots:** 854x480, 960x540 or 1280x720, in 16:9 or 4:3. 854x480 and 960x540 need the display modes of Project Stellar; without them the game uses the nearest mode the console has.
-- **Up to 60 frames per second.** The game itself still runs its original 30 steps a second. Its rules, maps and balance are unchanged.
+- **Up to 60 frames per second.** The game itself still runs its original 30 steps per second. Its rules, maps and balance are unchanged.
 - **Sharper displays:** HUD, letters, menu pictures and the menu's logo are redrawn on the console, from your own game files.
 - **Checkpoints without a stop, and faster loading.** Levels are unpacked in about half the time, and each campaign level only once if the drive has room. The loading screen runs smoothly.
 - **If you want it, an enhanced intro film**: sharp and at 60 frames per second, made on the console from your own copy.

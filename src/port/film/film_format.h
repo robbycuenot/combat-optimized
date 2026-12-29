@@ -1,7 +1,7 @@
 /* The enhanced intro film: made once on the console from the player's own intro.bik (film_make.c), kept on the hard drive, played by
    film_play.c. The file, E:\combat-optimized\intro.film: a block of 4096 bytes that starts with struct film_file_head, then two tracks of
    481 pieces: the film's own pictures, and the ones between, each after the film's picture of the same number. The first track alone is a
-   film of 30 pictures a second. The second begins at a full 4096. A piece: its size in bytes, 0 when the picture is the one before again
+   film of 30 pictures per second. The second begins at a full 4096. A piece: its size in bytes, 0 when the picture is the one before again
    (second track: the film's own picture again), 4800 words with two bits for each 4x4 block (from the lowest on), then what the blocks
    need: 0 nothing, as in the track's picture before; 1 nothing, as the block above; 2 the four bytes of pattern, colours as above; 3 all
    eight bytes. Lossless, a third of the size */

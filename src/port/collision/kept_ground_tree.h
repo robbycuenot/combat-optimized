@@ -1,4 +1,4 @@
-/* the ground around a biped, kept from step to step. A biped asks for the level around it 30 times a second, and moves a tenth of a unit between: the walk down the tree went through the same planes and
+/* the ground around a biped, kept from step to step. A biped asks for the level around it 30 times per second, and moves a tenth of a unit between: the walk down the tree went through the same planes and
    surface lists again (some 25 leaves, a few hundred list entries, to find one or two surfaces). Here the walk is done once for a larger sphere, and what it finds is written down in a small tree of
    its own; as long as the asked sphere lies inside the larger one only that is walked. It gives the same surfaces, edges and corners in the same order. (Included in collision_bsp.c after fast_walk.h)
    What is left out, and why nothing changes:

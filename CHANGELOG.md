@@ -2,6 +2,22 @@
 
 Releases are numbered 0.x.0 while this is being tested; x is the number of the build. The game shows this number under SETTINGS, ABOUT; up to 0.83.1 it showed r83 for 0.83.0. A release that only repairs one counts up the last number (r83.1 is 0.83.1). 0.83.0 is described in comparison with the original game. Details and measurements are in [docs/overview.md](docs/overview.md).
 
+## 0.91.0 (test release)
+
+### New
+
+- A new profile can start with all levels open, on all four difficulties. The game asks when a profile is made; NO is as in the original game
+- RESOLUTION has 1080P. It is experimental and slow: often about 15 frames per second and about 9 in the heaviest scenes, where the game itself slows down. For Stellar with its setting Force 1080p30
+- TARGET FRAME RATE has 15 FPS and 20 FPS, for a steady rate where 30 cannot be held
+
+### Changed
+
+- The frame counter has the colours and the transparency of the ammunition display
+
+### Fixed
+
+- Messages for the game's developers could appear over the motion tracker. They go to the log now
+
 ## 0.90.1 (test release)
 
 ### Improved
@@ -131,12 +147,12 @@ One heavy battle on "The Silent Cartographer", at 854x480 with full detail and t
 ### New
 
 - 854x480, 960x540 and 1280x720, in 16:9 or 4:3
-- Up to 60 pictures a second; the game still runs 30 steps a second
+- Up to 60 pictures per second; the game still runs 30 steps per second
 - Display settings in the main menu and in the pause menu
 - ABOUT under SETTINGS: the version, and who made this possible
 - A way back when the television shows nothing: BACK and both sticks pressed in, for 5 seconds, resets the display settings
 - HUD, letters, menu pictures and logo redrawn at the size of the screen, from the player's own files
-- Optional enhanced intro film, 1280x960 at 60 pictures a second, made on the console from the player's own copy
+- Optional enhanced intro film, 1280x960 at 60 pictures per second, made on the console from the player's own copy
 - Optional frame counter
 - Optional coarser shading and lighter smoke for a steadier frame rate
 - Optional faster clock for the graphics chip. The original speed is the default; the faster one is the player's own risk. The program watches the temperatures and goes back if they are too high or cannot be read
@@ -150,7 +166,7 @@ One heavy battle on "The Silent Cartographer", at 854x480 with full detail and t
 - Checkpoints are written while the game goes on. The original stood still for about 120 ms
 - Copying a level to the hard disk's cache: about 12 to 13 s for a large level. Level c10 took about 20.4 s before and takes 11.9 s now
 - Every campaign level is unpacked only once when the drive has room for it (about 2.3 GB beside the game, 2 GB stay free)
-- The loading screen shows 60 pictures a second instead of 36 to 40, and hardly stands still at its start
+- The loading screen shows 60 pictures per second instead of 36 to 40, and hardly stands still at its start
 
 ### Fixed
 
@@ -159,7 +175,7 @@ One heavy battle on "The Silent Cartographer", at 854x480 with full detail and t
 - A level copy that cannot begin or meets a damaged file ends with an error and no longer waits for ever
 - The game's clock measures how often the screen refreshes and no longer takes 60 for granted
 
-These came with 60 pictures a second and are solved:
+These came with 60 pictures per second and are solved:
 
 - Exchanging a weapon, automatic checkpoints and the levelling of the view take as long as in the original
 - Objects are not drawn between two places after going back to a checkpoint
@@ -174,5 +190,5 @@ These came with 60 pictures a second and are solved:
 - Tested on one console only
 - System link has not been tested yet, neither between two consoles with this version nor with the original game
 - Only one version of the game is supported
-- 1280x720 does not hold 60 pictures a second in heavy scenes, and in the heaviest battles 854x480 does not either
+- 1280x720 does not hold 60 pictures per second in heavy scenes, and in the heaviest battles 854x480 does not either
 - The full list is in [docs/overview.md](docs/overview.md#known-limits)

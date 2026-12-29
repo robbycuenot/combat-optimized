@@ -20,11 +20,10 @@ float port_wide = 4.f / 3.f;
 /* 640x480 in 4:3, which every television knows, 60, full detail, the chip at its original speed: wider and faster are the player's choice.
    Up to 0.85.0 it was 16:9, with Stellar 854x480: some televisions show nothing then, and that was the first a player saw */
 #define FIRST_SETTINGS { 1, 2, 0, 1, 0, 0, 0, 0 }
-#define SIZES 3 /* no 1080 lines yet */
 #else
 #define FIRST_SETTINGS { 0, 0, 1, 1, 0, 0, 1, 0 }
-#define SIZES 4
 #endif
+#define SIZES 4
 int port_set[PORT_SETTINGS] = FIRST_SETTINGS, port_running[2]; /* choices, see port.h; what this start uses */
 static unsigned char const g_choices[PORT_SETTINGS] = { SIZES, 3, 2, 4, 3, 2, 2, 3, 2 };
 /* the count in the file stays at the first seven: older builds read them, and a file of theirs lacks only the last */
@@ -55,7 +54,7 @@ void port_settings_apply(void)
 	port_opt[O_block_phases] = port_set[S_detail] == 2 ? 0x10c71 : 0;
 	port_opt[O_frame_counter] = port_set[S_fps];
 	port_opt[O_draw_60] = port_set[S_smooth] == 1 && port_running[0] != 3;
-	/* 1080 lines are sent 30 times a second: 20 does not come out even there, 15 does */
+	/* 1080 lines are sent 30 times per second: 20 does not come out even there, 15 does */
 	port_opt[O_slow_rate] = port_set[S_smooth] < 2 ? 0 : port_set[S_smooth] == 3 || port_running[0] == 3 ? 15 : 20;
 	port_opt[O_dynamic_detail] = port_auto();
 	port_opt[O_thin_smoke] = port_set[S_smoke] ? 2 : 0;
@@ -75,7 +74,7 @@ void port_settings_load(void)
 		if (NtReadFile(h, 0, 0, 0, io, &f, sizeof f, 0) >= 0 && io[1] >= 8 + 4 * OLD_SETTINGS && f.mark == 0x4F4C4148 &&
 			f.count == OLD_SETTINGS)
 		{
-			if (f.set[S_film] == 2) f.set[S_film] = 1; /* up to r79: with 60 pictures a second */
+			if (f.set[S_film] == 2) f.set[S_film] = 1; /* up to r79: with 60 pictures per second */
 			for (i = 0; i < (int)(io[1] - 8) / 4; i++)
 				if (f.set[i] >= 0 && f.set[i] < g_choices[i]) port_set[i] = f.set[i];
 		}

@@ -94,7 +94,7 @@ int port_film_play_start(char *memory, u32 bytes)
 	int k;
 	port_film_play = 0;
 	if (!(g_file = port_film_open(&g_h))) return 0;
-	g_tracks = g_h.done[1] == FILM_PICTURES && port_running[0] != 3 ? 2 : 1; /* 1080 lines: 30 pictures a second are all there is */
+	g_tracks = g_h.done[1] == FILM_PICTURES && port_running[0] != 3 ? 2 : 1; /* 1080 lines: 30 pictures per second are all there is */
 	if (port_first_start_idle(&from, &to) && to - from > bytes)
 	{
 		memory = (char *)from;
@@ -139,7 +139,7 @@ int port_film_play_start(char *memory, u32 bytes)
 		return 0;
 	}
 	SetThreadPriority(g_thread, 1);
-	port_log("film: enhanced, %d pictures a second, %d x %u KB ahead", g_tracks * 30, g_tracks, g_room >> 10);
+	port_log("film: enhanced, %d pictures per second, %d x %u KB ahead", g_tracks * 30, g_tracks, g_room >> 10);
 	return port_film_play = 1;
 }
 void port_film_play_stop(void)
@@ -259,7 +259,7 @@ int port_film_play_next(int frame)
 				if (++g_t[1].late == 3 && !g_bad)
 				{
 					g_tracks = 1;
-					port_log("!film: the drive is too slow, on with 30 pictures a second from %d", want);
+					port_log("!film: the drive is too slow, on with 30 pictures per second from %d", want);
 				}
 				break;
 			}

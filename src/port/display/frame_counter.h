@@ -1,4 +1,4 @@
-/* The counter of pictures a second, drawn like the game's own displays: a slanted blue plate beside the ammunition's, with the same kind of
+/* The counter of pictures per second, drawn like the game's own displays: a slanted blue plate beside the ammunition's, with the same kind of
    digits. Made here from straight strokes at the size of the screen's dots, so nothing is stretched; after that a picture costs one draw of
    three rectangles. Included by output.h. The loading screen makes each picture from the one on the screen, counter and all. So while a
    level loads, what lies under the counter is kept first (port_count_keep) and the loading screen takes that corner from there

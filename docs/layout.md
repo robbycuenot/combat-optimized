@@ -76,8 +76,8 @@ Video modes, screen buffers, pictures between steps, the frame counter.
 | File | What it does |
 |---|---|
 | `port/display/buffer_placement.h` | Where depth buffer and shadow picture lie in the memory banks |
-| `port/display/frame_counter.h` | The counter of pictures a second |
-| `port/display/interpolation.h` | Pictures between the game's 30 steps a second |
+| `port/display/frame_counter.h` | The counter of pictures per second |
+| `port/display/interpolation.h` | Pictures between the game's 30 steps per second |
 | `port/display/output.h` | The picture's own buffers at 480 to 1080 lines, coarse shading by phase, scaling and showing |
 | `port/display/third_buffer.h` | A third screen buffer taken from texture memory |
 | `port/display/widescreen.h` | Sizes and factors for 16:9; included before every source file |
@@ -106,7 +106,7 @@ The enhanced intro film.
 
 | File | What it does |
 |---|---|
-| `port/film/film_between.h` | Makes the pictures between two others, for 60 a second |
+| `port/film/film_between.h` | Makes the pictures between two others, for 60 per second |
 | `port/film/film_enlarge.h` | Makes one film picture large, straight to DXT1 |
 | `port/film/film_format.h` | The stored film's format |
 | `port/film/film_make.c` | Makes the enhanced intro film from the player's own copy |
@@ -182,7 +182,7 @@ Drawing models.
 
 ### `port/simulation`
 
-Faster ways through the 30 steps a second.
+Faster ways through the 30 steps per second.
 
 | File | What it does |
 |---|---|
