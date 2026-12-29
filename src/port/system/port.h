@@ -221,6 +221,7 @@ enum port_option {
 	O_sprite_depths, /* soft smoke: the depth is replaced only for the sprites that need it: port/effects/sprite_depths.h. How many squares more are worth a draw */
 	O_fog_screen_once, /* the fog in front of the eye: walls and models drawn once instead of twice for it, the same picture: rasterizer_xbox_environment_fog.c */
 	O_lights_without_gel, /* moving lights without a gel: the white picture in its place is not read: rasterizer_xbox_environment.c */
+	O_flat_mirrors, /* reflections on bumpy walls: direction worked out in the corners, not in every dot. Not the same picture: rasterizer_xbox_environment.c */
 	NUMBER_OF_PORT_OPTIONS
 };
 #ifndef KEPT_GROUND

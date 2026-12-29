@@ -165,6 +165,7 @@ In the program but not in use. Do not switch one on without testing it: some cha
 | `O_sprite_depths` | 4 | soft smoke: groups cut into parts that have their depth replaced apart from each other: how many squares more are worth a draw (0: off) |
 | `O_fog_screen_once` | 1 | the fog in front of the eye (swamp): walls and models drawn once for it instead of twice, the same picture |
 | `O_lights_without_gel` | 1 | moving lights without a gel do not read the white picture the original puts in its place |
+| `O_flat_mirrors` | 0 | reflections on bumpy walls: their direction is worked out in the corners instead of in every dot. Exact on flat walls, off by about 3 degrees at a bump of 15 |
 | `O_covered_effects` | 0 | squares of soft smoke that one triangle of the level hides are left out |
 | `O_sound_turns` | 0 | the sound manager works in every second picture: 1 in the step's own, 2 in the one after it |
 | `O_sound_list_turns` | 0 | with `O_sound_turns` 2: the list of playing sounds too |

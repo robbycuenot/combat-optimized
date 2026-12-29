@@ -1207,7 +1207,7 @@ index 3e3a6509a6df372d387e291a83d98aa51302b194..5f76888991848a2b725fe5ebd4a6cfad
 +		if (unseen_dots) unseen_window(0, 0, PORT_OUT_W - 1, PORT_OUT_H - 1);
  		SetTextureStageStateSmart(0, D3DTSS_ALPHAKILL, D3DTALPHAKILL_DISABLE);
 diff --git a/source/rasterizer/xbox/rasterizer_xbox_environment.c b/source/rasterizer/xbox/rasterizer_xbox_environment.c
-index 3a9e8058b9a241ee4d15df9991b6bc8e4ccff34d..3cef7acf8b9b43fae251b0c3ec406d0a1866c6fc 100644
+index 3a9e8058b9a241ee4d15df9991b6bc8e4ccff34d..42bf1f5c890ae67eca3988ecc4abdcb13c4127b3 100644
 --- a/source/rasterizer/xbox/rasterizer_xbox_environment.c
 +++ b/source/rasterizer/xbox/rasterizer_xbox_environment.c
 @@ -18,2 +18,3 @@ RASTERIZER_XBOX_ENVIRONMENT.C
@@ -1611,13 +1611,27 @@ index 3a9e8058b9a241ee4d15df9991b6bc8e4ccff34d..3cef7acf8b9b43fae251b0c3ec406d0a
  	match_assert("c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox_environment.c", 2462, global_d3d_device);
 +	port_holes(TEST_FLAG(shader_environment_get(shader)->environment.flags, _shader_environment_alpha_tested_bit) != 0);
  
-@@ -2030,3 +2258,4 @@ void _rasterizer_environment_reflection_draw(
+@@ -1944,2 +2172,3 @@ void _rasterizer_environment_reflection_draw(
+ 		short reflection_type;
++		boolean mirror;		/* INEXACT where bumps are steep: the direction of the reflection as it is on a flat wall, and how it turns with the bump, are worked out in the corners. The chip needs far longer to do it in every dot */
+ 
+@@ -2010,2 +2239,4 @@ void _rasterizer_environment_reflection_draw(
+ 			rasterizer_set_vertex_shader_permutation(_vertex_shader_environment_reflection_flat, vertex_buffer->type, reflection_type);
++			mirror = reflection_type == _shader_environment_reflection_type_bumped && port_opt[O_flat_mirrors];
++			if (mirror) rasterizer_set_vertex_shader(_vertex_shader_environment_vectors_debug5);	/* holds port/world/mirror_program.h */
+ 
+@@ -2014,3 +2245,3 @@ void _rasterizer_environment_reflection_draw(
+ 				{
+-					{shader_environment->environment.diffuse.runtime_bump_map_scale.i, shader_environment->environment.diffuse.runtime_bump_map_scale.j, RASTERIZER_TARGET_RENDER_SECONDARY_WIDTH, RASTERIZER_TARGET_RENDER_SECONDARY_HEIGHT},
++					{shader_environment->environment.diffuse.runtime_bump_map_scale.i, shader_environment->environment.diffuse.runtime_bump_map_scale.j, mirror ? .5f : RASTERIZER_TARGET_RENDER_SECONDARY_WIDTH, RASTERIZER_TARGET_RENDER_SECONDARY_HEIGHT},
+ 					{1.f, 0.f, 0.f, 0.f},
+@@ -2030,3 +2261,4 @@ void _rasterizer_environment_reflection_draw(
  
 -			memset(&pixel_shader, 0, sizeof(pixel_shader));
 +			port_clear_pixel_shader();
 +			port_reflection_seen[(reflection_type == _shader_environment_reflection_type_flat) | (shader_environment->environment.diffuse.bump_map.index != NONE) << 1]++;
  
-@@ -2042,2 +2271,8 @@ void _rasterizer_environment_reflection_draw(
+@@ -2042,2 +2274,8 @@ void _rasterizer_environment_reflection_draw(
  				pixel_shader.PSTextureModes = PS_TEXTUREMODES(PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_CUBEMAP, PS_TEXTUREMODES_CUBEMAP, PS_TEXTUREMODES_CUBEMAP);
 +				if (port_opt[O_skip_empty_maps])	/* the shader below reads either the view and the bump map, or the plain normal */
 +				{
@@ -1626,6 +1640,14 @@ index 3a9e8058b9a241ee4d15df9991b6bc8e4ccff34d..3cef7acf8b9b43fae251b0c3ec406d0a
 +						PS_TEXTUREMODES(PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_CUBEMAP, PS_TEXTUREMODES_CUBEMAP);
 +				}
  				break;
+@@ -2065,2 +2303,7 @@ void _rasterizer_environment_reflection_draw(
+ 			}
++			if (mirror)
++			{
++				pixel_shader.PSTextureModes = PS_TEXTUREMODES(PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_DOTPRODUCT, PS_TEXTUREMODES_DOTPRODUCT, PS_TEXTUREMODES_DOT_STR_CUBE);
++				pixel_shader.PSRGBInputs[0] = PS_COMBINERINPUTS(PS_REGISTER_T0 | PS_INPUTMAPPING_EXPAND_NORMAL, PS_REGISTER_V0 | PS_INPUTMAPPING_EXPAND_NORMAL, PS_REGISTER_T3, PS_REGISTER_T3);
++			}
+ 
 diff --git a/source/rasterizer/xbox/rasterizer_xbox_environment_fog.c b/source/rasterizer/xbox/rasterizer_xbox_environment_fog.c
 index aa87e2349695cfec2045aa46eaefd6db06626076..b2379e2951c7cdee81e1cefcc9f28db204ef9493 100644
 --- a/source/rasterizer/xbox/rasterizer_xbox_environment_fog.c
@@ -3143,14 +3165,20 @@ index 4d35ea040bb553a13cc76a13d22c17625b86066d..8f05cf167c2e0e8e5ed23f047ec57eef
 +					else if (group->shader->base.type==_shader_type_effect && !dirty && !cloud_drawing) effect_run_keep(group, shader_effect_get(group->shader), vertex_type, (short)(pixel_shader.PSCombinerCount & 15));
  				}
 diff --git a/source/rasterizer/xbox/rasterizer_xbox_vertex_shaders.c b/source/rasterizer/xbox/rasterizer_xbox_vertex_shaders.c
-index a89e5b079cdb82488806239e2734b20de3b4833d..9fe9a42b4dba0b539f4da1c8addcd1a441821daa 100644
+index a89e5b079cdb82488806239e2734b20de3b4833d..bb2b2453cbb1fb9d222a382a3f29da0145feb742 100644
 --- a/source/rasterizer/xbox/rasterizer_xbox_vertex_shaders.c
 +++ b/source/rasterizer/xbox/rasterizer_xbox_vertex_shaders.c
-@@ -2476,2 +2476,3 @@ static const unsigned long vertex_shader_code_effect_zsprite[]=
+@@ -2476,2 +2476,4 @@ static const unsigned long vertex_shader_code_effect_zsprite[]=
  
 +#include "port/chip/short_vertex_programs.h"
++#include "port/world/mirror_program.h"
  struct vertex_shader_desc vertex_shader_table[NUMBER_OF_VERTEX_SHADERS]=
-@@ -2545,2 +2546,3 @@ struct vertex_shader_desc vertex_shader_table[NUMBER_OF_VERTEX_SHADERS]=
+@@ -2530,3 +2532,3 @@ struct vertex_shader_desc vertex_shader_table[NUMBER_OF_VERTEX_SHADERS]=
+ 	{ NULL, vertex_shader_code_environment_reflection_mirror, NONE, 292 },
+-	{ NULL, vertex_shader_code_environment_vectors_debug5, NONE, 260 },
++	{ NULL, port_vsh_mirror, NONE, sizeof(port_vsh_mirror) },	/* in place of a program that only the debug view of directions used */
+ 	{ NULL, vertex_shader_code_environment_vectors_debug4, NONE, 260 },
+@@ -2545,2 +2547,3 @@ struct vertex_shader_desc vertex_shader_table[NUMBER_OF_VERTEX_SHADERS]=
  	{ NULL, vertex_shader_code_effect_zsprite, NONE, 564 },
 +	PORT_VSH_TABLE
  };
