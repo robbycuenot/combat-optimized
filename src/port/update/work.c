@@ -253,6 +253,33 @@ static int versions(void)
 	return port_update_count = n;
 }
 
+/* the release notes, while the player reads and chooses. They are only words and not signed; without them the page works as well, and the
+   player's choice ends the wait for them */
+static void notes(void)
+{
+	enum { ONE = sizeof(struct update_notes) };
+	struct update_notes *p = 0;
+	int i, n = 0;
+	size_t size;
+	network_skip = &port_update_go;
+	if ((size = ask("notes")) && size % ONE == 0)
+	{
+		n = size / ONE < UPDATE_VERSIONS ? size / ONE : UPDATE_VERSIONS;
+		if ((p = update_new(n * ONE)) && !get((unsigned char *)p, n * ONE))
+		{
+			update_free(p);
+			p = 0;
+		}
+	}
+	network_hang_up();
+	network_skip = 0;
+	port_update_why = 0;
+	port_log("update: notes of %d versions%s", p ? n : 0, p ? "" : ", none shown");
+	if (!p) return;
+	for (i = 0; i < n; i++) p[i].text[sizeof p->text - 1] = 0;
+	port_update_notes_count = n;
+	port_update_notes = p;
+}
 /* the player's original: as the page tells them to keep it, or under its first name when the game was put beside it */
 static unsigned char *original(struct update const *u)
 {
@@ -318,13 +345,18 @@ static int whole_update(void)
 	size_t size;
 	u_result made;
 	if (!versions()) return 0;
+	port_update_notes_wait = 1;
 	port_update_state = UPDATE_THERE;
+	notes();
+	port_update_notes_wait = 0;
 	while (!(k = port_update_go))
 		if (!network_wait()) return 0;
 	if (--k >= port_update_count || !g_choice[k].head) return 0;
 	u = g_choice[k].u;
 	memcpy(port_update_version, u.version, sizeof u.version);
 	port_update_state = UPDATE_FETCHING;
+	update_free(port_update_notes);
+	port_update_notes = 0;
 	if (!(from = original(&u))) return 0; /* said now, not after the download */
 	snprintf(file, sizeof file, "update-%s", u.version);
 	if (!(size = ask(file))) return 0;

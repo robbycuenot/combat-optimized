@@ -102,6 +102,7 @@ def console_text(blocks, size=RECORD - 5):
         if kind == 'pre': part = [l.rstrip() for l in t.strip('\n').split('\n')]
         else:
             t = re.sub(r' +([,.;:!?)])', r'\1', re.sub(r'\s+', ' ', t).strip())
+            t = re.sub(r'([,;])(?: ?[,;])+', r'\1', t)  # what stood between them is gone
             part = [t.upper() if kind == 'h' else '  ' * depth + '- ' + t if kind == 'li' else '  ' * depth + t if kind == 'n' else t]
         if not any(re.search('[A-Za-z0-9]', l) for l in part): continue  # it was only an emoji, or a line
         if lines and not (kind in ('li', 'n') and last in ('li', 'n')) and last != 'h': lines.append('')

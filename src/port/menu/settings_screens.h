@@ -21,6 +21,8 @@ enum {
 	PORT_EVENT_UPDATE_BACK,
 	PORT_EVENT_REPORT,
 	PORT_EVENT_REPORT_GO,
+	PORT_EVENT_NOTES_UP,
+	PORT_EVENT_NOTES_DOWN,
 	PORT_INPUT_SETTINGS = 200,
 	PORT_INPUT_DISPLAY,
 	PORT_INPUT_SETUP
@@ -110,8 +112,11 @@ static struct __declspec(align(4096)) {
 	struct unicode_string_list_string_reference ref[128];
 	wchar_t text[5700];
 	struct child_widget_reference child[112];
-	struct event_handler_reference event[46];
+	struct event_handler_reference event[52];
 	struct game_data_input_reference input[3];
+	struct port_note_line {
+		short at, letters, x;
+	} note[240]; /* the lines of the release notes */
 } port_menus;
 struct idle_pages port_idle_menus = { &port_menus, sizeof port_menus };
 #define port_widget port_menus.widget
@@ -126,6 +131,7 @@ static boolean port_screens_ok;
 static short port_choice[PORT_ROWS];
 static boolean port_keep_choices;
 static short port_update_at; /* the version chosen on the update page */
+static short port_notes_top; /* the first line shown of its notes */
 static boolean port_report_wanted; /* the player sends the report: its work begins when that of the last time has ended */
 static boolean port_update_wanted; /* the update page is open and its work not begun: that of the last time may still be ending */
 static float port_crop_x, port_crop_y;
@@ -389,6 +395,12 @@ static void port_screens_make(void)
 	port_copy(W_update_list, PORT_PE "advanced_controls\\advanced_controls_menu");
 	port_on(W_update_list, _widget_event_button_a, run, PORT_EVENT_UPDATE_GO, NONE);
 	port_on(W_update_list, _widget_event_button_start, run, PORT_EVENT_UPDATE_GO, NONE);
+	port_on(W_update_list, _widget_event_button_dpad_up, run, PORT_EVENT_NOTES_UP, NONE);
+	port_on(W_update_list, _widget_event_button_dpad_down, run, PORT_EVENT_NOTES_DOWN, NONE);
+	port_on(W_update_list, _widget_event_left_analog_stick_up, run, PORT_EVENT_NOTES_UP, NONE);
+	port_on(W_update_list, _widget_event_left_analog_stick_down, run, PORT_EVENT_NOTES_DOWN, NONE);
+	port_on(W_update_list, _widget_event_right_analog_stick_up, run, PORT_EVENT_NOTES_UP, NONE);
+	port_on(W_update_list, _widget_event_right_analog_stick_down, run, PORT_EVENT_NOTES_DOWN, NONE);
 	port_add(W_update_list, PORT_ID(W_update_row), 54, 102);
 	port_copy(W_update_row, PORT_PE "controller_edit\\op_joystick_config");
 	port_add(W_update_row, PORT_ID(W_update_label), 0, 0);
@@ -680,6 +692,8 @@ boolean port_screen_event(struct widget_instance *widget, short function, boolea
 			ui_play_audio_feedback_sound(_audio_feedback_forward);
 		}
 	}
+	else if (function == PORT_EVENT_NOTES_UP || function == PORT_EVENT_NOTES_DOWN)
+		port_notes_top += function == PORT_EVENT_NOTES_UP ? -3 : 3; /* port_notes_draw keeps it in the text */
 	else if (function == PORT_EVENT_UPDATE_BACK)
 	{ /* the work ends by itself, port_update_frame waits for it */
 		port_update_wanted = port_report_wanted = FALSE;
@@ -884,6 +898,113 @@ static void port_bar(real *shown, real to, point2d offset, real a) /* how far: i
 	r.x1 = r.x0 + (short)(478 * *shown);
 	if (r.x1 > r.x0) draw_quad(&r, PIXEL32_FROM_ALPHA(fast_ftol(a * 255.f)) | 0x4aa0ff);
 }
+/* the release notes of the chosen version, below the message. They come from the web page as plain text; still, whatever the letters here do
+   not have becomes a space */
+static wchar_t port_note_letter(char c) { return c > ' ' && c <= '~' ? c == '|' ? '/' : c : ' '; } /* draw_string takes | as a sign of its own */
+static short port_note_width(struct font_header *font, char c)
+{
+	struct font_character *l = font_get_character_by_ascii_code(font, port_note_letter(c));
+	return l ? l->character_width : 0;
+}
+static short port_notes_wrap(char const *text, struct font_header *font, short room)
+{
+	struct port_note_line *line = port_menus.note;
+	short n = 0, i = 0, from, space, x, hang, lead;
+	while (text[i] && n < NUMBEROF(port_menus.note))
+	{
+		for (from = lead = i, hang = 0; text[lead] == ' '; lead++) hang += port_note_width(font, ' ');
+		if (text[lead] == '-' && text[lead + 1] == ' ') /* the other lines of an item begin below its first word */
+		{
+			hang += port_note_width(font, '-') + port_note_width(font, ' ');
+			lead += 2;
+		}
+		line[n].x = 0;
+		for (i = from, x = 0, space = NONE; n < NUMBEROF(port_menus.note); i++)
+		{
+			short w;
+			if (!text[i] || text[i] == '\n')
+			{
+				line[n].at = from;
+				line[n++].letters = i - from;
+				if (text[i]) i++;
+				break;
+			}
+			if (text[i] == ' ' && i >= lead) space = i;
+			w = port_note_width(font, text[i]);
+			if (x + w > room && i > from)
+			{
+				line[n].at = from;
+				line[n++].letters = (space == NONE ? i : space) - from;
+				from = space == NONE ? i : space + 1;
+				i = from - 1;
+				x = hang;
+				space = NONE;
+				if (n < NUMBEROF(port_menus.note)) line[n].x = hang;
+				continue;
+			}
+			x += w;
+		}
+	}
+	return n;
+}
+static void port_notes_draw(point2d offset, real a)
+{
+	enum { LEFT = 70, RIGHT = 542, TOP = 222, BOTTOM = 402, BAR = 554 };
+	static int shown; /* the build whose lines are ready */
+	static short lines;
+	struct update_notes const *notes = port_update_notes;
+	struct font_header *font;
+	real_argb_color color = { 1.f, .72f, .85f, 1.f };
+	rectangle2d r;
+	wchar_t to[160];
+	long index = tag_loaded(FONT_GROUP_TAG, SMALL_UI_FONT_TAG_NAME);
+	short high, rows, i, k;
+	if (!notes || port_update_state != UPDATE_THERE || port_update_wanted || index == NONE)
+	{
+		shown = port_notes_top = 0;
+		return;
+	}
+	for (i = 0; i < port_update_notes_count && notes[i].build != port_update_list[port_update_at].build; i++);
+	if (i == port_update_notes_count || !notes[i].text[0])
+	{
+		shown = 0;
+		return;
+	}
+	font = tag_get(FONT_GROUP_TAG, index);
+	if (shown != notes[i].build)
+	{
+		shown = notes[i].build;
+		lines = port_notes_wrap(notes[i].text, font, RIGHT - LEFT);
+		port_notes_top = 0;
+	}
+	high = font->ascending_height + font->descending_height + font->leading_height;
+	if (high < 8) return;
+	rows = (BOTTOM - TOP) / high;
+	port_notes_top = MAX(0, MIN(port_notes_top, lines - rows));
+	color.alpha = a;
+	draw_string_set_draw_mode(index, NONE, _text_justification_left, 0, &color);
+	r.x1 = offset.x + 640;
+	for (k = 0; k < rows && port_notes_top + k < lines; k++)
+	{
+		struct port_note_line const *l = &port_menus.note[port_notes_top + k];
+		short n = MIN(l->letters, NUMBEROF(to) - 1), j;
+		for (j = 0; j < n; j++) to[j] = port_note_letter(notes[i].text[l->at + j]);
+		to[n] = 0;
+		r.x0 = offset.x + LEFT + l->x;
+		r.y0 = offset.y + TOP + k * high;
+		r.y1 = r.y0 + 2 * high;
+		if (n) rasterizer_draw_unicode_string(&r, NULL, NULL, 0, to);
+	}
+	if (lines <= rows) return;
+	r.x0 = offset.x + BAR; /* there is more: where in the text this is */
+	r.x1 = r.x0 + 4;
+	r.y0 = offset.y + TOP;
+	r.y1 = offset.y + BOTTOM;
+	draw_quad(&r, PIXEL32_FROM_ALPHA(fast_ftol(a * 160.f)) | 0x1c3f70);
+	r.y0 += (BOTTOM - TOP) * port_notes_top / lines;
+	r.y1 = r.y0 + (BOTTOM - TOP) * rows / lines;
+	draw_quad(&r, PIXEL32_FROM_ALPHA(fast_ftol(a * 255.f)) | 0x4aa0ff);
+}
 /* what has no picture of its own in the game: the titles, set in letters of its other titles, and the television of its split screen
    picture without the split */
 static void port_screen_draw(struct widget_instance *widget, point2d offset)
@@ -952,6 +1073,7 @@ static void port_screen_draw(struct widget_instance *widget, point2d offset)
 		break;
 	case W_update:
 		port_update_choose(widget);
+		port_notes_draw(offset, a);
 		if (port_update_state >= UPDATE_FETCHING && port_update_state <= UPDATE_READY)
 		{
 			static real shown;
@@ -1037,7 +1159,7 @@ static void port_update_frame(void)
 	if (port_update_state != UPDATE_READY) since = widget_globals.current_system_milliseconds;
 	else if (widget_globals.current_system_milliseconds - since > 2500) port_update_restart(); /* long enough to be read */
 	if (port_update_stop && port_update_state != UPDATE_READY) port_update_over();
-	if (port_update_stop ? port_update_state != UPDATE_READY : port_update_state < (port_update_go ? UPDATE_READY : UPDATE_THERE)) Sleep(27); /* as port_setup_frame; also for the end of the work, or it would take seconds */
+	if (port_update_stop ? port_update_state != UPDATE_READY : port_update_notes_wait || port_update_state < (port_update_go ? UPDATE_READY : UPDATE_THERE)) Sleep(27); /* as port_setup_frame; also for the end of the work, or it would take seconds */
 }
 /* every picture: the setup is over, the menu may open */
 static void port_setup_frame(void)

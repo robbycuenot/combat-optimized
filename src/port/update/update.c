@@ -27,6 +27,8 @@ char port_report_id[33], port_report_code[16], port_report_message[161];
 int volatile port_update_state, port_update_why, port_update_done, port_update_go, port_update_stop, port_update_count;
 struct update_version port_update_list[UPDATE_VERSIONS + 1];
 char port_update_version[20];
+struct update_notes *volatile port_update_notes;
+int volatile port_update_notes_count, port_update_notes_wait;
 void (*volatile port_update_receive)(u8 const *frame, int size); /* network.c, while it is loaded */
 static u32 g_from, g_to;
 static int volatile g_ended; /* 1: at an end, 2: but the network chip still needs its memory */
@@ -54,6 +56,8 @@ void port_update_open(int job)
 	port_log(job == JOB_REPORT ? "report: started" : "update: page opened");
 	port_update_state = UPDATE_LOOKING;
 	port_update_done = port_update_count = port_update_go = port_update_stop = g_ended = 0;
+	port_update_notes = 0;
+	port_update_notes_wait = 0;
 	port_stall_give();
 	port_mem("update page");
 	if (g_kept && network_quiet()) g_kept = !port_sections("Hupd", 0); /* they must come fresh: all in them is as they were left */
@@ -81,6 +85,7 @@ int port_update_over(void)
 	if (!g_ended) return 0;
 	if (g_ended == 2) g_kept = 1;
 	else if (!g_kept) port_sections("Hupd", 0);
+	port_update_notes = 0; /* they lie in the borrowed memory */
 	port_first_start_idle_end();
 	port_log("%s: closed, %d", port_update_job == JOB_REPORT ? "report" : "update", g_ended);
 	port_update_state = UPDATE_NOTHING;

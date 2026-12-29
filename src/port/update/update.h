@@ -39,6 +39,12 @@ extern struct update_version {
 } port_update_list[UPDATE_VERSIONS + 1]; /* the newest first; the running one is always among them */
 extern int volatile port_update_count;
 extern char port_update_version[20]; /* the wanted one */
+/* the release notes, notes.bin: plain text, each ends in 0. NULL until they are there, and again when the player has chosen */
+extern struct update_notes {
+	int build;
+	char text[2044];
+} *volatile port_update_notes;
+extern int volatile port_update_notes_count, port_update_notes_wait /* 1: they are on their way */;
 /* SETTINGS, REPORT A PROBLEM: the same connection and the same borrowed memory, report.h */
 enum { JOB_UPDATE, JOB_REPORT };
 extern int volatile port_update_job;

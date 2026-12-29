@@ -4,7 +4,7 @@ SETTINGS, UPDATE looks for a new version on https://combat-optimized.cuenot.io, 
 
 ## What happens
 
-1. The game fetches `versions.bin`: for each version 640 bytes that say what it is, with a signature. It lists the 16 newest, and asks.
+1. The game fetches `versions.bin`: for each version 640 bytes that say what it is, with a signature. It lists the 16 newest, and asks. Meanwhile it fetches `notes.bin`, the release notes, and shows those of the chosen version; up and down scroll them.
 2. It looks for the player's original (`default-original.xbe`, or `default.xbe` when our program has another name).
 3. It fetches `update-VERSION.bin`, which must begin with the same 640 bytes and holds the patch, makes the new program from the original in memory, and writes it as `NAME-update.xbe` beside the running `NAME.xbe`. No game data is downloaded.
 4. It starts `NAME-update.xbe`. That keeps the old program as `NAME-previous.xbe` and puts itself in its place (`port_update_first`). A program cannot replace itself while it runs. The next start from `NAME.xbe` deletes `NAME-update.xbe`. If the player installs yet another version before that, it is `NAME-update2.xbe`.
@@ -23,6 +23,10 @@ Every file is written under another name, read again and compared before it gets
 | The result differs from what was signed | thrown away |
 
 Two locks: HTTPS (the page's certificate must come from Let's Encrypt), and our own signature (RSA, 3072 bits, SHA-256) over the version and the digests of the originals it can be made from, the patch and the result. The dates of certificates are not checked, because a console whose clock ran out thinks it is 2000.
+
+## Release notes
+
+`notes.bin` is made from the GitHub releases when the page is published, see [build-and-patcher.md](build-and-patcher.md#release-notes). For each version it has 2048 bytes: the build number (4 bytes, little endian), then plain ASCII that ends in 0, lines ending in a line feed. Markdown and emojis are gone before the console sees them. The page in the game breaks the lines itself, and shows any other byte as a space, so damaged notes do no harm. They are not signed: they are only words. If they are missing or do not arrive, the page works without them, and pressing A or B ends the wait.
 
 ## How it is built in
 

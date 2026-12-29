@@ -13,6 +13,7 @@ same(game('<p>A</p><table><tr><td>no</td></tr></table><script>bad()</script><p>B
 same(game('<p>\u26a0\ufe0f Careful <img src="x" alt="picture"> <del>old</del></p><pre><code>a  b\n  c</code></pre>'), '! Careful picture\n\na  b\n  c')
 same(blocks_of('<p><a href="javascript:x">j</a> <a href="http://x">h</a> <a href="https://ok/a?b=1&amp;c">k</a></p>'), [['p', 0, ['j h ', ['a', 'k', 'https://ok/a?b=1&c']]]])
 same(blocks_of('<p>a <strong>b</strong> c <em><strong>d</strong></em></p>'), [['p', 0, ['a ', ['b', 'b'], ' c ', ['bi', 'd']]]])
+same(game('<p>one \U0001F468, <del>two</del>, three</p>'), 'one, three')
 same(game(None), ''); same(game('<p>unclosed <b>bold'), 'unclosed bold')
 long = game('<p>%s</p>' % ('word ' * 1000)); assert len(long) < RECORD - 4 and long.endswith('word\n\nMore on the web page.')
 assert game('<p>' + 'x' * 5000 + '</p>').isascii()

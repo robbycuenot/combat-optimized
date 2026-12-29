@@ -98,6 +98,7 @@ static err_t start(struct netif *n)
 	return ERR_OK;
 }
 static int volatile *g_stop;
+int volatile *network_skip;
 /* one round of the network's work; 0: the player wants to stop */
 static int round(void)
 {
@@ -116,7 +117,7 @@ static int round(void)
 	}
 	sys_check_timeouts();
 	if (!any) Sleep(1);
-	return !*g_stop;
+	return !*g_stop && !(network_skip && *network_skip);
 }
 
 /* ---- one connection */
