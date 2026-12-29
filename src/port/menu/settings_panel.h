@@ -100,8 +100,8 @@ static boolean port_panel_make(struct widget_instance *widget)
 	}
 	port_page.y = small ? 5 : 76;
 	port_page.h = small ? 231 : 324;
-	port_page.rows = small ? 23 : 32;
-	port_page.pitch = small ? 17 : 27;
+	port_page.rows = small ? 28 : 32;
+	port_page.pitch = small ? 16 : 27;
 	port_page.help = small ? 160 : 249;
 
 	/* what port_pause_make made stays where it is: the menus that are open use it */
@@ -184,7 +184,7 @@ static boolean port_panel_make(struct widget_instance *widget)
 		d->background_bitmap.index = NONE;
 		d->justification = _text_justification_left;
 		d->bounds.x1 = port_page.choice + 10;
-		d->bounds.y1 = port_page.pitch + 6; /* a line that does not fit is not written at all */
+		d->bounds.y1 = port_page.pitch + 7; /* a line that does not fit is not written at all */
 		d->hoffset = port_page.edge;
 		d->voffset = small ? 1 : 3;
 		if (small) d->font_tag.index = tag_loaded(FONT_GROUP_TAG, SMALL_UI_FONT_TAG_NAME);
@@ -198,7 +198,7 @@ static boolean port_panel_make(struct widget_instance *widget)
 		d->bounds.x0 = 3;
 		d->bounds.x1 = port_page.choice_w;
 		d->bounds.y0 = small ? 1 : 3;
-		d->bounds.y1 = port_page.pitch + 6;
+		d->bounds.y1 = port_page.pitch + 7;
 		if (small) d->font_tag.index = tag_loaded(FONT_GROUP_TAG, SMALL_UI_FONT_TAG_NAME);
 	}
 	d = port_copy(W_help, match ? PORT_PM "resume_game_button" : PORT_PG "mission_objective_text");
@@ -227,7 +227,7 @@ static boolean port_panel_make(struct widget_instance *widget)
 	index = PORT_LOADED(ask);
 	modal = index == NONE ? d : ui_widget_definition_get(index);
 	c = modal->child_widget_references.count ? modal->child_widget_references.address : NULL;
-	port_add(W_ask, PORT_ID(W_ask_box), c ? c->horizontal_offset : 0, (c ? c->vertical_offset : 0) - (match && small ? 16 : 0));
+	port_add(W_ask, PORT_ID(W_ask_box), c ? c->horizontal_offset : 0, (c ? c->vertical_offset : 0) - (small ? 16 : 0));
 	port_on(W_ask, _widget_event_button_a, run, PORT_EVENT_RESTART, NONE);
 	port_copy(W_ask_box, match ? "ui\\shell\\error\\error_modal" : "ui\\shell\\error\\confirm_restartlevel")->controller_index = _widget_controller_any;
 	port_add(W_ask_box, PORT_ID(W_ask_text), 192, 176);
@@ -290,7 +290,7 @@ static void port_pause_draw(struct widget_instance *widget, point2d offset)
 		port_pause_box(offset.x + port_page.x, offset.y + port_page.y, port_page.w, port_page.h, a);
 	else if (n >= W_row && n < W_row + PORT_PAUSE_ROWS && widget->parent && widget->parent->focused_child == widget)
 	{
-		short x = offset.x + 8, y = offset.y, h = port_page.pitch;
+		short x = offset.x + 8, y = offset.y, h = MAX(port_page.pitch, 18); /* the letters need that much */
 		port_piece(bar, 1, 0, 0, 20, 27, x, y, 20, h, a);
 		port_piece(bar, 1, 20, 0, 162, 27, x + 20, y, port_page.w - 56, h, a);
 		port_piece(bar, 1, 182, 0, 20, 27, x + port_page.w - 36, y, 20, h, a);
