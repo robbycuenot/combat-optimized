@@ -307,6 +307,25 @@ static void port_one_screen_start(void)
 	port_spare_screen_size = 2 * 4096 * 1080 - ONE_SCREEN_SIZE;
 	port_log("1080: one screen buffer at %08X, %u KB for textures", a, port_spare_screen_size >> 10);
 }
+/* Stellar's "Force 1080p30" lets the reading of the next picture begin one line too late: the television showed 16 dots of the end again and
+   again as its first line, then our picture one line too low, without its last line. One line earlier it is right.
+   And Direct3D believes that this mode is interlaced: whenever the encoder says "odd field" it shows the buffer from its second line on, and
+   the last line is then the first one of the memory behind it. These are whole pictures, so that is switched off.
+   Only for exactly these numbers; the console sets them anew with every mode */
+static int port_lines_right;
+static void port_first_line(void)
+{
+	static int done;
+	if (done || !PORT_1080 || !port_native) return;
+	done = 1;
+	if (CHIP_REGISTER(CHIP_LINES) == 1079 && CHIP_REGISTER(CHIP_LINES_TOTAL) == 1124 && CHIP_REGISTER(CHIP_LINES_RESTART) == 1083 && CHIP_REGISTER(CHIP_LINES_SYNC) == 1083)
+	{
+		CHIP_REGISTER(CHIP_LINES_RESTART) = 1082;
+		D3D_DEVICE[(D3D_MINIPORT + D3D_MINIPORT_FLAGS) / 4] &= ~(unsigned long)D3D_FLAG_FIELDS;
+		port_lines_right = 1;
+	}
+	port_log("1080: lines %lu of %lu, the next picture begins in %lu", CHIP_REGISTER(CHIP_LINES) + 1, CHIP_REGISTER(CHIP_LINES_TOTAL) + 1, CHIP_REGISTER(CHIP_LINES_RESTART));
+}
 static void port_tile1080(void)
 {
 	static int on;
@@ -385,6 +404,7 @@ void port_depth_back(void)
 }
 static void port_experiments(void)
 {
+	port_first_line();
 	port_tile1080();
 	static int lod, z, c;
 	int i;
@@ -597,6 +617,11 @@ static void port_to_screen(void)
 		rasterizer_set_stencil_mode(_rasterizer_stencil_mode_none);
 		port_draw_overlay(&port_color);
 		IDirect3DDevice8_SetTexture(global_d3d_device, 0, NULL);
+		if (!side && !port_lines_right)
+		{ /* other numbers than port_first_line knows: the dots that may come back as the first line are black */
+			D3DRECT dots = { PORT_OUT_W - 16, PORT_OUT_H - 2, PORT_OUT_W, PORT_OUT_H };
+			IDirect3DDevice8_Clear(global_d3d_device, 1, &dots, D3DCLEAR_TARGET, 0, 1.f, 0);
+		}
 		v.Width = to;
 	}
 	if (port_narrow)
@@ -677,11 +702,6 @@ static void port_to_screen(void)
 			}
 		}
 		if (port_narrow) SetRenderStateSmart(D3DRS_DITHERENABLE, FALSE);
-		if (port_second_screen == 1 && !side)
-		{ /* the dots the chip reads behind the other buffer */
-			D3DRECT dots = { 1904, 0, 1920, 1 };
-			IDirect3DDevice8_Clear(global_d3d_device, 1, &dots, D3DCLEAR_TARGET, 0, 1.f, 0);
-		}
 	}
 	port_stamp(P_overlay);
 	COUNT_TIME(1);

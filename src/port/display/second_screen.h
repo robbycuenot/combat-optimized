@@ -4,12 +4,10 @@
    into the one that is not shown and goes on with the next picture; it waits only when it is faster than the screen. The picture is the
    same. The price is 4288 KB which the textures have otherwise (texture_pieces_code.h).
 
-   Both lie in the memory Direct3D took for its two buffers, 2 x 1080 lines without a gap. The chip reads 16 dots past the end of the picture
-   and shows them again and again as the first line (port_tile1080). With one buffer that place is kept black. With two:
-   O_second_screen_1080 = 1: the buffers as Direct3D places them. Behind the first lies the first line of the second, whose last 16 dots are
-      made black; behind the second lies memory of somebody else, so the first line can show dots in every other picture.
-   O_second_screen_1080 = 2: both are shown from one line earlier on, and the copy goes one line up. The first line, which is not seen, needs
-      no memory then, and behind each is a black line. This trusts that the first line in memory is never seen.
+   Both lie in the memory Direct3D took for its two buffers, 2 x 1080 lines without a gap.
+   O_second_screen_1080 = 1: the buffers as Direct3D places them.
+   O_second_screen_1080 = 2: both are shown from one line earlier on, and the copy goes one line up, so the first line in memory is never
+      drawn: a black line more at the top. Made against the stray dots in the first line, which come from elsewhere (port_to_screen).
    Needs: port_second_screen_set only between two pictures, with the memory out of the texture cache (port_texmem_screen). */
 enum { SCREEN_LINE = 4096, SCREEN_SIZE = SCREEN_LINE * 1080 };
 /* 0: not possible now, ask again after the next picture */

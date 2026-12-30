@@ -36,6 +36,8 @@ enum {
 	D3D_BUFFER_COUNT = 0x214c, /* how many screen buffers */
 	D3D_BUFFERS = 0x2150, /* their surfaces, 6 words each: Common, Data, Lock, Format, Size, Parent */
 	D3D_MINIPORT = 0x2308,
+	D3D_MINIPORT_FLAGS = 0x208, /* in the miniport */
+	D3D_FLAG_FIELDS = 0x200000, /* interlaced: every second field is shown from one line further on */
 	D3D_FLIPS_DONE = 0x210, /* in the miniport: pictures shown so far */
 	D3D_PRESENT_INTERVAL = 0x2b64 /* read by every Present */
 };
@@ -104,5 +106,8 @@ enum {
 	CHIP_FLIP_COUNT = 0x40071c, /* writing bit 1 counts a buffer as shown */
 	CHIP_CLOCK_REGISTER = 0x680500, /* bits 8 to 15: multiplier, 16.667 MHz * n / 2 */
 	CHIP_LINES = 0x680800, /* the picture that is sent, less 1 */
+	CHIP_LINES_TOTAL = 0x680804, /* with those between two pictures, less 1 */
+	CHIP_LINES_RESTART = 0x680808, /* in this line the part that reads the picture from memory begins the next one */
+	CHIP_LINES_SYNC = 0x68080C,
 	CHIP_DOTS = 0x680820
 };

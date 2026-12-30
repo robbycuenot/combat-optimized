@@ -174,7 +174,7 @@ int port_opt[256] = {
 	[O_packed_bsp] = 1,
 	[O_texture_pieces] = 3,
 	[O_one_tile_1080] = 1,
-	[O_flat_mirrors] = 520, [O_one_screen_1080] = 1, [O_texture_room] = 1, [O_second_screen_1080] = 2,
+	[O_flat_mirrors] = 520, [O_one_screen_1080] = 1, [O_texture_room] = 1, [O_second_screen_1080] = 1,
 	[O_wait_log] = 1,
 	[O_quiet_disk] = 1,
 	[O_sharp_pictures] = 15,
