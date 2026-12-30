@@ -30,6 +30,14 @@ static boolean port_menus_closed(void)
 		if (widget_globals.active_widgets[i] || widget_globals.widget_stack[i]) return FALSE;
 	return TRUE;
 }
+/* In a match the game goes on behind the menus, and the sticks and buttons move the player all the while: the original wants no more than up and
+   down for its two lines. Our page needs left and right and is read for longer, so whoever has it open stands still (player_control.c) */
+boolean port_page_has_pad(short gamepad_index)
+{
+	struct widget_instance *widget = widget_globals.active_widgets[gamepad_index];
+	long n = widget ? widget_instance_get_topmost_parent(widget)->ui_widget_tag_index - PORT_TAG_BASE : NONE;
+	return !we_are_at_the_main_menu && n >= 0 && n < PORT_WIDGETS;
+}
 #define PORT_TEXT_FOV_NARROW "Shows more, all of it smaller.\rScopes stay as they were."
 #define PORT_TEXT_FOV_NARROW_LESS "Shows less, all of it larger.\rScopes stay as they were."
 /* at every pause: the line SETTINGS in the game's own menu. The page itself is made when somebody opens it, for that player's window */
@@ -63,7 +71,7 @@ static void port_pause_make(short kind)
 	memcpy(c + last, (struct child_widget_reference *)d->child_widget_references.address + last - 1, sizeof *c);
 	c[last - 1] = c[0];
 	c[last - 1].ui_widget_tag.index = PORT_ID(W_display_item);
-	for (i = 0; i <= last; i++) c[i].vertical_offset = kind == PORT_PAUSE_MATCH ? 26 * i - 4 : 24 * i - 2; /* five where four were 28 apart */
+	for (i = 0; i <= last; i++) c[i].vertical_offset = kind == PORT_PAUSE_MATCH ? 26 * i - 18 : 24 * i - 2; /* five where four were 28 apart; three in the middle of the box */
 	port_pause_was[kind] = d->child_widget_references.address;
 	d->child_widget_references.address = c;
 	d->child_widget_references.count = last + 1;

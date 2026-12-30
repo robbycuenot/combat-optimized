@@ -119,7 +119,7 @@ int port_opt[256] = {
 	[O_fogless_walls] = 1,
 	[O_merged_unlit_masks] = 1,
 	[O_short_full_model_shader] = 3,
-	[O_late_clear] = 1,
+	[O_late_clear] = 1, [O_scope_blur] = 3,
 	[O_flashlight_walls] = 3,
 	[O_model_order] = 1,
 	[O_wall_order] = 1,

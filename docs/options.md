@@ -110,6 +110,7 @@ Nobody needs to change these. Set to 0 in a test build they show the old way, fo
 | `O_flashlight_walls` | 3 | the player's flashlight only on walls that it reaches. Bits: 1 its light, 2 its highlights |
 | `O_model_order` | 1 | near models first |
 | `O_wall_order` | 1 | near materials of the level first |
+| `O_scope_blur` | 3 | the blur around a scope. Bits: 1 split screen: darkened (and night vision) in place, 2 above 540 lines worked out at half and a quarter of the size, 4 up to 540 lines too (at half) |
 | `O_merged_unlit_masks` | 1 | the reflection mask is joined also on walls no highlight reaches |
 | `O_idle_pages` | 3 | start only; bits: 1 our menus' tables only in memory while a menu can open, 2 the list for limp bodies on the stack, 4 textures get what that saves (off) |
 | `O_hidden_search` | 1 | the search for hidden models has an entry of its own for each object |

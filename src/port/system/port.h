@@ -239,6 +239,7 @@ enum port_option {
 	O_flashlight_walls, /* the player's own flashlight is only drawn on walls that it reaches, not on all that are in view. 1 its light, 2 its highlights: light_triangles.h */
 	O_model_order, /* near models are drawn before far ones, so that the chip does not work out what they hide: render_objects.c */
 	O_wall_order, /* the first pass over the walls: near materials before far ones, so that fewer dots are painted twice: structure_render.c */
+	O_scope_blur, /* the blur around a scope. 1 split screen: darkened in place, 2 above 540 lines worked out smaller, 4 below too: port/effects/scope_blur.h */
 	NUMBER_OF_PORT_OPTIONS
 };
 /* pictures lie between two steps of the game: at 60, and at 20, where every second one falls halfway */

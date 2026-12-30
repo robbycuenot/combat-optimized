@@ -2,6 +2,19 @@
 
 Releases are numbered 0.x.0 while this is being tested; x is the number of the build. The game shows this number under SETTINGS, ABOUT; up to 0.83.1 it showed r83 for 0.83.0. A release that only repairs one counts up the last number (r83.1 is 0.83.1). 0.83.0 is described in comparison with the original game. Details and measurements are in [docs/overview.md](docs/overview.md).
 
+## 0.94.2 (test release)
+
+### Faster
+
+- Looking through a scope: the blur around it takes the graphics chip less than half as long, with night vision about half. At 720P 34 frames per second became 43, at 1080P 15 became about 20 (sniper rifle, graphics chip at 266 MHz). What is sharp in the scope stays as it was, and the blur looks the same: nearly all dots are within one step of colour
+- Split screen: the darkening around a scope is drawn in place. The picture is the same
+
+### Fixed
+
+- The pause menu in matches: the three lines sat too low, as if the first one were empty
+- DISPLAY SETTINGS in a match: the sticks and buttons no longer move the player while the page is open
+- 720P and 1080P: the pause menu darkens the picture up to its right and bottom edge. The last line of dots stayed bright
+
 ## 0.94.1 (test release)
 
 ### Fixed

@@ -1192,7 +1192,7 @@ index 2e02d6637d72626aa42baf5a4908859c7f6d2bf4..fbc194747acb6d861038646bcf8701a3
 +			D3DPRIMITIVETOVERTEXCOUNT[d3d_primitive_type_table[triangle_buffer->type]][1], D3D__IndexData + local_triangle_vertex_indices_offset);
  
 diff --git a/source/rasterizer/xbox/rasterizer_xbox_dynavobgeom.c b/source/rasterizer/xbox/rasterizer_xbox_dynavobgeom.c
-index 3e3a6509a6df372d387e291a83d98aa51302b194..5f76888991848a2b725fe5ebd4a6cfadb3b22f51 100644
+index 3e3a6509a6df372d387e291a83d98aa51302b194..dbfb25dc1ce50acf1936362d8e74b4a42d732c84 100644
 --- a/source/rasterizer/xbox/rasterizer_xbox_dynavobgeom.c
 +++ b/source/rasterizer/xbox/rasterizer_xbox_dynavobgeom.c
 @@ -17,2 +17,3 @@ RASTERIZER_XBOX_DYNAVOBGEOM.C
@@ -1254,12 +1254,23 @@ index 3e3a6509a6df372d387e291a83d98aa51302b194..5f76888991848a2b725fe5ebd4a6cfad
  		rasterizer_set_framebuffer_blend_function(parameters->framebuffer_blend_function);
 +		if (port_quad_opaque) SetRenderStateSmart(D3DRS_ALPHABLENDENABLE, FALSE);
  
-@@ -236,5 +277,13 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
+@@ -236,5 +277,24 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
  			};
 +			real port_x0 = MIN(MIN(verts[0].position.x, verts[1].position.x), MIN(verts[2].position.x, verts[3].position.x));
 +			real port_x1 = MAX(MAX(verts[0].position.x, verts[1].position.x), MAX(verts[2].position.x, verts[3].position.x));
 +			boolean port_fill = !port_keep_shape && port_x0 <= 0.5f && port_x1 >= viewport_width - 0.5f && !port_is_picture(parameters->map[parameters->doing_plasma_effect ? 2 : 0], verts, viewport_height);
 +			real port_k = port_fill ? 1.f : PORT_SQUEEZE;
++
++			/* The game puts everything half of its own dots further left and up: nothing at 480 lines, but with more the last column and row stay
++			   uncovered. What darkens the whole window (the pause menu) reaches the edge; pictures stay as they are */
++			if (PORT_OUT_H > 480 && port_fill && parameters->map[parameters->doing_plasma_effect ? 2 : 0]->width < 256 &&
++				verts[0].position.y <= 0.5f && verts[2].position.y >= viewport_height - 0.5f)
++			{
++				verts[1].position.x += 0.5f;
++				verts[2].position.x += 0.5f;
++				verts[2].position.y += 0.5f;
++				verts[3].position.y += 0.5f;
++			}
 +
 +			if (!port_fill) port_sharp = hud_sharp_find(parameters, verts, port_sharp_to);
 +			port_sharp0 = port_sharp && !port_sharp_map; port_sharp2 = port_sharp && port_sharp_map;
@@ -1269,12 +1280,12 @@ index 3e3a6509a6df372d387e291a83d98aa51302b194..5f76888991848a2b725fe5ebd4a6cfad
 -				{2.f/viewport_width, 0.f, 0.f, geometry_offset.i - (1.f/viewport_width + 1.f)},
 +				{PORT_CLIP_SCALE(viewport_width, port_k), 0.f, 0.f, PORT_CLIP_BIAS(viewport_width, geometry_offset.i, port_k, port_anchor)},
  				{0.f, -2.f/viewport_height, 0.f, 1.f/viewport_height + geometry_offset.j + 1.f},
-@@ -242,3 +291,3 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
+@@ -242,3 +302,3 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
  				{0.f, 0.f, 0.f, 1.f},
 -				{parameters->map_texture_scale[0].i, parameters->map_texture_scale[0].j, 0.f, 1.f}
 +				{port_sharp0 ? port_sharp_to[0] : parameters->map_texture_scale[0].i, port_sharp0 ? port_sharp_to[2] : parameters->map_texture_scale[0].j, 0.f, 1.f}
  			};
-@@ -246,7 +295,7 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
+@@ -246,7 +306,7 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
  			{
 -				{parameters->map_texture_scale[1].i, parameters->map_texture_scale[1].j, parameters->map_texture_scale[2].i, parameters->map_texture_scale[2].j},
 +				{port_soft ? 1.f : parameters->map_texture_scale[1].i, port_soft ? 1.f : parameters->map_texture_scale[1].j, port_sharp2 ? port_sharp_to[0] : parameters->map_texture_scale[2].i, port_sharp2 ? port_sharp_to[2] : parameters->map_texture_scale[2].j},
@@ -1286,12 +1297,12 @@ index 3e3a6509a6df372d387e291a83d98aa51302b194..5f76888991848a2b725fe5ebd4a6cfad
 +				{parameters->map_offset[1] ? parameters->map_offset[1]->x : 0.f, parameters->map_offset[1] ? parameters->map_offset[1]->y : 0.f, port_sharp2 ? port_sharp_to[1] / port_sharp_to[0] : parameters->map_offset[2] ? parameters->map_offset[2]->x : 0.f, port_sharp2 ? port_sharp_to[3] / port_sharp_to[2] : parameters->map_offset[2] ? parameters->map_offset[2]->y : 0.f},
 +				{parameters->map_scale[0].i, parameters->map_scale[0].j, port_soft ? 1.f : parameters->map_scale[1].i, port_soft ? 1.f : parameters->map_scale[1].j},
  				{parameters->map_scale[2].i, parameters->map_scale[2].j, 0.f, 0.f}
-@@ -262,2 +311,4 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
+@@ -262,2 +322,4 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
  				VSH_CONSTANTS__SCREENPROJ2_COUNT);
 +			unseen_to[0] = vsh_constants__screenproj[0][0]; unseen_to[1] = vsh_constants__screenproj[0][3]; unseen_to[2] = vsh_constants__screenproj[1][1]; unseen_to[3] = vsh_constants__screenproj[1][3];
 +			}
  		}
-@@ -271,8 +322,9 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
+@@ -271,8 +333,9 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
  
 -			rasterizer_set_texture_bitmap_data(map_index, parameters->map[map_index]);
 +			if (port_sharp && map_index == port_sharp_map) IDirect3DDevice8_SetTexture(global_d3d_device, map_index, port_sharp);
@@ -1305,7 +1316,7 @@ index 3e3a6509a6df372d387e291a83d98aa51302b194..5f76888991848a2b725fe5ebd4a6cfad
 +			SetTextureStageStateSmart(map_index, D3DTSS_MINFILTER, parameters->point_sampled || (port_sharp && map_index == port_sharp_map) ? D3DTEXF_POINT : D3DTEXF_LINEAR);
 +			SetTextureStageStateSmart(map_index, D3DTSS_MIPFILTER, parameters->point_sampled || (port_sharp && map_index == port_sharp_map) ? D3DTEXF_POINT : D3DTEXF_LINEAR);
  		}
-@@ -281,2 +333,11 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
+@@ -281,2 +344,11 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
  		meter = parameters->meter_parameters;
 +		if (port_soft && !port_sharp)
 +		{
@@ -1317,12 +1328,12 @@ index 3e3a6509a6df372d387e291a83d98aa51302b194..5f76888991848a2b725fe5ebd4a6cfad
 +			SetTextureStageStateSmart(1, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
 +		}
  
-@@ -294,3 +355,3 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
+@@ -294,3 +366,3 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
  
 -			memset(&pixel_shader, 0, sizeof(pixel_shader));
 +			port_clear_pixel_shader();
  			pixel_shader.PSTextureModes = PS_TEXTUREMODES(PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE);
-@@ -328,2 +389,16 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
+@@ -328,2 +400,16 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
  			pixel_shader.PSFinalCombinerInputsEFG = PS_COMBINERINPUTS(PS_REGISTER_ZERO, PS_REGISTER_ZERO, PS_REGISTER_R0 | PS_CHANNEL_ALPHA, PS_REGISTER_ZERO);
 +
 +			if (port_soft)
@@ -1339,17 +1350,17 @@ index 3e3a6509a6df372d387e291a83d98aa51302b194..5f76888991848a2b725fe5ebd4a6cfad
 +				pixel_shader.PSFinalCombinerInputsABCD = PS_COMBINERINPUTS(PS_REGISTER_R0, shape | PS_CHANNEL_ALPHA, PS_REGISTER_ZERO, PS_REGISTER_ZERO);
 +			}
  		}
-@@ -334,3 +409,3 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
+@@ -334,3 +420,3 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
  
 -			memset(&pixel_shader, 0, sizeof(pixel_shader));
 +			port_clear_pixel_shader();
  			pixel_shader.PSTextureModes = PS_TEXTUREMODES(parameters->map[0] ? PS_TEXTUREMODES_PROJECT2D : PS_TEXTUREMODES_NONE, parameters->map[1] ? PS_TEXTUREMODES_PROJECT2D : PS_TEXTUREMODES_NONE, parameters->map[2] ? PS_TEXTUREMODES_PROJECT2D : PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE);
-@@ -479,2 +554,4 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
+@@ -479,2 +565,4 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
  
 +		unseen_dots = unseen_quad(parameters, verts, unseen_to);
 +		if (unseen_dots == 2) return;
  		IDirect3DDevice8_Begin(global_d3d_device, D3DPT_TRIANGLEFAN);
-@@ -487,2 +564,3 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
+@@ -487,2 +575,3 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
  		IDirect3DDevice8_End(global_d3d_device);
 +		if (unseen_dots) unseen_window(0, 0, PORT_OUT_W - 1, PORT_OUT_H - 1);
  		SetTextureStageStateSmart(0, D3DTSS_ALPHAKILL, D3DTALPHAKILL_DISABLE);
@@ -2915,15 +2926,20 @@ index 4638e7f1c4836e59c46f5f73a63856be2c74135d..9cb3133d2a7a5dd981587ab6b928905c
 +		port_clear_pixel_shader();
  		pixel_shader.PSTextureModes = PS_TEXTUREMODES(PS_TEXTUREMODES_PROJECT3D, PS_TEXTUREMODES_PROJECT3D, PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE);
 diff --git a/source/rasterizer/xbox/rasterizer_xbox_screen_effect.c b/source/rasterizer/xbox/rasterizer_xbox_screen_effect.c
-index 80511e0840fcc396fb97bf536cebffda5727cbb0..25d24a8da72f81772d7799bb8a70b1e9f4a1875b 100644
+index 80511e0840fcc396fb97bf536cebffda5727cbb0..3f47821ae41a4482b28f2a8df5d0d35561f21242 100644
 --- a/source/rasterizer/xbox/rasterizer_xbox_screen_effect.c
 +++ b/source/rasterizer/xbox/rasterizer_xbox_screen_effect.c
-@@ -119,2 +119,4 @@ static void rasterizer_screen_effect_set_texture_transforms(
+@@ -21,2 +21,4 @@ RASTERIZER_XBOX_SCREEN_EFFECT.C
+ 
++#include "port/effects/scope_blur.h"
++
+ /* ---------- public code */
+@@ -119,2 +121,4 @@ static void rasterizer_screen_effect_set_texture_transforms(
  				vsh_constants__texanim[0][3] += (real)offset_x * stage0_scale.i;
 +				vsh_constants__texanim[0][3] += vsh_constants__texanim[0][0] * viewport_width * 0.5f * (1.f - PORT_WIDE);
 +				vsh_constants__texanim[0][0] *= PORT_WIDE;
  				vsh_constants__texanim[1][3] += (real)offset_y * stage0_scale.j;
-@@ -185,2 +187,14 @@ static void rasterizer_screen_effect_set_texture_transforms(
+@@ -185,2 +189,14 @@ static void rasterizer_screen_effect_set_texture_transforms(
  
 +			if (port_native)
 +			{
@@ -2938,6 +2954,47 @@ index 80511e0840fcc396fb97bf536cebffda5727cbb0..25d24a8da72f81772d7799bb8a70b1e9
 +				}
 +			}
  			D3DCALL(success, IDirect3DDevice8_SetVertexShaderConstant(global_d3d_device,
+@@ -223,2 +239,3 @@ void _rasterizer_screen_effect(
+ 		short pass_count = 2 * (parameters->convolution_extra_passes + 1);
++		boolean in_place = FALSE; /* the second pass alone: every dot reads itself, once, before it is written */
+ 
+@@ -238,3 +255,23 @@ void _rasterizer_screen_effect(
+ 
+-		for (pass = 0; pass<pass_count; pass++)
++		if (port_opt[O_scope_blur] && parameters->convolution_mask && !parameters->video_on && !parameters->convolution_extra_passes)
++		{
++			if (parameters->convolution_type==_rasterizer_screen_effect_convolution_type_none)
++			{
++				if (port_opt[O_scope_blur] & 1)
++				{
++					in_place = parameters->filter_light_enhancement_intensity>0.f || parameters->filter_desaturation_intensity>0.f;
++					if (!in_place) pass_count = 1;
++				}
++			}
++			else if (parameters->convolution_type==_rasterizer_screen_effect_convolution_type_warp && main_get_window_count()==1)
++			{
++				if (port_opt[O_scope_blur] & (PORT_OUT_H > 540 ? 2 : 4) && port_native)
++				{
++					scope_small(parameters);
++					pass_count = 0;
++				}
++			}
++		}
++
++		for (pass = in_place; pass<pass_count; pass++)
+ 		{
+@@ -256,3 +293,3 @@ void _rasterizer_screen_effect(
+ 			{
+-				source_target = _rasterizer_target_z;
++				source_target = in_place ? _rasterizer_target_render_primary : _rasterizer_target_z;
+ 				destination_target = _rasterizer_target_render_primary;
+@@ -404,4 +441,4 @@ void _rasterizer_screen_effect(
+ 					SetTextureStageStateSmart(stage, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+-					SetTextureStageStateSmart(stage, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+-					SetTextureStageStateSmart(stage, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
++					SetTextureStageStateSmart(stage, D3DTSS_MAGFILTER, in_place && stage ? D3DTEXF_POINT : D3DTEXF_LINEAR);
++					SetTextureStageStateSmart(stage, D3DTSS_MINFILTER, in_place && stage ? D3DTEXF_POINT : D3DTEXF_LINEAR);
+ 					SetTextureStageStateSmart(stage, D3DTSS_MIPFILTER, D3DTEXF_POINT);
 diff --git a/source/rasterizer/xbox/rasterizer_xbox_shadows.c b/source/rasterizer/xbox/rasterizer_xbox_shadows.c
 index ec6f50465e69704de1bea44b651958db7c927774..bc0a107c0487fe5e5000ef905c7832de178be1e2 100644
 --- a/source/rasterizer/xbox/rasterizer_xbox_shadows.c
