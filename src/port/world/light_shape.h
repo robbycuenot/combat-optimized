@@ -51,6 +51,27 @@ int lamp_light_job(long light_index, int specular, long count, struct lamp_job *
 	}
 	return 1;
 }
+/* The light of a flashlight in the player's hand: a surface adds nothing if it lies beyond this ball around the light (centre, radius), or on the far side of this plane. Its light fades out with the texture
+   that lamp_lit_list knows (nothing beyond the box of 1.125 radii to each side); its highlights with the fog, which ends at one radius along the way it points */
+int lamp_hand_reach(long light_index, int specular, float *ball, float *plane)
+{
+	struct rasterizer_light_submit_parameters const *light = &rasterizer_lights.lights[light_index];
+
+	if (!(port_opt[O_flashlight_walls] & (specular ? 2 : 1)) || light_index < 0 || light_index >= rasterizer_lights.light_count || !(light->radius > 0.f)) return 0;
+	ball[0] = light->position.x; ball[1] = light->position.y; ball[2] = light->position.z; ball[3] = light->radius * 1.96f;
+	plane[0] = plane[1] = plane[2] = plane[3] = 0.f;
+	if (specular)
+	{
+		float radius = light->radius * light->definition->geometry.specular_radius_multiplier;
+		ball[3] = radius * 1.96f;
+		if (!(light->definition->geometry.runtime_cosine_falloff_angle == -1.f || (light->definition->gel.map.index == NONE && light->definition->gel.secondary_map.index == NONE)))
+		{
+			ball[3] = 1e9f; plane[0] = light->forward.i; plane[1] = light->forward.j; plane[2] = light->forward.k;
+			plane[3] = plane[0] * ball[0] + plane[1] * ball[1] + plane[2] * ball[2] + radius * 1.01f + .01f;
+		}
+	}
+	return 1;
+}
 /* option lamp_shade: 1 on, 2 slices, 4 looks before the object is drawn (render_objects.c), 8 only blurs what was drawn */
 int lamp_shadow_view(struct lamp_job *job) { if (rasterizer_debug_options.shadow_debug_enabled || !lamp_usable()) return 0; lamp_view(job); return 1; }
 int lamp_shadow_job(struct lamp_job *job)

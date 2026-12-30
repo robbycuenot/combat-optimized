@@ -16,6 +16,10 @@ enum { CLOUD_W = 320, CLOUD_H = 240, CLOUD_HALF = 4 /* pixels per point from whi
 #define CLOUD_SKIP (port_opt[O_cloud_layers] / 100)
 #endif
 #define CLOUD_FIRE (!(CLOUD_SKIP & 512))
+/* The chip times above are those of 480 lines. At 1080 a square has four times the dots, so a layer costs four times as much and a quarter of the layers is worth a run */
+#ifndef CLOUD_DOTS		/* checks set it from outside */
+#define CLOUD_DOTS (port_opt[O_effect_sizes_1080] && PORT_OUT_H == 1080 && SMOKE_TILE == 64 ? 4 : 1)
+#endif
 int cloud_drawing;		/* 1: into the small picture, 2: in two parts, smoke_rect[0] with the depth replaced and [1] plainly, 3: plainly in the windows that are set */
 int cloud_secondary_used = -1;		/* the picture in which something else has used the small one */
 __attribute__((used)) volatile int cloud_said[12];		/* runs gathered, groups in them, squares laid over, squares drawn as ever; from 4 on: why not (CLOUD_NO) */
@@ -209,7 +213,7 @@ static __attribute__((noinline)) void cloud_fire_look(struct transparent_geometr
 int cloud_run(struct transparent_geometry_group const *groups, short const *sorted, int from, int count)
 {
 	/* a bit per square. seen: something of the run is seen there, bad: not all of it lies in front of the scene, or it is too sharp, gather: gathered. layers: how many sprites lie over each other in a square */
-	unsigned long seen[SMOKE_H], bad[SMOKE_H], gather[SMOKE_H], other[SMOKE_H], own[SMOKE_H]; static float layers[SMOKE_H + 1][SMOKE_W + 4] __attribute__((aligned(16))); int n, i, k, x, y, y0 = SMOKE_H, y1 = -1, squares = 0, rows = 0, some = 0, rest = 0, sum = 0, least = 127, windows, must; float solid = 0.f; __m128 const one = _mm_set1_ps(1.f);
+	unsigned long seen[SMOKE_H], bad[SMOKE_H], gather[SMOKE_H], other[SMOKE_H], own[SMOKE_H]; static float layers[SMOKE_H + 1][SMOKE_W + 4] __attribute__((aligned(16))); int n, i, k, x, y, y0 = SMOKE_H, y1 = -1, squares = 0, rows = 0, some = 0, rest = 0, sum = 0, least = 127, windows, must; int const dots = CLOUD_DOTS; float solid = 0.f; __m128 const one = _mm_set1_ps(1.f);
 	static int cloud_before;		/* the last picture in which something was gathered */
 
 	if (from <= cloud_last || cloud_picture != rasterizer_globals.frame_index) cloud_next = 0;		/* another window or picture */
@@ -234,7 +238,7 @@ int cloud_run(struct transparent_geometry_group const *groups, short const *sort
 	cloud_next = from + n;
 	/* what a run has to save. Even if all of it could be gathered: too little? */
 	must = CLOUD_SKIP & 64 ? -0x40000000 : CLOUD_RUN_NS + ((unsigned long)(rasterizer_globals.frame_index - cloud_before) <= 1 ? 0 : CLOUD_MORE_NS);
-	if (squares * (CLOUD_LAYER_NS / 10) < must / 10) return CLOUD_NO(3);
+	if (squares * (CLOUD_LAYER_NS * dots / 10) < must / 10) return CLOUD_NO(3);
 	if (!smoke_ready) smoke_look();
 	if (smoke_ready < 0) return CLOUD_NO(4);
 	memset(seen, 0, sizeof seen); memset(bad, 0, sizeof bad); memset(layers, 0, sizeof layers);
@@ -309,7 +313,7 @@ int cloud_run(struct transparent_geometry_group const *groups, short const *sort
 			{ unsigned long bits; for (bits = gather[y]; bits; bits &= bits - 1) sum += (int)layers[y][__builtin_ctzl(bits)]; }
 		}
 		/* sum: layers in the squares that are gathered; the small picture has so much fewer pixels */
-		if (some < 24 || sum * (CLOUD_LAYER_NS - CLOUD_LAYER_NS * cloud_w / PORT_OUT_W * cloud_h / PORT_OUT_H) - some * CLOUD_LAY_NS < must) return CLOUD_NO(5);
+		if (some < 24 / dots || (sum * (CLOUD_LAYER_NS - CLOUD_LAYER_NS * cloud_w / PORT_OUT_W * cloud_h / PORT_OUT_H) - some * CLOUD_LAY_NS) * dots < must) return CLOUD_NO(5);
 		if (cloud_rects(1, gather, other, y0, y1) && (!rest || (cloud_rects(2, own, gather, y0, y1) && smoke_rects[2] <= 16))) break;
 		if (i == 2) return CLOUD_NO(6);
 		for (y = y0 & ~((2 << i) - 1); y <= y1; y += 2 << i)

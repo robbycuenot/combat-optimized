@@ -2,6 +2,14 @@
 
 Releases are numbered 0.x.0 while this is being tested; x is the number of the build. The game shows this number under SETTINGS, ABOUT; up to 0.83.1 it showed r83 for 0.83.0. A release that only repairs one counts up the last number (r83.1 is 0.83.1). 0.83.0 is described in comparison with the original game. Details and measurements are in [docs/overview.md](docs/overview.md).
 
+## 0.94.0 (test release)
+
+### Faster
+
+- Reflections on bumpy walls are drawn a quicker way where the difference cannot be seen. Indoors this takes up to 4 ms off the graphics chip's work at 720P and 1.7 ms at 480P. In the places compared, a few dots differ, by at most about 10 of 255 steps
+- Less is drawn that ends up covered: the picture is not cleared first, near walls and models come first, and the flashlight is only drawn on walls it reaches. The picture is the same. Up to 1.1 ms at 480P and 720P, more with the flashlight on
+- 1080P (experimental): two screen buffers, so the frame rate no longer jumps between 30, 15 and 10. The first battle of The Silent Cartographer went from 15 to about 22 frames per second. In places with many textures more of them are softer than before
+
 ## 0.93.0 (test release)
 
 ### Faster

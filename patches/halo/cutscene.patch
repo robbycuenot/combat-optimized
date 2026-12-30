@@ -1,5 +1,5 @@
 diff --git a/source/cutscene/cinematics.c b/source/cutscene/cinematics.c
-index d9d0f83840c794d10db27d7033bce9f5284b8d9e..b507cdf1c154a98c97ac115a3b9788cf8e8cb1f6 100644
+index d9d0f83840c794d10db27d7033bce9f5284b8d9e..fd229151bd58b5e1fbf31f7d535e4f4c896a923b 100644
 --- a/source/cutscene/cinematics.c
 +++ b/source/cutscene/cinematics.c
 @@ -44,2 +44,20 @@ struct cinematic_globals_definition *cinematic_globals = NULL;
@@ -67,6 +67,26 @@ index d9d0f83840c794d10db27d7033bce9f5284b8d9e..b507cdf1c154a98c97ac115a3b9788cf
 +}
 +
  void cinematic_render(
+@@ -259,5 +301,6 @@ void cinematic_render(
+ 
+-			bounds.x0 = fast_ftol(render.camera.viewport_bounds.x0);
+-			bounds.x1 = fast_ftol(render.camera.viewport_bounds.x1);
+-			bounds.y0 = fast_ftol(render.camera.viewport_bounds.y0);
++			/* 2 past the edges: rounding left the last column of dots open, and what is under the bars is not cleared any more (O_late_clear) */
++			bounds.x0 = fast_ftol(render.camera.viewport_bounds.x0) - 2;
++			bounds.x1 = fast_ftol(render.camera.viewport_bounds.x1) + 2;
++			bounds.y0 = fast_ftol(render.camera.viewport_bounds.y0) - 2;
+ 			bounds.y1 = fast_ftol(render.camera.viewport_bounds.y0 + viewport_height * letter_box_scale);
+@@ -265,6 +308,6 @@ void cinematic_render(
+ 
+-			bounds.x0 = fast_ftol(render.camera.viewport_bounds.x0);
+-			bounds.x1 = fast_ftol(render.camera.viewport_bounds.x1);
++			bounds.x0 = fast_ftol(render.camera.viewport_bounds.x0) - 2;
++			bounds.x1 = fast_ftol(render.camera.viewport_bounds.x1) + 2;
+ 			bounds.y0 = fast_ftol(render.camera.viewport_bounds.y1 - viewport_height * letter_box_scale);
+-			bounds.y1 = fast_ftol(render.camera.viewport_bounds.y1);
++			bounds.y1 = fast_ftol(render.camera.viewport_bounds.y1) + 2;
+ 			draw_quad(&bounds, 0xff000000);
 diff --git a/source/cutscene/cinematics.h b/source/cutscene/cinematics.h
 index a91d6101801fcad015f7caf8609d3f5716474d75..4388c30f5a1dd62982c6657708131f239e9f8738 100644
 --- a/source/cutscene/cinematics.h

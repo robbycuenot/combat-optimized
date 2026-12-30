@@ -221,12 +221,24 @@ enum port_option {
 	O_sprite_depths, /* soft smoke: the depth is replaced only for the sprites that need it: port/effects/sprite_depths.h. How many squares more are worth a draw */
 	O_fog_screen_once, /* the fog in front of the eye: walls and models drawn once instead of twice for it, the same picture: rasterizer_xbox_environment_fog.c */
 	O_unread_pictures, /* pictures that change nothing are not read. Bits: 1 the white gel of a moving light, 2 the level bump map of a wall in such light, 4 the same in reflections: rasterizer_xbox_environment.c */
-	O_flat_mirrors, /* reflections on bumpy walls: direction worked out in the corners, not in every dot. Not the same picture: rasterizer_xbox_environment.c */
+	O_flat_mirrors, /* reflections on bumpy walls: direction worked out in the corners, not in every dot. Not the same picture. 1 everywhere, more: only materials where it is off by at most so many hundredths of a step of 255: gentle_bumps.h */
 	O_one_screen_1080, /* start only: 1920x1080 with one 16-bit screen buffer, copied to behind the refresh: output.h */
 	O_slow_rate, /* 20 or 15: that many pictures per second as the target, with O_draw_60 = 0. 0: 30 */
 	O_test_pads, /* test: bits 0 to 3 controllers that are only pretended, bits 4 to 7 who gets the first one's buttons: input_xbox.c */
 	O_window_savings, /* split screen: 1 the windows share a buffer of corners without a wait, 8 sky last, 16 alpha not cleared at its end, 32 rectangles of lights; 2 groups before the fog, 4 kept triangle lists, for each
 	                     window */
+	O_texture_room, /* 1080 lines, more room for textures. Bits: 1 what the level's section leaves free (texture_pieces_code.h), 2 the ends of the picture's rows (start only, port/display/row_ends.h) */
+	O_calm_textures, /* 1080 lines: textures in use are never pushed out by new ones, large ones lose their finest level instead: port/memory/calm_textures.h. KB kept free of what is in use, 0: off */
+	O_early_copy_1080, /* 1920x1080 with one screen buffer: the final copy may begin so many tenths of a ms before the refresh: port/display/early_copy.h */
+	O_second_screen_1080, /* 1920x1080: a second screen buffer from the textures' memory, no waiting for the refresh. 2 shown one line higher: port/display/second_screen.h */
+	O_steps_per_picture, /* 1920x1080: up to so many steps of the game in a slow picture instead of 2. Not as the original: port/system/slow_turns.h */
+	O_effect_sizes_1080, /* 1080 lines: clouds of dust are gathered by the chip time of squares four times as large: cloud_layers.h */
+	O_screen_copy_1080, /* the copy to the one screen buffer. Bits: 1 nearest point (it is 1 to 1), 2 in blocks of 64 dots, 4 in blocks of 128 (both from the top down: output.h) */
+	O_depth_banks_1080, /* 1080 lines: 1 depth always two memory banks away from colour, 2 only moved, 3 the same bank (to see what banks are worth): buffer_placement.h */
+	O_late_clear, /* the colour is not cleared before the walls: only the gaps they leave are filled after them: rasterizer_xbox.c */
+	O_flashlight_walls, /* the player's own flashlight is only drawn on walls that it reaches, not on all that are in view. 1 its light, 2 its highlights: light_triangles.h */
+	O_model_order, /* near models are drawn before far ones, so that the chip does not work out what they hide: render_objects.c */
+	O_wall_order, /* the first pass over the walls: near materials before far ones, so that fewer dots are painted twice: structure_render.c */
 	NUMBER_OF_PORT_OPTIONS
 };
 /* pictures lie between two steps of the game: at 60, and at 20, where every second one falls halfway */
@@ -356,6 +368,7 @@ extern int port_view_changed; /* counts: global_window_parameters is new */
 #ifndef COLD_ON
 #define COLD_ON __builtin_expect(port_opt[O_test_probe], 0)
 #endif
+#define PORT_AHEAD 2 /* for load of _texture_cache_bitmap_get_hardware_format: asked for, but not drawn in this picture (calm_textures.h) */
 #define WINDOW_SAVING(bit) (port_opt[O_window_savings] & (bit))
 #ifndef HIDDEN_ON
 #define HIDDEN_ON port_opt[O_hidden_models] /* the offline check sets it to 1 */

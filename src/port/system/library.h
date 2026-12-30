@@ -36,6 +36,7 @@ enum {
 	D3D_BUFFER_COUNT = 0x214c, /* how many screen buffers */
 	D3D_BUFFERS = 0x2150, /* their surfaces, 6 words each: Common, Data, Lock, Format, Size, Parent */
 	D3D_MINIPORT = 0x2308,
+	D3D_FLIPS_DONE = 0x210, /* in the miniport: pictures shown so far */
 	D3D_PRESENT_INTERVAL = 0x2b64 /* read by every Present */
 };
 
@@ -68,6 +69,9 @@ enum {
 /* ---- commands for the chip: how many words follow, and where the first of them goes (names as in the NV097 lists of the open drivers) */
 #define CHIP_COMMAND(method, words) ((words) << 18 | (method))
 enum {
+	CHIP_CALL = 0x100, /* stops for the processor: Direct3D's interrupt code (0x18a430) does what the word says */
+	CHIP_CALL_IS_FUNCTION = 0x314, /* that word: call the function CHIP_CALL_FUNCTION names */
+	CHIP_CALL_FUNCTION = 0x1d8c, /* the depth to clear to, which Direct3D uses to hand over a value */
 	CHIP_WAIT_FOR_IDLE = 0x110,
 	CHIP_FLIP_READ = 0x120, /* 3 words: buffer shown, buffer drawn, how many */
 	CHIP_FLIP_STALL = 0x130, /* waits until the buffer drawn next has left the screen */
@@ -97,6 +101,7 @@ enum {
 /* ---- registers of the chip */
 #define CHIP_REGISTER(at) (*(volatile unsigned long *)(0xfd000000 + (at)))
 enum {
+	CHIP_FLIP_COUNT = 0x40071c, /* writing bit 1 counts a buffer as shown */
 	CHIP_CLOCK_REGISTER = 0x680500, /* bits 8 to 15: multiplier, 16.667 MHz * n / 2 */
 	CHIP_LINES = 0x680800, /* the picture that is sent, less 1 */
 	CHIP_DOTS = 0x680820

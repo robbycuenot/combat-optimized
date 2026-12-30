@@ -94,7 +94,7 @@ index e7c9b621abb992dcb37f47587fc2c18e6a0f3f78..bdb5b27ec760d5fb379a221bccb8ee18
 +}
 +
  /* ---------- public code */
-@@ -187,2 +249,96 @@ void lruv_flush(
+@@ -187,2 +249,140 @@ void lruv_flush(
  
 +/* the hole lruv_block_new would choose: for how many frames nothing in it was used (0: there is none) */
 +unsigned long port_lruv_hole_age(
@@ -190,8 +190,52 @@ index e7c9b621abb992dcb37f47587fc2c18e6a0f3f78..bdb5b27ec760d5fb379a221bccb8ee18
 +	return before;
 +}
 +
++/* calm_textures.h: pages nothing was drawn from for so many frames, or that nobody has, in gaps of at least so many */
++unsigned long port_lruv_room(
++	struct lruv_cache *cache,
++	long run,
++	unsigned long age)
++{
++	long block_index, page = 0, room = 0, all = 0;
++
++	for (block_index = cache->first_block_index; block_index!=NONE; )
++	{
++		struct lruv_cache_block const *block = lruv_cache_block_get(cache, block_index);
++
++		room += block->first_page_index - page;
++		if (cache->frame_index - block->last_used_frame_index<age || cache->locked_block_proc && cache->locked_block_proc(block_index))
++		{
++			if (room>=run) all += room;
++			room = 0;
++		}
++		else
++		{
++			room += block->page_count;
++		}
++		page = block->first_page_index + block->page_count;
++		block_index = block->next_block_index;
++	}
++	room += cache->page_count - page;
++
++	return room>=run ? all + room : all;
++}
++
++/* calm_textures.h: the block begins so many pages later, those in front of it are free */
++void port_lruv_trim(
++	struct lruv_cache *cache,
++	long block_index,
++	long pages)
++{
++	struct lruv_cache_block *block = lruv_cache_block_get(cache, block_index);
++
++	block->first_page_index += pages;
++	block->page_count -= pages;
++
++	return;
++}
++
  long lruv_block_new(
-@@ -212,2 +368,8 @@ long lruv_block_new(
+@@ -212,2 +412,8 @@ long lruv_block_new(
  
 +	if (DECAL_ROOM && lruv_cache_smallest_gap(cache, desired_page_count, &best_hole))
 +	{
@@ -200,7 +244,7 @@ index e7c9b621abb992dcb37f47587fc2c18e6a0f3f78..bdb5b27ec760d5fb379a221bccb8ee18
 +	}
 +
  	while (page_index<cache->page_count)
-@@ -242,11 +404,12 @@ long lruv_block_new(
+@@ -242,11 +448,12 @@ long lruv_block_new(
  			{
 -				last_used_frame_index = block->last_used_frame_index;
 -				page_count = block->page_count;
@@ -219,7 +263,7 @@ index e7c9b621abb992dcb37f47587fc2c18e6a0f3f78..bdb5b27ec760d5fb379a221bccb8ee18
 +				locked = block->last_used_frame_index==cache->frame_index || cache->locked_block_proc && cache->locked_block_proc(next_block_index) ? TRUE : FALSE;
 +
  				if (!locked && (oldest_unlocked_block_index==NONE || block->last_used_frame_index<oldest_block_last_used_frame_index))
-@@ -312,3 +475,42 @@ long lruv_block_new(
+@@ -312,3 +519,42 @@ long lruv_block_new(
  
 -		data_iterator_new(&iterator, cache->blocks);
 +		/* the list is in the order of the pages: the blocks in the hole are the ones behind it. Deleted in the order of their places, as the search through all blocks did */
@@ -263,7 +307,7 @@ index e7c9b621abb992dcb37f47587fc2c18e6a0f3f78..bdb5b27ec760d5fb379a221bccb8ee18
 +			}
 +		}
  
-@@ -463,2 +665,12 @@ void lruv_block_touch(
+@@ -463,2 +709,12 @@ void lruv_block_touch(
  
 +/* as good as empty from now on: the next one that needs room takes this first (while the owner has it locked, nobody does) */
 +void port_lruv_block_old(

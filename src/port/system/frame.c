@@ -118,6 +118,11 @@ int port_opt[256] = {
 	[O_no_plain_detail_map] = 1,
 	[O_fogless_walls] = 1,
 	[O_merged_unlit_masks] = 1,
+	[O_short_full_model_shader] = 3,
+	[O_late_clear] = 1,
+	[O_flashlight_walls] = 3,
+	[O_model_order] = 1,
+	[O_wall_order] = 1,
 	[O_tight_light_rectangles] = 1,
 	[O_sprites_out_of_view] = 1,
 	[O_film_bars] = 1,
@@ -169,7 +174,7 @@ int port_opt[256] = {
 	[O_packed_bsp] = 1,
 	[O_texture_pieces] = 3,
 	[O_one_tile_1080] = 1,
-	[O_one_screen_1080] = 1,
+	[O_flat_mirrors] = 520, [O_one_screen_1080] = 1, [O_texture_room] = 1, [O_second_screen_1080] = 2,
 	[O_wait_log] = 1,
 	[O_quiet_disk] = 1,
 	[O_sharp_pictures] = 15,
@@ -705,8 +710,10 @@ void port_large_pause(void) /* off until the next picture */
 	port_log("large pages: off, %u entries caught", port_large_caught);
 }
 void port_lent_sound_end(void);
+void port_copy_end(void), port_copy_seen(unsigned long); /* early_copy.h */
 void port_large_off(void) /* before the game starts another program */
 {
+	port_copy_end();
 	port_large_pause();
 	port_cold_end();
 	port_lent_sound_end();
@@ -1145,6 +1152,7 @@ void port_frame_end(void)
 				for (i = 0; i + 1 < s->n; i++)
 				{
 					u32 next = r[i + 1].lo;
+					if (s->id[i] == P_scale) port_copy_seen(CHIP_US_AT(next - at, clock));
 					if (s->id[i] != P_wait && s->id[i] != P_overlay)
 					{
 						v = CHIP_US_AT(next - at, clock);
@@ -1181,6 +1189,7 @@ void port_frame_end(void)
 					u32 next = r[i + 1].lo;
 					v = CHIP_US_AT(next - at, clock);
 					at = next;
+					if (s->id[i] == P_scale) port_copy_seen(v);
 					o->gpu[s->id[i]] += v > 60000 ? 60000 : v;
 					if (s->id[i] != P_wait && s->id[i] != P_present && s->id[i] != P_loop && s->id[i] != P_overlay) gpu += v;
 				}

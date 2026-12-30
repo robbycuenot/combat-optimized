@@ -104,6 +104,14 @@ static int packed_bsp_section_plan(packed_bsp_w offset, packed_bsp_w size, packe
 	packed_bsp_section_count++;
 	return 1;
 }
+/* the first address the reading and packing of this section writes to */
+static packed_bsp_w packed_bsp_section_low(packed_bsp_w offset, packed_bsp_w address)
+{
+	struct packed_bsp_section const *e = packed_bsp_sections;
+
+	while (e->offset != offset) e++;
+	return address + (e->shift < e->cut ? e->shift : e->cut);
+}
 /* a section, narrow. Returns its header */
 static void *packed_bsp_section_load(packed_bsp_w offset, packed_bsp_w size, packed_bsp_w address, void (*read)(packed_bsp_w, packed_bsp_w, void *))
 {

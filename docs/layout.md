@@ -79,6 +79,7 @@ Video modes, screen buffers, pictures between steps, the frame counter.
 | `port/display/frame_counter.h` | The counter of pictures per second |
 | `port/display/interpolation.h` | Pictures between the game's 30 steps per second |
 | `port/display/output.h` | The picture's own buffers at 480 to 1080 lines, coarse shading by phase, scaling and showing |
+| `port/display/row_ends.h` | 1080 lines: memory at the ends of the picture's rows, for textures (off) |
 | `port/display/third_buffer.h` | A third screen buffer taken from texture memory |
 | `port/display/widescreen.h` | Sizes and factors for 16:9; included before every source file |
 
@@ -132,6 +133,7 @@ Saving and sharing memory, the texture cache.
 | File | What it does |
 |---|---|
 | `port/memory/cold_pages.h` | Level data taken out of memory and fetched again: interface (off) |
+| `port/memory/calm_textures.h` | 1080 lines: no texture in use is pushed out (off) |
 | `port/memory/cold_pages_code.h` | The code for it (off) |
 | `port/memory/idle_memory.h` | Memory that lies idle most of the time, used twice |
 | `port/memory/idle_memory_code.h` | The code for it |

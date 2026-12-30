@@ -20,10 +20,13 @@ static int softer_missed;
 static void softer_miss(struct bitmap_data const *bitmap)
 {
 	int i;
+	texmem_no_room(); /* the second screen buffer of 1080 lines gives way: texture_pieces_code.h */
 	for (i = 0; i < softer_missed; i++)
 		if (softer_missing[i] == bitmap) return;
 	if (softer_missed < SOFTER_MISSING) softer_missing[softer_missed++] = bitmap;
 }
+
+#include "port/memory/calm_textures.h"
 
 /* the texture without its finest level(s), read at once; FALSE: not even that fits, or it has no smaller one */
 static boolean softer_load(struct bitmap_data *bitmap)
@@ -53,6 +56,7 @@ static boolean softer_load(struct bitmap_data *bitmap)
 		bitmap->mipmap_count--;
 		bitmap->pixels_size -= finest;
 		bitmap->pixels_offset += finest;
+		if (calm_smaller(bitmap, k < 3 && SOFTER_CAN(bitmap))) continue;
 		loaded = texture_cache_start_loading_bitmap(bitmap, TRUE);
 	}
 	if (loaded)
@@ -154,6 +158,7 @@ static void softer_idle(void)
 	int i, busy = FALSE;
 
 	softer_give_way();
+	calm_idle();
 	for (i = 0; i < SOFTER_KEPT; i++)
 	{
 		struct softer_texture *e = &softer[i];
@@ -191,7 +196,7 @@ static void softer_idle(void)
 	{
 		struct softer_texture *e = &softer[i];
 
-		if (!e->bitmap || port_lruv_hole_age(xbox_texture_cache_globals.cache, e->bitmap->pixels_size) < 120) continue;
+		if (!e->bitmap || !calm_may_grow(e->bitmap->pixels_size) || port_lruv_hole_age(xbox_texture_cache_globals.cache, e->bitmap->pixels_size) < 120) continue;
 		when = port_pictures + 10;
 		e->copy = *e->bitmap;
 		e->copy.cache_block_index = NONE;

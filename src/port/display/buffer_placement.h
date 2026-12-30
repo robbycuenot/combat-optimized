@@ -9,6 +9,12 @@
       1 depth 16 lines further down in its area: always two banks away from colour, free again long before it is needed
       2 the same without the alternate bit: three banks away
       3 without the bit and not moved: SAME bank as colour, the worst there is (only to measure what banks are worth)
+   O_depth_banks_1080 (1920 x 1080: 32 blocks in a row, so moving down changes nothing. But a line is 8192 bytes long and 7680 are used:
+   the depth can lie two blocks further to the right, in memory that is there already)
+      0 as Direct3D
+      1 two blocks to the right and without the alternate bit: always two banks away from colour
+      2 only two blocks to the right
+      3 only without the bit: the SAME bank as colour (to measure what banks are worth)
    O_shadow_placement
       0 as Direct3D: the shadow picture and its blurred copy lie in the same bank at every pixel
       1..3 the copy that many banks further on
@@ -50,6 +56,23 @@ static void port_placement_depth(void)
 	port_tiles[1] = t;
 	port_placement_is.depth = v;
 	port_depth.Data = PHYSICAL(t.memory) + down;
+	if (global_d3d_surface_z) global_d3d_surface_z->Data = port_depth.Data;
+	if (global_d3d_texture_z) global_d3d_texture_z->Data = port_depth.Data;
+}
+static void port_placement_depth_1080(void)
+{
+	static int is;
+	int v = port_opt[O_depth_banks_1080];
+	struct port_tile t = port_tiles[1];
+	unsigned long right = v == 1 || v == 2 ? 512 : 0;
+	if (v == is || v < 0 || v > 3 || !PORT_1080 || !port_native || !t.memory || port_depth_lent || t.pitch != 8192 || PORT_OUT_W * 4 + 512 > 8192) return;
+	t.flags = 0x84000000 | !(v & 1);
+	port_BlockUntilIdle();
+	port_SetTile(1, 0);
+	port_SetTile(1, &t);
+	port_tiles[1] = t;
+	is = v;
+	port_depth.Data = PHYSICAL(t.memory) + right;
 	if (global_d3d_surface_z) global_d3d_surface_z->Data = port_depth.Data;
 	if (global_d3d_texture_z) global_d3d_texture_z->Data = port_depth.Data;
 }

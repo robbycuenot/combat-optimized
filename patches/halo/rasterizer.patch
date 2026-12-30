@@ -455,7 +455,7 @@ index 447dd293365862bb56411d7c863944cdde6599cc..e3cfc40654cb11d124bdefcb062ba29e
 +	qsort(transparent_geometry_group_sorted_indices, transparent_geometry_group_count, sizeof(short), port_sort_compare);
  
 diff --git a/source/rasterizer/xbox/rasterizer_xbox.c b/source/rasterizer/xbox/rasterizer_xbox.c
-index e160c96fa4e556a3726ee23f94c524ac1202c6ee..04e41823f5fa2eb7e36f3c5ca78ea01b9a743885 100644
+index e160c96fa4e556a3726ee23f94c524ac1202c6ee..aa3e812290a81da4bdea766d1ef376b2917db0a4 100644
 --- a/source/rasterizer/xbox/rasterizer_xbox.c
 +++ b/source/rasterizer/xbox/rasterizer_xbox.c
 @@ -29,2 +29,3 @@ RASTERIZER_XBOX.C
@@ -636,22 +636,74 @@ index e160c96fa4e556a3726ee23f94c524ac1202c6ee..04e41823f5fa2eb7e36f3c5ca78ea01b
 -			bitmap = bitmap_group_try_and_get_bitmap(bitmap_group_index, (short)(bitmap_index % bitmap_count));
 +			bitmap = bitmap_group_try_and_get_bitmap(bitmap_group_index, (short)((unsigned long)(long)bitmap_index < (unsigned long)bitmap_count ? bitmap_index : bitmap_index % bitmap_count));
  
-@@ -1389,2 +1453,3 @@ IDirect3DSurface8 *rasterizer_get_target(
+@@ -1389,2 +1453,55 @@ IDirect3DSurface8 *rasterizer_get_target(
  
 +int port_sky_fills;
++/* Clearing the colour costs as much as drawing plain walls over the whole picture, and nearly all of it is painted over. port_gaps_wait: not cleared; what the walls and objects have
++   left open, still at the far end of the depth range, gets the colour after them. Everything else is thrown away in blocks. Only where the sky comes after the walls, or there is none */
++int port_gaps_wait; static pixel32 port_gaps_colour;
++void port_gaps_fill(void)
++{
++	short width = global_window_parameters.camera.viewport_bounds.x1 - global_window_parameters.camera.viewport_bounds.x0, height = global_window_parameters.camera.viewport_bounds.y1 - global_window_parameters.camera.viewport_bounds.y0;
++	real screenproj[VSH_CONSTANTS__SCREENPROJ_COUNT][4] = { { 2.f / width, 0.f, 0.f, -1.f }, { 0.f, -2.f / height, 0.f, 1.f }, { 0.f, 0.f, 0.f, 0.5f }, { 0.f, 0.f, 0.f, 1.f }, { 1.f, 1.f, 0.f, 1.f } };
++
++	float corner[5][2] = { { -1.02f, 1.02f }, { 1.02f, 1.02f }, { 1.02f, -1.02f }, { -1.02f, -1.02f } }; int corners = 4, i, shape = port_gaps_wait;
++
++	port_gaps_wait = 0;
++	if (!shape || shape == 2) return;
++	if (shape == 3)
++	{	/* only directions below the rim of the sky, as it is seen from here */
++		real (*p)[4] = global_window_parameters.frustum.projection_matrix; real_matrix4x3 const *m = &global_window_parameters.frustum.view_to_world;
++		float from[4][2], x = 1.f / p[0][0], y = 1.f / p[1][1], z = 1.f / p[2][3], limit = MAX(17.4f - global_window_parameters.camera.position.z, 0.f) / 26000.f + .004f, a, b; int n = 0;
++
++		limit *= square_root(1.f + 1.1f * (x*x + y*y));
++		#define GAPS_RISE(c) (((c)[0] - p[2][0] * z) * x * m->forward.k + ((c)[1] - p[2][1] * z) * y * m->left.k + z * m->up.k - limit)
++		memcpy(from, corner, sizeof(from));
++		for (i = 0; i < 4; i++)
++		{
++			float const *c = from[i], *d = from[(i + 1) & 3];
++			a = GAPS_RISE(c); b = GAPS_RISE(d);
++			if (a <= 0.f) { corner[n][0] = c[0]; corner[n++][1] = c[1]; }
++			if ((a <= 0.f) != (b <= 0.f)) { corner[n][0] = c[0] + (d[0] - c[0]) * a / (a - b); corner[n++][1] = c[1] + (d[1] - c[1]) * a / (a - b); }
++		}
++		#undef GAPS_RISE
++		if (!(corners = n)) return;
++	}
++	port_sky_depth(1);
++	SetRenderStateSmart(D3DRS_CULLMODE, D3DCULL_NONE);
++	SetRenderStateSmart(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_ALL);
++	SetRenderStateSmart(D3DRS_ALPHABLENDENABLE, FALSE);
++	SetRenderStateSmart(D3DRS_ALPHATESTENABLE, FALSE);
++	SetRenderStateSmart(D3DRS_ZENABLE, D3DZB_TRUE);
++	SetRenderStateSmart(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
++	SetRenderStateSmart(D3DRS_ZWRITEENABLE, FALSE);
++	SetRenderStateSmart(D3DRS_ZBIAS, 0);
++	rasterizer_set_vertex_shader_permutation(_vertex_shader_screen, _rasterizer_vertex_type_dynamic_screen, _screen_vertex_shader_permutation_screen);
++	IDirect3DDevice8_SetVertexShaderConstant(global_d3d_device, VSH_CONSTANTS__SCREENPROJ_OFFSET, screenproj, VSH_CONSTANTS__SCREENPROJ_COUNT);
++	port_clear_pixel_shader();
++	pixel_shader.PSCombinerCount = PS_COMBINERCOUNT(1, PS_COMBINERCOUNT_MUX_LSB | PS_COMBINERCOUNT_SAME_C0 | PS_COMBINERCOUNT_SAME_C1);
++	pixel_shader.PSFinalCombinerConstant0 = port_gaps_colour;
++	pixel_shader.PSFinalCombinerInputsABCD = PS_COMBINERINPUTS(PS_REGISTER_ZERO, PS_REGISTER_ZERO, PS_REGISTER_ZERO, PS_REGISTER_C0);
++	pixel_shader.PSFinalCombinerInputsEFG = PS_COMBINERINPUTS(PS_REGISTER_ZERO, PS_REGISTER_ZERO, PS_REGISTER_C0 | PS_CHANNEL_ALPHA, PS_REGISTER_ZERO);
++	rasterizer_set_pixel_shader(&pixel_shader);
++	IDirect3DDevice8_Begin(global_d3d_device, D3DPT_TRIANGLEFAN);
++	for (i = 0; i < corners; i++) IDirect3DDevice8_SetVertexData2f(global_d3d_device, VSDE_VERTEX, (corner[i][0] + 1.f) * .5f * width, (1.f - corner[i][1]) * .5f * height);
++	IDirect3DDevice8_End(global_d3d_device);
++	port_sky_depth(0);
++}
  void rasterizer_set_target(
-@@ -1411,3 +1476,3 @@ void rasterizer_set_target(
+@@ -1411,3 +1528,3 @@ void rasterizer_set_target(
  		match_assert("c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox.c", 2287, mipmap_index==0);
 -		d3d_surface = global_d3d_surface_render_secondary;
 +		d3d_surface = global_d3d_surface_render_secondary; { extern int cloud_secondary_used; if (clear) cloud_secondary_used = rasterizer_globals.frame_index; }
  		d3d_surface_z = global_d3d_surface_render_secondary_z ? global_d3d_surface_render_secondary_z : global_d3d_surface_render_primary_z;
-@@ -1451,3 +1516,4 @@ void rasterizer_set_target(
+@@ -1451,3 +1568,4 @@ void rasterizer_set_target(
  
 -	IDirect3DDevice8_SetRenderTarget(global_d3d_device, d3d_surface, zbuffer ? d3d_surface_z : NULL);
 +	port_block_end();
 +	IDirect3DDevice8_SetRenderTarget(global_d3d_device, d3d_surface, zbuffer && !port_depth_lent ? d3d_surface_z : NULL); port_surface_again();
  
-@@ -1469,5 +1535,13 @@ void rasterizer_set_target(
+@@ -1469,5 +1587,13 @@ void rasterizer_set_target(
  
 +	if (port_native && rasterizer_target == _rasterizer_target_render_primary)
 +	{
@@ -666,7 +718,7 @@ index e160c96fa4e556a3726ee23f94c524ac1202c6ee..04e41823f5fa2eb7e36f3c5ca78ea01b
 +	if (rasterizer_target == _rasterizer_target_render_primary) port_band_again();
 +	else if (port_band_on) port_window_slices_end();		/* the strips beside the bars belong to the picture only */
  
-@@ -1480,5 +1554,11 @@ void rasterizer_set_target(
+@@ -1480,5 +1606,16 @@ void rasterizer_set_target(
  			clear_flags = D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL;
 +			if (port_native && port_opt[O_no_color_clear] && rasterizer_target == _rasterizer_target_render_primary && port_sky_fills)
 +			{
@@ -676,25 +728,30 @@ index e160c96fa4e556a3726ee23f94c524ac1202c6ee..04e41823f5fa2eb7e36f3c5ca78ea01b
  		}
  
 -		IDirect3DDevice8_Clear(global_d3d_device, 0, NULL, clear_flags, clear_color, 1.f, 0);
++		if (port_gaps_wait && rasterizer_target == _rasterizer_target_render_primary)
++		{
++			port_gaps_colour = clear_color;
++			clear_flags &= ~D3DCLEAR_TARGET;
++		}
 +		if (port_depth_lent) clear_flags &= ~(D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL);
 +		if (clear_flags) IDirect3DDevice8_Clear(global_d3d_device, 0, NULL, clear_flags, clear_color, 1.f, 0);
  	}
-@@ -1488,2 +1568,3 @@ void rasterizer_set_target(
+@@ -1488,2 +1625,3 @@ void rasterizer_set_target(
  
 +int port_secondary_part;		/* cloud_layers.h: size of the upper left part of the small picture that is wanted, 0: all of it */
  void rasterizer_set_target_as_texture(
-@@ -1505,2 +1586,3 @@ void rasterizer_set_target_as_texture(
+@@ -1505,2 +1643,3 @@ void rasterizer_set_target_as_texture(
  
 +		if (port_native) render_primary_texture->Data = global_d3d_surface_render_primary->Data;
  		if (!render_primary_texture->Data)
-@@ -1513,4 +1595,4 @@ void rasterizer_set_target_as_texture(
+@@ -1513,4 +1652,4 @@ void rasterizer_set_target_as_texture(
  			render_primary_texture->Lock = 0;
 -			render_primary_texture->Size = RASTERIZER_TARGET_RENDER_PRIMARY_SIZE;
 -			render_primary_texture->Format = RASTERIZER_TARGET_RENDER_PRIMARY_FORMAT;
 +			render_primary_texture->Size = PORT_PRIMARY_SIZE;
 +			render_primary_texture->Format = PORT_PRIMARY_FORMAT;
  			D3DCALL(success, IDirect3DSurface8_Release(d3d_backbuffer));
-@@ -1524,2 +1606,9 @@ void rasterizer_set_target_as_texture(
+@@ -1524,2 +1663,9 @@ void rasterizer_set_target_as_texture(
  		d3d_texture = global_d3d_texture_render_secondary;
 +		if (port_secondary_part)
 +		{
@@ -704,18 +761,20 @@ index e160c96fa4e556a3726ee23f94c524ac1202c6ee..04e41823f5fa2eb7e36f3c5ca78ea01b
 +			d3d_texture = &part;
 +		}
  		break;
-@@ -1620,3 +1709,3 @@ void rasterizer_secondary_render_target_debug(
+@@ -1620,3 +1766,3 @@ void rasterizer_secondary_render_target_debug(
  
 -		memset(&pixel_shader, 0, sizeof(pixel_shader));
 +		port_clear_pixel_shader();
  		pixel_shader.PSTextureModes = PS_TEXTUREMODES(PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE);
-@@ -1692,5 +1781,36 @@ void rasterizer_set_pixel_shader(
+@@ -1692,5 +1838,36 @@ void rasterizer_set_pixel_shader(
  		boolean unique_c1 = (pixel_shader->PSCombinerCount & (PS_COMBINERCOUNT_UNIQUE_C1<<8)) != 0;
 +		unsigned long *p;
 +
 +		IDirect3DDevice8_SetRenderState(global_d3d_device, D3DRS_PSTEXTUREMODES, pixel_shader->PSTextureModes & port_stage_mask());
 +		p = (unsigned long *)port_d3d_device[0];
-+
+ 
+-		IDirect3DDevice8_SetRenderState(global_d3d_device, D3DRS_PSTEXTUREMODES, pixel_shader->PSTextureModes);
+-		IDirect3DDevice8_SetRenderState(global_d3d_device, D3DRS_PSCOMBINERCOUNT, pixel_shader->PSCombinerCount);
 +		if ((unsigned long)(p + 2 * (7 + 6 * 5)) < port_d3d_device[1])		/* room for all of it: the same commands, without asking for each */
 +		{
 +			unsigned long value; long i;
@@ -739,20 +798,18 @@ index e160c96fa4e556a3726ee23f94c524ac1202c6ee..04e41823f5fa2eb7e36f3c5ca78ea01b
 +				if (unique_c1 || i == 0) PORT_STATE(D3DRS_PSCONSTANT1_0 + i, pixel_shader->PSConstant1[i]);
 +			}
 +			#undef PORT_STATE
- 
--		IDirect3DDevice8_SetRenderState(global_d3d_device, D3DRS_PSTEXTUREMODES, pixel_shader->PSTextureModes);
--		IDirect3DDevice8_SetRenderState(global_d3d_device, D3DRS_PSCOMBINERCOUNT, pixel_shader->PSCombinerCount);
++
 +			port_d3d_device[0] = (unsigned long)p;
 +		}
 +		else
 +		{
 +		IDirect3DDevice8_SetRenderState(global_d3d_device, D3DRS_PSCOMBINERCOUNT, port_opt[O_test_one_combiner] ? (pixel_shader->PSCombinerCount & ~15ul) | 1 : pixel_shader->PSCombinerCount);
  		IDirect3DDevice8_SetRenderState(global_d3d_device, D3DRS_PSINPUTTEXTURE, pixel_shader->PSInputTexture);
-@@ -1719,2 +1839,3 @@ void rasterizer_set_pixel_shader(
+@@ -1719,2 +1896,3 @@ void rasterizer_set_pixel_shader(
  		}
 +		}
  
-@@ -1750,18 +1871,18 @@ void rasterizer_set_model_skinning(
+@@ -1750,18 +1928,18 @@ void rasterizer_set_model_skinning(
  	{
 -		real scale = skinning->node_matrices[node_index].scale;
 +		/* rows of scale * (forward, left, up), and the position */
@@ -786,17 +843,17 @@ index e160c96fa4e556a3726ee23f94c524ac1202c6ee..04e41823f5fa2eb7e36f3c5ca78ea01b
 +		t = _mm_shuffle_ps(a, b, _MM_SHUFFLE(1, 1, 2, 2));
 +		_mm_storeu_ps(constants + 8, _mm_shuffle_ps(t, c, _MM_SHUFFLE(3, 0, 2, 0)));
  	}
-@@ -1778,2 +1899,5 @@ void rasterizer_set_model_skinning(
+@@ -1778,2 +1956,5 @@ void rasterizer_set_model_skinning(
  
 +#include "port/chip/program_reuse_options.h"
 +extern int port_no_lights_there;	/* d3d_fast.c */
 +
  void rasterizer_set_model_lighting_point_light(
-@@ -1833,2 +1957,3 @@ void rasterizer_set_model_lighting_distant_light(
+@@ -1833,2 +2014,3 @@ void rasterizer_set_model_lighting_distant_light(
  		lighting_constants->distant_lights[light_num].color = light->color;
 +		lighting_constants->distant_lights[light_num].pad0 = lighting_constants->distant_lights[light_num].pad1 = 0.f;	/* never read by a vertex program; the original sent stack leftovers */
  	}
-@@ -1865,2 +1990,18 @@ void rasterizer_set_model_lighting(
+@@ -1865,2 +2047,18 @@ void rasterizer_set_model_lighting(
  
 +		if (REUSE(4) && lighting->point_light_count <= 0 && port_no_lights_there && lighting->distant_light_count == 2 && !rasterizer_debug_options.statistics_mode)
 +		{	/* the point lights' constants still stand on the chip: only what comes after them */
@@ -815,15 +872,15 @@ index e160c96fa4e556a3726ee23f94c524ac1202c6ee..04e41823f5fa2eb7e36f3c5ca78ea01b
 +		}
 +
  		for (light_num = 0; light_num < MAXIMUM_RENDERED_POINT_LIGHTS; light_num++)
-@@ -1876,2 +2017,3 @@ void rasterizer_set_model_lighting(
+@@ -1876,2 +2074,3 @@ void rasterizer_set_model_lighting(
  		vsh_constants__vertexlight.ambient = lighting->ambient_color;
 +		vsh_constants__vertexlight.pad = 0.f;
  	}
-@@ -1879,2 +2021,3 @@ void rasterizer_set_model_lighting(
+@@ -1879,2 +2078,3 @@ void rasterizer_set_model_lighting(
  	IDirect3DDevice8_SetVertexShaderConstant(global_d3d_device, VSH_CONSTANTS__VERTEXLIGHT_OFFSET, &vsh_constants__vertexlight, VSH_CONSTANTS__VERTEXLIGHT_COUNT);
 +	port_no_lights_there = lighting->point_light_count <= 0 && !(rasterizer_debug_options.model_lighting_ambient > 0.f);
  
-@@ -1898,2 +2041,3 @@ void rasterizer_set_frustum_z(
+@@ -1898,2 +2098,3 @@ void rasterizer_set_frustum_z(
  	render_camera_hack_frustum_z(&global_window_parameters.frustum, z_near, z_far);
 +	port_view_changed++;
  
@@ -1297,7 +1354,7 @@ index 3e3a6509a6df372d387e291a83d98aa51302b194..5f76888991848a2b725fe5ebd4a6cfad
 +		if (unseen_dots) unseen_window(0, 0, PORT_OUT_W - 1, PORT_OUT_H - 1);
  		SetTextureStageStateSmart(0, D3DTSS_ALPHAKILL, D3DTALPHAKILL_DISABLE);
 diff --git a/source/rasterizer/xbox/rasterizer_xbox_environment.c b/source/rasterizer/xbox/rasterizer_xbox_environment.c
-index 3a9e8058b9a241ee4d15df9991b6bc8e4ccff34d..718503654500d5d93a202e3b44f459939274e802 100644
+index 3a9e8058b9a241ee4d15df9991b6bc8e4ccff34d..0812153ef872e2d80939589bec351d8acd1109fd 100644
 --- a/source/rasterizer/xbox/rasterizer_xbox_environment.c
 +++ b/source/rasterizer/xbox/rasterizer_xbox_environment.c
 @@ -18,2 +18,3 @@ RASTERIZER_XBOX_ENVIRONMENT.C
@@ -1309,7 +1366,7 @@ index 3a9e8058b9a241ee4d15df9991b6bc8e4ccff34d..718503654500d5d93a202e3b44f45993
 +/* The mask for reflections (how bright the lightmap is) normally takes a pass of its own over every wall, after the textures. It only
 +   multiplies the alpha, so the lightmap pass can do it: unless something between the two reads the alpha for highlights. */
 +extern int port_specular_lights(void);
-+static int port_masks_tested, port_highlights, port_masks_merged, port_masks_drawn, port_reflection_seen[4];
++static int port_masks_tested, port_highlights, port_masks_merged, port_masks_drawn;
 +extern boolean port_highlit_run(struct vertex_buffer const *vertices);
 +static boolean port_mask_merged(struct shader_environment const *shader_environment, struct vertex_buffer const *vertices)
 +{
@@ -1703,28 +1760,32 @@ index 3a9e8058b9a241ee4d15df9991b6bc8e4ccff34d..718503654500d5d93a202e3b44f45993
 -			memset(&pixel_shader, 0, sizeof(pixel_shader));
 +			port_clear_pixel_shader();
  			pixel_shader.PSTextureModes = PS_TEXTUREMODES(PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_CUBEMAP, PS_TEXTUREMODES_CUBEMAP, PS_TEXTUREMODES_PROJECT2D);
-@@ -1939,2 +2169,3 @@ void _rasterizer_environment_reflection_draw(
+@@ -1930,2 +2160,4 @@ void _rasterizer_environment_reflections_begin(
+ 
++#include "port/world/gentle_bumps.h"
++
+ void _rasterizer_environment_reflection_draw(
+@@ -1939,2 +2171,3 @@ void _rasterizer_environment_reflection_draw(
  	match_assert("c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox_environment.c", 2462, global_d3d_device);
 +	port_holes(TEST_FLAG(shader_environment_get(shader)->environment.flags, _shader_environment_alpha_tested_bit) != 0);
  
-@@ -1944,2 +2175,3 @@ void _rasterizer_environment_reflection_draw(
+@@ -1944,2 +2177,3 @@ void _rasterizer_environment_reflection_draw(
  		short reflection_type;
 +		boolean mirror;		/* INEXACT where bumps are steep: the direction of the reflection as it is on a flat wall, and how it turns with the bump, are worked out in the corners. The chip needs far longer to do it in every dot */
  
-@@ -2009,3 +2241,5 @@ void _rasterizer_environment_reflection_draw(
+@@ -2009,3 +2243,5 @@ void _rasterizer_environment_reflection_draw(
  
 -			rasterizer_set_vertex_shader_permutation(_vertex_shader_environment_reflection_flat, vertex_buffer->type, reflection_type);
-+			mirror = reflection_type == _shader_environment_reflection_type_bumped && port_opt[O_flat_mirrors];
++			mirror = reflection_type == _shader_environment_reflection_type_bumped && port_opt[O_flat_mirrors] && (port_opt[O_flat_mirrors] == 1 || port_mirror_error(shader_environment, shader_permutation_index) <= port_opt[O_flat_mirrors]);
 +			if (mirror) rasterizer_set_vertex_shader_permutation(_vertex_shader_environment_vectors_debug0, vertex_buffer->type, 5);	/* holds port/world/mirror_program.h */
 +			else rasterizer_set_vertex_shader_permutation(_vertex_shader_environment_reflection_flat, vertex_buffer->type, reflection_type);
  
-@@ -2030,3 +2264,4 @@ void _rasterizer_environment_reflection_draw(
+@@ -2030,3 +2266,3 @@ void _rasterizer_environment_reflection_draw(
  
 -			memset(&pixel_shader, 0, sizeof(pixel_shader));
 +			port_clear_pixel_shader();
-+			port_reflection_seen[(reflection_type == _shader_environment_reflection_type_flat) | (shader_environment->environment.diffuse.bump_map.index != NONE) << 1]++;
  
-@@ -2042,2 +2277,8 @@ void _rasterizer_environment_reflection_draw(
+@@ -2042,2 +2278,8 @@ void _rasterizer_environment_reflection_draw(
  				pixel_shader.PSTextureModes = PS_TEXTUREMODES(PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_CUBEMAP, PS_TEXTUREMODES_CUBEMAP, PS_TEXTUREMODES_CUBEMAP);
 +				if (port_opt[O_skip_empty_maps])	/* the shader below reads either the view and the bump map, or the plain normal */
 +				{
@@ -1733,7 +1794,7 @@ index 3a9e8058b9a241ee4d15df9991b6bc8e4ccff34d..718503654500d5d93a202e3b44f45993
 +						PS_TEXTUREMODES(port_opt[O_unread_pictures] & 4 && !TEST_FLAG(shader_environment->environment.flags, _shader_environment_bump_map_is_specular_mask_bit) ? PS_TEXTUREMODES_NONE : PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_CUBEMAP, PS_TEXTUREMODES_CUBEMAP);
 +				}
  				break;
-@@ -2065,2 +2306,7 @@ void _rasterizer_environment_reflection_draw(
+@@ -2065,2 +2307,7 @@ void _rasterizer_environment_reflection_draw(
  			}
 +			if (mirror)
 +			{
@@ -1941,7 +2002,7 @@ index fa16ecc9a161fcb0cbe1033e2d23080168d5614c..d3f39fb67860e6fb357534dd74a81ed4
 +				port_clear_pixel_shader();
  				pixel_shader.PSTextureModes = PS_TEXTUREMODES(PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE);
 diff --git a/source/rasterizer/xbox/rasterizer_xbox_models.c b/source/rasterizer/xbox/rasterizer_xbox_models.c
-index 19ef552e150cfef2d39cd3a508fb817b87a800b9..1cdeae635fc25a2f5acc7a2d0aea1a77c993bff9 100644
+index 19ef552e150cfef2d39cd3a508fb817b87a800b9..37d075831954d6a6d37aeb583609b0e0b8a35e1c 100644
 --- a/source/rasterizer/xbox/rasterizer_xbox_models.c
 +++ b/source/rasterizer/xbox/rasterizer_xbox_models.c
 @@ -18,2 +18,9 @@ RASTERIZER_XBOX_MODELS.C
@@ -2348,7 +2409,7 @@ index 19ef552e150cfef2d39cd3a508fb817b87a800b9..1cdeae635fc25a2f5acc7a2d0aea1a77
 +			{	/* nothing of it is in the picture. Its textures stay in memory, or come in, as if it had been drawn */
 +				int k;
 +
-+				for (k = 0; k < 4; k++) if (port_part_now->map[k]) _texture_cache_bitmap_get_hardware_format(port_part_now->map[k], FALSE, TRUE);
++				for (k = 0; k < 4; k++) if (port_part_now->map[k]) _texture_cache_bitmap_get_hardware_format(port_part_now->map[k], FALSE, PORT_AHEAD);
 +				port_list_head = port_part_now->list;
 +				return;
 +			}
@@ -2373,7 +2434,7 @@ index 19ef552e150cfef2d39cd3a508fb817b87a800b9..1cdeae635fc25a2f5acc7a2d0aea1a77
 +				{	/* as above */
 +					int k;
 +
-+					for (k = 0; k < 4; k++) if (port_part_now->map[k]) _texture_cache_bitmap_get_hardware_format(port_part_now->map[k], FALSE, TRUE);
++					for (k = 0; k < 4; k++) if (port_part_now->map[k]) _texture_cache_bitmap_get_hardware_format(port_part_now->map[k], FALSE, PORT_AHEAD);
 +					port_list_head = port_part_now->list;
 +					return;
 +				}

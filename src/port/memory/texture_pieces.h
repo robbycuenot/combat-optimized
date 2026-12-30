@@ -14,6 +14,8 @@ int port_texture_run_add(
 void port_texture_run_back(void *at);
 /* the part of the tag block below the level's section: NULL before another section is read, its address afterwards */
 void port_texmem_section(void *start);
+/* instead of port_texmem_section(NULL), if known: another section is about to be read and writes from here on */
+void port_texmem_section_next(unsigned long low);
 void port_texmem_level(void); /* all tags are in memory: takes the free run of slim_corners.h */
 extern unsigned long port_slim_at, port_slim_size; /* that run; the same tentative definition stands in texture_pieces_code.h, so either
                                                       workspace links alone and both together (-fcommon) */

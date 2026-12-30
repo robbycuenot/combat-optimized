@@ -290,55 +290,56 @@ index 62508e7a9da1380d78f034a426ae021d0116e169..6557aad7c42d0899bf39892d350be61d
 +		}
  		game_frame(game_time_get_speed() * time_delta_sec);
 diff --git a/source/game/player_control.c b/source/game/player_control.c
-index 06e776dc38422705ce8dd46b3f5e97ecbf456c3b..b73320ba8a1b6a342b147aa7bb5e56257ad1de85 100644
+index 06e776dc38422705ce8dd46b3f5e97ecbf456c3b..3c3ed478e857f71d00628134baeae3590a230f21 100644
 --- a/source/game/player_control.c
 +++ b/source/game/player_control.c
 @@ -25,2 +25,3 @@ PLAYER_CONTROL.C
  #include "observer.h"
 +#include "port/system/port.h"
  #include "physics_constants.h"
-@@ -140,2 +141,5 @@ static void player_control_action_test_check_reset_input_blob(struct input_blob
+@@ -140,2 +141,6 @@ static void player_control_action_test_check_reset_input_blob(struct input_blob
  static void get_local_player_input_blob(short local_player_index, real seconds_elapsed, struct input_blob *input);
 +/* The game counts some things per turn of its main loop, which was a 30th of a second or longer. At 60 pictures a second a turn is half of that: counted as such, 1 at most */
 +#define PORT_TURN(seconds) MIN((seconds) * 30.f, 1.f)
++extern real port_turn_most; /* 1; more while a slow picture has more than two steps: port/system/slow_turns.h */
 +static real port_turn = 1.f, port_action_held[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS], port_level_time[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS];
  static void player_control_modify_desired_angles(short local_player_index, real delta_yaw, real delta_pitch);
-@@ -382,3 +386,3 @@ static void get_local_player_input_blob(
+@@ -382,3 +387,3 @@ static void get_local_player_input_blob(
  				{
 -					struct unit_datum *parent = unit_get(unit->object.parent_object_index, _object_mask_unit);
 +					struct unit_datum *parent = ((struct unit_datum *)object_get_and_verify_type(unit->object.parent_object_index, _object_mask_unit));
  					struct unit_definition *definition = unit_definition_get(parent->definition_index);
-@@ -550,3 +554,4 @@ static void get_local_player_input_blob(
+@@ -550,3 +555,4 @@ static void get_local_player_input_blob(
  				SET_FLAG(input->unit_control_flags, _unit_control_action_bit, buttons[_button_action_reload]);
 -				SET_FLAG(input->unit_control_flags, _unit_control_swap_weapons_bit, buttons[_button_action_reload] >= constants->minimum_weapon_swap_ticks);
-+				port_action_held[local_player_index] = buttons[_button_action_reload] ? MIN(port_action_held[local_player_index] + PORT_TURN(seconds_elapsed), 255.f) : 0.f;
++				port_action_held[local_player_index] = buttons[_button_action_reload] ? MIN(port_action_held[local_player_index] + MIN(seconds_elapsed * 30.f, port_turn_most), 255.f) : 0.f;
 +				SET_FLAG(input->unit_control_flags, _unit_control_swap_weapons_bit, port_action_held[local_player_index] > constants->minimum_weapon_swap_ticks - .25f);
  				SET_FLAG(input->unit_control_flags, _unit_control_integrated_light_bit, buttons[_button_flashlight]);
-@@ -614,2 +619,3 @@ static void get_local_player_input_blob(
+@@ -614,2 +620,3 @@ static void get_local_player_input_blob(
  
 +#include "port/test/benchmark_player.h"
  static void handle_one_player_input(
-@@ -625,2 +631,3 @@ static void handle_one_player_input(
+@@ -625,2 +632,3 @@ static void handle_one_player_input(
  	get_local_player_input_blob(local_player_index, seconds_elapsed, &input);
 +	port_bot(local_player_index, seconds_elapsed, &input);
  
-@@ -698,3 +705,5 @@ static void handle_one_player_input(
+@@ -698,3 +706,5 @@ static void handle_one_player_input(
  		{
 +			port_turn = PORT_TURN(seconds_elapsed);
  			player_control_modify_desired_angles(local_player_index, input.facing_delta.yaw, input.facing_delta.pitch);
 +			port_turn = 1.f;
  		}
-@@ -705,3 +714,4 @@ static void handle_one_player_input(
+@@ -705,3 +715,4 @@ static void handle_one_player_input(
  			{
 -				player->autolevel_ticks = (char)PIN(player->autolevel_ticks + 1, 0, CHAR_MAX);
 +				port_level_time[local_player_index] = MIN(port_level_time[local_player_index] + PORT_TURN(seconds_elapsed), CHAR_MAX);
 +				player->autolevel_ticks = (char)PIN(port_level_time[local_player_index] + .25f, 0, CHAR_MAX);
  				player->use_autolevel = player->autolevel_ticks > constants->minimum_autolevel_enabled_ticks;
-@@ -711,2 +721,3 @@ static void handle_one_player_input(
+@@ -711,2 +722,3 @@ static void handle_one_player_input(
  				player->autolevel_ticks = 0;
 +				port_level_time[local_player_index] = 0.f;
  				player->use_autolevel = FALSE;
-@@ -828,2 +839,8 @@ real player_control_get_field_of_view(
+@@ -828,2 +840,8 @@ real player_control_get_field_of_view(
  		}
 +
 +		/* the player's choice; through a scope everything is as large as ever */
@@ -347,22 +348,22 @@ index 06e776dc38422705ce8dd46b3f5e97ecbf456c3b..b73320ba8a1b6a342b147aa7bb5e5625
 +			field_of_view = PORT_VIEW(field_of_view);
 +		}
  	}
-@@ -947,3 +964,3 @@ static void player_control_modify_desired_angles(
+@@ -947,3 +965,3 @@ static void player_control_modify_desired_angles(
  	{
 -		struct unit_datum const *unit = unit_get(camera_info.unit_index, _object_mask_unit);
 +		struct unit_datum const *unit = ((struct unit_datum *)object_get_and_verify_type(camera_info.unit_index, _object_mask_unit));
  		struct unit_definition const *definition = unit_definition_get(unit->definition_index);
-@@ -1038,3 +1055,3 @@ static void player_control_modify_desired_angles(
+@@ -1038,3 +1056,3 @@ static void player_control_modify_desired_angles(
  
 -				interpolate_scalar(&player->desired_angles.pitch, autolevel_pitch, pitch_error * autolevel_scale * magnitude3d(&unit->object.translational_velocity));
 +				interpolate_scalar(&player->desired_angles.pitch, autolevel_pitch, pitch_error * autolevel_scale * magnitude3d(&unit->object.translational_velocity) * port_turn);
  			}
-@@ -1042,3 +1059,3 @@ static void player_control_modify_desired_angles(
+@@ -1042,3 +1060,3 @@ static void player_control_modify_desired_angles(
  			{
 -				interpolate_scalar(&player->desired_angles.pitch, autolevel_pitch, pitch_error * constants->look_autolevel_scale * magnitude3d(&unit->object.translational_velocity));
 +				interpolate_scalar(&player->desired_angles.pitch, autolevel_pitch, pitch_error * constants->look_autolevel_scale * magnitude3d(&unit->object.translational_velocity) * port_turn);
  			}
-@@ -1049,4 +1066,4 @@ static void player_control_modify_desired_angles(
+@@ -1049,4 +1067,4 @@ static void player_control_modify_desired_angles(
  
 -	interpolate_scalar(&player->pitch_minimum, pitch_minimum, _pi / 256.f);
 -	interpolate_scalar(&player->pitch_maximum, pitch_maximum, _pi / 256.f);

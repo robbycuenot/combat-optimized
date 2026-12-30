@@ -179,10 +179,14 @@ The original tests whole objects. We also keep a small box and ball per part and
 
 **Risk:** use a plain jump. The chip's own "call and return" commands hang it on the second use.
 
+### Shorter programs and the order of models
+
+- `O_short_full_model_shader` leaves out the stages of the models' pixel program that a part has no use for (no reflection, no detail map, no glow). Value 1 rounded differently in some pixels; value 3 passes one input on as the long program does, and no dot was different. Up to 1.5 ms of chip time where models fill the view.
+- `O_model_order` draws near models before far ones. Up to 0.7 ms, no dot different.
+
 ### Off by default
 
 - `O_unseen_parts` and `O_model_strips` leave out parts or pieces that seem to add nothing. `O_unseen_parts` was found to hide glowing displays and lights. Do not switch it on.
-- `O_short_full_model_shader` uses shorter pixel programs for models. It changes some pixels slightly.
 
 ## 5. The level
 
@@ -210,12 +214,25 @@ Triangles are grouped by material once per picture, and all passes use the resul
 | `O_merged_reflection_masks` | A pass of its own for the brightness mask of reflections | Done in the lightmap pass, if nothing reads the mask in between | Not measured separately |
 | `O_sky_last` | Sky first, then mostly painted over | Sky after the walls, at the far end of the depth range | Not measured separately |
 | `O_no_color_clear` | The picture is always cleared | Not cleared if one particular sky is visible that covers everything | Not measured separately |
+| `O_late_clear` | The picture is cleared, then nearly all of it is painted over | Not cleared. What the walls and models have left open is filled after them | 0.3 to 0.7 ms |
+| `O_wall_order` | Materials of the level in the order of the map | Near ones first, so that fewer dots are painted twice | 0.1 to 0.3 ms, at best 0.8 |
+| `O_flashlight_walls` | The player's flashlight is drawn on every wall in view | Only on walls that its cone reaches | 0.2 to 2.2 ms with the flashlight on |
 | `O_film_bars` | Everything is drawn under the black bars of film scenes | Nothing is drawn there | 0.8% |
 
+- `O_wall_order` remembers for every material which triangle was nearest and looks again in every sixteenth picture. The order does not change the picture, except where two walls lie in exactly the same place: one dot was found.
+- `O_flashlight_walls` tests the triangles against the cone (`port/world/light_triangles.h`, `port/world/light_shape.h`).
 - In split screen `O_sky_last` needs bit 8 of `O_window_savings`.
 - `O_no_color_clear` recognizes its sky by name. Skies with gaps, and places without a sky, are cleared as before.
 - `O_merged_unlit_masks` joins the reflection mask also on walls that no highlight reaches. About 0.2 ms on the console, and no dot was different where it was compared.
 - `O_merged_wall_passes` joins more passes. It is not exact to the pixel, so it is off.
+
+### Reflections on bumpy walls
+
+**Files:** `port/world/gentle_bumps.h`, `port/world/mirror_program.h`. Option `O_flat_mirrors`.
+
+- **Original:** the chip turns the bump map's direction into that of the reflection in every dot. This is the most expensive way it has to read a picture, twice the price of the next one. In levels with many reflections they take about a third of the chip's time.
+- **Change:** the direction, and how it turns with the bump, are worked out in the corners. That is exact on flat walls. The error grows with the square of the slope: about 0.3 degrees at 5, 3 at 15.
+- **Where:** for every material three things are looked up in its own pictures: how steep the bumps are, how quickly the mirrored picture changes from one direction to the next, and how bright the reflection is. Together they say how far off the picture could be. With a limit of 520 (hundredths of a step of 255) only materials with no visible difference go the quick way.
 
 ### Split screen
 

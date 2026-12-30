@@ -27,7 +27,7 @@ static int port_ps_short(pixel32 si, int function, int mask, unsigned long mask_
 	plain = port_ps_part; if (plain & 2 && !port_plain_map(_bitmap_usage_multiplicative)) plain &= ~2; if (plain & 4 && !port_plain_map(_bitmap_usage_detail)) plain &= ~4;
 	refl = !(plain & 1); map = !(plain & 2); needs_si = (si & 0xffffff) != 0; needs_cc = (cc & 0xffffff) != 0xffffff; err = !fogged && (cc0_error & 0xffffff) != 0;
 	if (mask) map = 1;
-	key = refl | map << 1 | (plain & 4) | needs_si << 3 | needs_cc << 4 | err << 5 | function << 6 | mask << 8 | !!after << 12 | !!fogged << 13;
+	key = (port_opt[O_short_full_model_shader] & 3) << 14 | refl | map << 1 | (plain & 4) | needs_si << 3 | needs_cc << 4 | err << 5 | function << 6 | mask << 8 | !!after << 12 | !!fogged << 13;
 	all = local_pixel_shader_dirty_flag || port_ps_key < 0;
 	if (all) port_ps_stages = port_ps_c0 = port_ps_c1 = port_ps_end = 0;
 	if (all || key != port_ps_key)
@@ -35,7 +35,7 @@ static int port_ps_short(pixel32 si, int function, int mask, unsigned long mask_
 		int g = needs_si && map || mask == _shader_model_detail_mask_self_illumination_mask || mask == _shader_model_detail_mask_self_illumination_mask_inverse;
 		int r = refl && map || mask == _shader_model_detail_mask_reflection_mask || mask == _shader_model_detail_mask_reflection_mask_inverse;
 		int b = needs_cc && map || mask == _shader_model_detail_mask_change_color_mask || mask == _shader_model_detail_mask_change_color_mask_inverse;
-		int tint = refl && !needs_cc, ra = refl && map, ready = -1; unsigned char c0 = 0, c1 = 0; unsigned long detail = plain & 4 ? PS_REGISTER_C0 : PS_REGISTER_T1;
+		int exact = port_opt[O_short_full_model_shader] & 2, tint = refl && !needs_cc && !exact, ra = refl && map, ready = -1; unsigned char c0 = 0, c1 = 0; unsigned long detail = plain & 4 ? PS_REGISTER_C0 : PS_REGISTER_T1;
 
 		memset(&p, 0, sizeof p); memset(port_ps_at, 0xff, sizeof port_ps_at); n = 0;
 #define AI p.stage[n][0]
@@ -71,6 +71,11 @@ static int port_ps_short(pixel32 si, int function, int mask, unsigned long mask_
 			if (map) { RI = PI(PS_REGISTER_R0 | PS_CHANNEL_ALPHA | P_INV, P_ONE, PS_REGISTER_R0 | PS_CHANNEL_ALPHA, PS_REGISTER_C0); RO = P_SUM(PS_REGISTER_R0); port_ps_at[1] = n; NEXT }
 			else { colour_input = PS_REGISTER_C0; port_ps_at[1] = n; }
 			RI = refl ? PI(PS_REGISTER_T3, PS_REGISTER_V1, PS_REGISTER_V0, colour_input) : PI(PS_REGISTER_ZERO, PS_REGISTER_ZERO, PS_REGISTER_V0, colour_input);
+			RO = PO(refl ? PS_REGISTER_T3 : PS_REGISTER_DISCARD, PS_REGISTER_V0, PS_REGISTER_DISCARD, PS_COMBINEROUTPUT_IDENTITY); NEXT
+		}
+		else if (exact && (refl || !needs_si))		/* the light from the corners is finer than what a stage puts out. The game's shader sends it through one before it is used: rounded there */
+		{
+			RI = refl ? PI(PS_REGISTER_T3, PS_REGISTER_V1, PS_REGISTER_V0, P_ONE) : PI(PS_REGISTER_ZERO, PS_REGISTER_ZERO, PS_REGISTER_V0, P_ONE);
 			RO = PO(refl ? PS_REGISTER_T3 : PS_REGISTER_DISCARD, PS_REGISTER_V0, PS_REGISTER_DISCARD, PS_COMBINEROUTPUT_IDENTITY); NEXT
 		}
 		else if (tint) { RI = PI(PS_REGISTER_T3, PS_REGISTER_V1, PS_REGISTER_ZERO, PS_REGISTER_ZERO); RO = PO(PS_REGISTER_T3, PS_REGISTER_DISCARD, PS_REGISTER_DISCARD, PS_COMBINEROUTPUT_IDENTITY); NEXT }

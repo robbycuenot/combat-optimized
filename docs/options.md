@@ -106,6 +106,10 @@ Nobody needs to change these. Set to 0 in a test build they show the old way, fo
 | `O_sharp_pictures` | 15 | 1 meters, 2 HUD pictures, 4 letters, 8 menu pictures |
 | `O_softer_textures` | 3 | when the memory is full: 1 softer textures, 2 a large one gives way to a picture of the HUD or a menu that found no room |
 | `O_level_cache` | 1 | unpacked campaign levels are kept in `cache` beside the game |
+| `O_late_clear` | 1 | the colour is not cleared; the gaps that walls and models leave are filled after them |
+| `O_flashlight_walls` | 3 | the player's flashlight only on walls that it reaches. Bits: 1 its light, 2 its highlights |
+| `O_model_order` | 1 | near models first |
+| `O_wall_order` | 1 | near materials of the level first |
 | `O_merged_unlit_masks` | 1 | the reflection mask is joined also on walls no highlight reaches |
 | `O_idle_pages` | 3 | start only; bits: 1 our menus' tables only in memory while a menu can open, 2 the list for limp bodies on the stack, 4 textures get what that saves (off) |
 | `O_hidden_search` | 1 | the search for hidden models has an entry of its own for each object |
@@ -143,7 +147,7 @@ In the program but not in use. Do not switch one on without testing it: some cha
 
 | Option | Default | Meaning |
 |---|---|---|
-| `O_short_full_model_shader` | 0 | shorter shader for model parts that lack something |
+| `O_short_full_model_shader` | 3 | shorter shader for model parts that lack something. 3 rounds as the long one, 1 does not |
 | `O_short_lightmap_shader` | 0 | shorter lightmap shader for plain walls |
 | `O_short_wall_shader` | 0 | shorter wall shader without a second detail map |
 | `O_test_faded_sprites` | 0 | faded and empty sprites as empty boxes; `O_sprites_out_of_view` does more |
@@ -167,7 +171,7 @@ In the program but not in use. Do not switch one on without testing it: some cha
 | `O_sprite_depths` | 4 | soft smoke: groups cut into parts that have their depth replaced apart from each other: how many squares more are worth a draw (0: off) |
 | `O_fog_screen_once` | 1 | the fog in front of the eye (swamp): walls and models drawn once for it instead of twice, the same picture |
 | `O_unread_pictures` | 7 | pictures that change nothing are not read. Bits: 1 the white gel of a moving light without one, 2 the level bump map of a wall in such light, 4 the same in reflections |
-| `O_flat_mirrors` | 0 | reflections on bumpy walls: their direction is worked out in the corners instead of in every dot. Exact on flat walls, off by about 3 degrees at a bump of 15 |
+| `O_flat_mirrors` | 520 | reflections on bumpy walls: their direction is worked out in the corners instead of in every dot. Not the same picture. 1 everywhere; more: only materials that it puts off by at most so many hundredths of a step of 255 (520 is meant) |
 | `O_covered_effects` | 0 | squares of soft smoke that one triangle of the level hides are left out |
 | `O_sound_turns` | 0 | the sound manager works in every second picture: 1 in the step's own, 2 in the one after it |
 | `O_sound_list_turns` | 0 | with `O_sound_turns` 2: the list of playing sounds too |
@@ -205,7 +209,15 @@ Only the test build can change these.
 | `O_one_tile_1080` | 1 | 1080 only: both screen buffers in one tile |
 | `O_narrow_1080` | 0 | 1080 only, start only: drawn so many dots wide, then stretched |
 | `O_one_screen_1080` | 1 | 1080 only, start only: one screen buffer of 16 bits, the other's memory for textures |
+| `O_texture_room` | 1 | 1080 only, more room for textures, bits: 1 what the current section leaves free of the level block, 2 the pages at the ends of the picture's rows, which are never drawn (start only) |
+| `O_calm_textures` | 0 | 1080 only: KB kept free of textures in use (512 is meant). Textures in use are not pushed out, large ones lose their finest level instead. Not the same picture in views that need more than there is |
+| `O_early_copy_1080` | 0 | 1080 only, one screen buffer: the final copy may begin up to so many tenths of a ms before the refresh. Not tried on a console yet |
+| `O_second_screen_1080` | 2 | 1080 only: a second screen buffer from the textures' memory (4.2 MB), so the chip does not wait for the refresh. 2: both shown one line higher, so that no stray dots can appear in the first line. Can be changed while the game runs. Given back until the level ends when textures find no room for 30 pictures in a row |
+| `O_steps_per_picture` | 0 | 1080 only: up to so many steps of the game in a slow picture instead of 2 (3 to 7), so that the game keeps its speed below 15 pictures per second. **Not as the original.** Not tried on a console yet |
 | `O_stretch_1080` | 0 | how the stretch is done, to measure |
+| `O_effect_sizes_1080` | 0 | 1080 only: `O_cloud_layers` counts the chip time of squares four times as large, so smaller clouds are gathered too. Differs by up to about 20 of 255 |
+| `O_screen_copy_1080` | 0 | 1080 only: the copy to the one screen buffer. Bits: 1 nearest point instead of a filter, 2 in blocks of 64 dots, 4 in blocks of 128. Same picture |
+| `O_depth_banks_1080` | 0 | 1920x1080 only: where the depth lies beside the colour. 1 always two memory banks away, 2 only moved, 3 the same bank (to measure). Same picture |
 | `O_test_stretch` | 0 | many extra switches of the target |
 
 ## Without a function

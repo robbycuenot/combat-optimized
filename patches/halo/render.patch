@@ -1,5 +1,5 @@
 diff --git a/source/render/render.c b/source/render/render.c
-index 752d9096be5afd7b99a8761bd81189d138fcd09c..14d38a090994e0ab2c2392357b8ab3f1a96f219c 100644
+index 752d9096be5afd7b99a8761bd81189d138fcd09c..e995d62016bf36e8b6948b6c125dd049eedede84 100644
 --- a/source/render/render.c
 +++ b/source/render/render.c
 @@ -112,2 +112,39 @@ void render_dispose(
@@ -99,14 +99,19 @@ index 752d9096be5afd7b99a8761bd81189d138fcd09c..14d38a090994e0ab2c2392357b8ab3f1
 +}
 +
  static void render_window(
-@@ -342,4 +406,6 @@ static void render_window(
+@@ -342,4 +406,11 @@ static void render_window(
  	parameters.fog = render.fog;
 +	port_stamp(P_visibility);
  	structure_visibility_compute();
  	player_effect_get_screen_flash(local_player_index, &parameters.screen_flash);
 +	{ extern int port_sky_fills; extern boolean port_sky_solid(void); port_sky_fills = render.visible_sky_model && !bink_playback_in_progress() && port_sky_solid(); }
++	{
++		extern int port_gaps_wait, port_sky_fills, port_sky_shape(void); int shape = 0;
++		port_gaps_wait = port_opt[O_late_clear] && !(port_sky_fills && port_opt[O_no_color_clear]) && !bink_playback_in_progress() && rasterizer_target == _rasterizer_target_render_primary && port_player_window() &&
++			(!render.visible_sky_model || (port_opt[O_sky_last] && (shape = port_sky_shape()) != 0)) ? 1 + shape : 0;		/* 1 no sky, 2 it covers all, 3 all but what is below the horizon */
++	}
  	rasterizer_window_begin(&parameters);
-@@ -351,12 +417,23 @@ static void render_window(
+@@ -351,12 +422,24 @@ static void render_window(
  		build_sprite_prepare_for_window();
 +		port_stamp(P_sky);
  		render_sky();
@@ -120,6 +125,7 @@ index 752d9096be5afd7b99a8761bd81189d138fcd09c..14d38a090994e0ab2c2392357b8ab3f1
 +		port_bars_begin();
  		structure_render_lightmaps();
 +		port_stamp(P_sky);
++		{ extern void port_gaps_fill(void); port_gaps_fill(); }
 +		port_sky_late();
 +		port_stamp(P_lightmaps);
  		rasterizer_lens_flares_submit_occlusion_tests();
@@ -130,14 +136,14 @@ index 752d9096be5afd7b99a8761bd81189d138fcd09c..14d38a090994e0ab2c2392357b8ab3f1
  
 +		port_stamp(P_decals);
  		rasterizer_decals_begin(_decal_layer_light);
-@@ -379,4 +456,6 @@ static void render_window(
+@@ -379,4 +462,6 @@ static void render_window(
  
 +		port_stamp(P_diffuse_textures);
  		structure_render_diffuse_texture();
  
 +		port_stamp(P_decals2);
  		rasterizer_decals_begin(_decal_layer_primary);
-@@ -399,9 +478,16 @@ static void render_window(
+@@ -399,9 +484,16 @@ static void render_window(
  
 +		port_stamp(P_lights_specular);
  		lights_render_specular();
@@ -154,11 +160,11 @@ index 752d9096be5afd7b99a8761bd81189d138fcd09c..14d38a090994e0ab2c2392357b8ab3f1
  		structure_render_fog();
 +		port_stamp(P_particles);
  		game_engine_post_rasterize_objects();
-@@ -411,2 +497,3 @@ static void render_window(
+@@ -411,2 +503,3 @@ static void render_window(
  		render_contrails_normal();
 +		port_stamp(P_transparent);
  		rasterizer_transparent_geometry_draw(TRUE);
-@@ -422,8 +509,14 @@ static void render_window(
+@@ -422,8 +515,14 @@ static void render_window(
  
 +		port_stamp(P_detail_objects);
  		structure_render_detail_objects();
@@ -173,13 +179,13 @@ index 752d9096be5afd7b99a8761bd81189d138fcd09c..14d38a090994e0ab2c2392357b8ab3f1
  		interface_draw_screen();
 +		port_stamp(P_menus_movies);
  		rasterizer_screen_flash();
-@@ -432,3 +525,5 @@ static void render_window(
+@@ -432,3 +531,5 @@ static void render_window(
  
 +	{ extern void port_band_end(void); port_band_end(); }
  	bink_playback_render();
 +	port_stamp(P_end_window);
  	render_camera_debug_frustum(&render.camera, &render.frustum);
-@@ -493,2 +588,3 @@ void render_frame_present(
+@@ -493,2 +594,3 @@ void render_frame_present(
  {
 +	port_stamp(P_present);
  	rasterizer_present(bitmap, screenshot_index);
@@ -417,7 +423,7 @@ index a113c41caaec569d9b39246a4fad0c5c82cd9a39..67ff628d1d1ac123279b4c03796e572c
 +			node_index = COL_NODE_CHILD(node, front);
  		}
 diff --git a/source/render/render_objects.c b/source/render/render_objects.c
-index 24d24f4989524c3ab2eed35f94618f6f0acdbc4f..96c25e29d67f8675103c18b22b5eab0aade98503 100644
+index 24d24f4989524c3ab2eed35f94618f6f0acdbc4f..ce9fcc614703b5b6a948d9d8b683d3a0748f5684 100644
 --- a/source/render/render_objects.c
 +++ b/source/render/render_objects.c
 @@ -30,2 +30,4 @@ RENDER_OBJECTS.C
@@ -439,7 +445,7 @@ index 24d24f4989524c3ab2eed35f94618f6f0acdbc4f..96c25e29d67f8675103c18b22b5eab0a
  static boolean render_object_shadow_begin(struct object_render_data *data, real lod);
 +extern boolean lamp_shadow_of(long object, real_matrix4x3 const *matrix, real radius), lamp_shadow_listed(void); extern void lamp_shadow_over(void); extern int lamp_shade; extern boolean lamp_shadow_seen(real_point3d const *centre, real radius, real_rectangle3d const *box, short plane_count, real_plane3d const *planes); extern int port_full_window(void);		/* structure_render.c, output.h */
  static void bounding_planes_from_point_and_normal(real_vector3d const *n, real_point3d const *p, real_plane3d *lb, real_plane3d *ub);
-@@ -128,2 +133,10 @@ static struct render_object_globals render_object_globals;
+@@ -128,2 +133,11 @@ static struct render_object_globals render_object_globals;
  
 +static long port_camera_unit;		/* the unit of this window's player, looked up once for all objects */
 +static long port_known_object;		/* the object whose size on the screen was worked out last, for this very drawing */
@@ -447,10 +453,11 @@ index 24d24f4989524c3ab2eed35f94618f6f0acdbc4f..96c25e29d67f8675103c18b22b5eab0a
 +/* Which of the rendered objects can have a shadow: found out while the objects are drawn, when everything about them is at hand. Drawing the shadows, a little later in the same window, then
 +   looks at these alone and not at the header, five lines of the object and three of its lighting for each of a hundred trees, only to find that they have none. For an object too small
 +   on the screen the loop would work out the same size again and look up its lighting, which has been refreshed for this picture and stays as it is. */
++static long port_near_objects[MAXIMUM_RENDERED_OBJECTS]; static void objects_near_first(void), objects_order_back(void);
 +static long port_shadowed_objects[MAXIMUM_RENDERED_OBJECTS]; static short port_shadowed_count = NONE;	/* NONE: not known, look at them all */
 +
  boolean debug_inactive_objects = FALSE;
-@@ -132,2 +145,69 @@ boolean debug_inactive_objects = FALSE;
+@@ -132,2 +146,69 @@ boolean debug_inactive_objects = FALSE;
  
 +/* reading ahead for an object that is drawn soon, in three steps because each needs what the one before brought in */
 +static inline void object_ahead_first(long object_index)
@@ -520,24 +527,54 @@ index 24d24f4989524c3ab2eed35f94618f6f0acdbc4f..96c25e29d67f8675103c18b22b5eab0a
 +}
 +
  void render_objects_initialize(
-@@ -251,3 +331,3 @@ static boolean object_is_first_person_camera(
+@@ -171,2 +252,26 @@ void render_objects_dispose(
+ 
++/* option model_order. The shadows keep the order of old: their darkness is rounded one after the other */
++static void objects_near_first(void)
++{
++	long const *from = render_object_globals.rendered_object_indices; short count = render_object_globals.rendered_object_count, i, j; float away[MAXIMUM_RENDERED_OBJECTS];
++
++	for (i = 0; i < count; i++)
++	{
++		struct object_datum const *object = object_get(from[i]); real_vector3d d; float t;
++		vector_from_points3d(&render.camera.position, &object->object.bounding_sphere_center, &d);
++		t = dot_product3d(&d, &render.camera.forward);
++		for (j = i; j > 0 && away[j - 1] > t; j--) { away[j] = away[j - 1]; port_near_objects[j] = port_near_objects[j - 1]; }
++		away[j] = t; port_near_objects[j] = from[i];
++	}
++}
++static void objects_order_back(void)
++{
++	long const *from = render_object_globals.rendered_object_indices; short i, k, n = 0;
++	if (port_shadowed_count == NONE) return;
++	for (i = 0; i < render_object_globals.rendered_object_count && n < port_shadowed_count; i++) for (k = n; k < port_shadowed_count; k++) if (port_shadowed_objects[k] == from[i])
++	{
++		port_shadowed_objects[k] = port_shadowed_objects[n]; port_shadowed_objects[n++] = from[i];
++		break;
++	}
++}
+ void render_objects(
+@@ -251,3 +356,3 @@ static boolean object_is_first_person_camera(
  	return
 -		((local_player_get_player_index(render.local_player_index) == NONE ? NONE : player_get(local_player_get_player_index(render.local_player_index))->unit_index) == object_index &&
 +		(port_camera_unit == object_index &&
  		director_get_perspective(render.local_player_index) == _director_perspective_first_person) ||
-@@ -289,2 +369,4 @@ static void find_rendered_objects(
+@@ -289,2 +394,4 @@ static void find_rendered_objects(
  
 +long const *smoke_objects(long *count) { *count = render_object_globals.rendered_object_count; return render_object_globals.rendered_object_indices; }
 +
  static void process_rendered_objects(
-@@ -293,8 +375,30 @@ static void process_rendered_objects(
+@@ -293,8 +400,34 @@ static void process_rendered_objects(
  	short rendered_object_index;
 -
 -	for (rendered_object_index = 0; rendered_object_index < render_object_globals.rendered_object_count; rendered_object_index++)
 +	long const *objects = data->shadow && port_shadowed_count!=NONE ? port_shadowed_objects : render_object_globals.rendered_object_indices;
 +	short count = objects==port_shadowed_objects ? port_shadowed_count : render_object_globals.rendered_object_count;
-+	long const *next = objects;
++	long const *next;
 +	long player_index = local_player_get_player_index(render.local_player_index);
++
++	if (!data->shadow && port_opt[O_model_order]) { objects_near_first(); objects = port_near_objects; }
++	next = objects;
 +
 +	port_shadowed_count = data->shadow || port_opt[O_test_models_off] & 1 ? NONE : 0;
 +	port_camera_unit = player_index == NONE ? NONE : player_get(player_index)->unit_index;
@@ -563,8 +600,9 @@ index 24d24f4989524c3ab2eed35f94618f6f0acdbc4f..96c25e29d67f8675103c18b22b5eab0a
  	}
 +	model_groups_draw();
 +	model_groups_open = FALSE;
++	if (objects == port_near_objects) objects_order_back();
  
-@@ -317,6 +421,6 @@ static void render_object(
+@@ -317,6 +450,6 @@ static void render_object(
  
 -			data->lighting = object_get_cached_render_lighting(
 -				data->object_index,
@@ -574,7 +612,7 @@ index 24d24f4989524c3ab2eed35f94618f6f0acdbc4f..96c25e29d67f8675103c18b22b5eab0a
 +			port_known_pixels = level_of_detail_pixels;
 +			data->lighting = object_get_cached_render_lighting(data->object_index, level_of_detail_pixels);
  			darkness = 1.f - real_rgb_color_brightness(&data->lighting->shadow_color);
-@@ -353,5 +457,10 @@ static void render_object(
+@@ -353,5 +486,10 @@ static void render_object(
  			{
 -				data->lighting = object_get_cached_render_lighting(
 -					data->object_index,
@@ -588,11 +626,11 @@ index 24d24f4989524c3ab2eed35f94618f6f0acdbc4f..96c25e29d67f8675103c18b22b5eab0a
 +					port_shadowed_objects[port_shadowed_count++] = data->object_index;
 +				}
  			}
-@@ -359,2 +468,3 @@ static void render_object(
+@@ -359,2 +497,3 @@ static void render_object(
  			{
 +				port_known_object = NONE;
  				data->lighting = NULL;
-@@ -379,2 +489,17 @@ static void render_object(
+@@ -379,2 +518,17 @@ static void render_object(
  
 +/* option rider_shadow_detail (INEXACT): somebody riding in a vehicle is a few points of the vehicle's shadow map (128 across), however close to the eye. No finer model than for this many times the points it covers there */
 +static real lamp_rider_pixels(
@@ -610,42 +648,42 @@ index 24d24f4989524c3ab2eed35f94618f6f0acdbc4f..96c25e29d67f8675103c18b22b5eab0a
 +}
 +
  static void render_object_list(
-@@ -388,2 +513,5 @@ static void render_object_list(
+@@ -388,2 +542,5 @@ static void render_object_list(
  
 +		if (object->object.first_child_object_index!=NONE) object_ahead_second(object->object.first_child_object_index, data->shadow);
 +		if (object->object.next_object_index!=NONE && object->object.parent_object_index!=NONE) object_ahead_second(object->object.next_object_index, data->shadow);
 +
  		if (!object_is_first_person_camera(object_index) || render.camera.mirrored)
-@@ -405,6 +533,2 @@ static void render_object_list(
+@@ -405,6 +562,2 @@ static void render_object_list(
  				}
 -				else
 -				{
 -					model_effect = *parent_model_effect;
 -				}
  			}
-@@ -414,3 +538,3 @@ static void render_object_list(
+@@ -414,3 +567,3 @@ static void render_object_list(
  				struct object_definition *definition = object_definition_get(object->definition_index);
 -				real level_of_detail_pixels = object_get_level_of_detail_pixels(object_index);
 +				real level_of_detail_pixels = object_index == port_known_object ? port_known_pixels : object_get_level_of_detail_pixels(object_index);
  
-@@ -502,2 +626,3 @@ static void render_object_list(
+@@ -502,2 +655,3 @@ static void render_object_list(
  					{
 +						model_groups_draw();
  						object_type_render_debug(object_index);
-@@ -509,3 +634,3 @@ static void render_object_list(
+@@ -509,3 +663,3 @@ static void render_object_list(
  						definition->object.model.index,
 -						level_of_detail_pixels * OBJECT_SHADOW_LEVEL_OF_DETAIL_SCALE,
 +						lamp_rider_pixels(data, object, level_of_detail_pixels) * OBJECT_SHADOW_LEVEL_OF_DETAIL_SCALE,
  						object_get_node_matrices(object_index),
-@@ -530,2 +655,3 @@ static void render_object_list(
+@@ -530,2 +684,3 @@ static void render_object_list(
  				animation.values = object->object.outgoing_function_values;
 +				model_groups_draw();
  				widgets_render(object_index, data->lighting, &animation);
-@@ -564,2 +690,3 @@ static long object_get_cached_render_state(
+@@ -564,2 +719,3 @@ static long object_get_cached_render_state(
  	{
 +		model_groups_draw();
  		cache_index = datum_new(cached_object_render_states);
-@@ -810,2 +937,62 @@ static real object_get_level_of_detail_pixels(
+@@ -810,2 +966,62 @@ static real object_get_level_of_detail_pixels(
  
 +/* is anything in view that this shadow could fall on? (before its object is drawn) */
 +static boolean lamp_shadow_visible(
@@ -708,7 +746,7 @@ index 24d24f4989524c3ab2eed35f94618f6f0acdbc4f..96c25e29d67f8675103c18b22b5eab0a
 +}
 +
  static boolean render_object_shadow_begin(
-@@ -841,2 +1028,10 @@ static boolean render_object_shadow_begin(
+@@ -841,2 +1057,10 @@ static boolean render_object_shadow_begin(
  
 +	lamp_shade = (port_opt[O_shadow_model_detail] & 16) | (PORT_TIGHT(O_shadow_model_detail) & ~16);		/* the only place that reads the option: it stays the same until the shadow is done */
 +	if (lamp_shade & 21)
@@ -719,19 +757,19 @@ index 24d24f4989524c3ab2eed35f94618f6f0acdbc4f..96c25e29d67f8675103c18b22b5eab0a
 +	}
 +
  	inverse_shadow_scale = 1.f - shadow_scale;
-@@ -846,3 +1041,3 @@ static boolean render_object_shadow_begin(
+@@ -846,3 +1070,3 @@ static boolean render_object_shadow_begin(
  
 -	return rasterizer_environment_shadow_begin(
 +	if (rasterizer_environment_shadow_begin(
  		data->object_index,
-@@ -851,3 +1046,5 @@ static boolean render_object_shadow_begin(
+@@ -851,3 +1075,5 @@ static boolean render_object_shadow_begin(
  		bounding_sphere_radius,
 -		&data->shadow_bounding_radius);
 +		&data->shadow_bounding_radius)) return TRUE;
 +	lamp_shadow_over();
 +	return FALSE;
  }
-@@ -877,2 +1074,10 @@ static void render_object_shadow_end(
+@@ -877,2 +1103,10 @@ static void render_object_shadow_end(
  
 +	if (lamp_shadow_listed())		/* the surfaces are known already, so nobody asks for the box */
 +	{
@@ -742,7 +780,7 @@ index 24d24f4989524c3ab2eed35f94618f6f0acdbc4f..96c25e29d67f8675103c18b22b5eab0a
 +	}
 +
  	bounding_planes_from_point_and_normal(
-@@ -933,2 +1138,3 @@ static void render_object_shadow_end(
+@@ -933,2 +1167,3 @@ static void render_object_shadow_end(
  	rasterizer_environment_shadow_end();
 +	lamp_shadow_over();
  
@@ -1052,10 +1090,10 @@ index b720246120d2cb81b988ca3ea262a9628a757dbf..ba754d9a35de48bc3a9e0dcf2d61f52e
 +	return;
  }
 diff --git a/source/render/render_sky.c b/source/render/render_sky.c
-index 5fc1457600ba0ee84de557c7a3e2e0dc30dcc3bd..6316891979416ba223a28bdedce1a8026829a44b 100644
+index 5fc1457600ba0ee84de557c7a3e2e0dc30dcc3bd..42d60c957193d34a598ac27d8980e97069b16cd8 100644
 --- a/source/render/render_sky.c
 +++ b/source/render/render_sky.c
-@@ -38,2 +38,27 @@ static struct
+@@ -38,2 +38,42 @@ static struct
  
 +/* The sky fills the whole screen several layers deep, and most of it is then painted over. Drawn after the walls, at the far end of
 +   the depth range, only the pixels that stay visible cost anything. */
@@ -1082,18 +1120,33 @@ index 5fc1457600ba0ee84de557c7a3e2e0dc30dcc3bd..6316891979416ba223a28bdedce1a802
 +	return name && !strcmp(name, "sky\\clear afternoon\\clear afternoon");
 +}
 +
++/* What a sky leaves open. 0 not known, or it is only added to black. 1 nothing: a closed ball (its first part is not blended with anything). 2 only what lies below its rim:
++   a dome of 12 sides, at least 26000 wide to each side, with the rim at a height of 17.3 or less. Found by looking at the corners of every sky on the disc: tools/skyshape.py */
++int port_sky_shape(void)
++{
++	static char const *const dome[] = { "sky\\mp clear afternoon\\mp clear afternoon", "sky\\sky_a30\\skydusk0\\skydusk0", "sky\\sky_a30\\skydusk1\\skydusk1", "sky\\sky_a50\\skynight0\\skynight0", "sky\\sky_a50\\skynight1\\skynight1",
++		"sky\\sky_d20\\sky_start\\sky_start", "sky\\sky_d20\\sky_exterior\\sky_exterior", "sky\\sky_d40\\skyofdoom\\skyofdoom", "sky\\sky_sidewinder\\sky_sidewinder", "sky\\mp_dusk\\mp_dusk" };
++	struct sky *sky = scenario_get_sky(render.visible_sky_index);
++	char const *name = sky && sky->model.index != NONE ? tag_get_name(sky->model.index) : NULL; int i;
++
++	if (!name) return 0;
++	if (!strcmp(name, "sky\\space\\space")) return 1;
++	for (i = 0; i < NUMBEROF(dome); i++) if (!strcmp(name, dome[i])) return 2;
++	return 0;
++}
++
  void render_sky(
-@@ -41,3 +66,3 @@ void render_sky(
+@@ -41,3 +81,3 @@ void render_sky(
  {
 -	real_matrix4x3 node_matrices[MAXIMUM_NODES_PER_MODEL];
 +	static real_matrix4x3 node_matrices[MAXIMUM_NODES_PER_MODEL];
  	struct sky *sky;
-@@ -46,3 +71,3 @@ void render_sky(
+@@ -46,3 +86,3 @@ void render_sky(
  	real_orientation node_orientations[MAXIMUM_NODES_PER_MODEL];
 -	real shader_values[MAXIMUM_SHADER_FUNCTIONS_PER_SKY];
 +	static real shader_values[MAXIMUM_SHADER_FUNCTIONS_PER_SKY];
  	short animation_index;
-@@ -181,2 +206,3 @@ void render_sky(
+@@ -181,2 +221,3 @@ void render_sky(
  
 +		if (port_opt[O_sky_last] && port_player_window()) { port_sky_model = sky->model.index; port_sky_matrices = node_matrices; port_sky_values = shader_values; return; }
  		rasterizer_models_begin(TRUE);

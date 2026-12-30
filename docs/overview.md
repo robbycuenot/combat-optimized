@@ -203,7 +203,9 @@ So that nobody has to try them again without a new idea:
 | Cutting sprites at the edge of the picture | .39 ms more |
 | Sprites cut along their outline (`O_sprite_outlines`) | No gain; still there, off |
 | Shorter lightmap and wall shaders (`O_short_lightmap_shader`, `O_short_wall_shader`) | No gain; still there, off |
-| A shorter shader for whole models (`O_short_full_model_shader`) | About 3700 pixels slightly different; off |
+| Skipping dots of highlights and reflections whose mask is 0 | The mask is hardly ever 0, and marking them costs 1.4 to 3.9 ms |
+| Walls before models | Up to 1.3 ms slower |
+| A depth window for lights and shadows | No difference |
 | Joining more wall passes (`O_merged_wall_passes`) | Not exact to the pixel; off |
 | Drawing the ground in one pass | The picture differed |
 | Leaving out parts of which nothing seems visible (`O_unseen_parts`) | Hides glowing displays and lights; off |

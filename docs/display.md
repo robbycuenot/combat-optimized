@@ -72,7 +72,9 @@ All modes but the original one need an HD (component) cable, and the matching mo
 **1080 lines (experimental).** The console has 6.75 times as many dots to draw as at 640x480, so this is slow: often about 15 pictures per second, and about 9 in the heaviest scenes. Below 15 the game itself slows down, because one turn of the main loop never counts for more than 1/15 s, as in the original. 720P or 480P is better for playing.
 
 - The console's own 1080 mode is interlaced. Stellar's setting "Force 1080p30" sends it as 30 whole pictures per second. That is the most there can be, and a picture that is late waits for the next of the 30, so the rate drops from 30 to 15.
-- There is one screen buffer with 16-bit colour (`O_one_screen_1080`). The game draws into a 32-bit picture of its own, which is copied to the screen behind the refresh, so nothing tears. A second screen buffer would take 4 MB that textures need.
+- The game draws into a 32-bit picture of its own, which is copied to a screen buffer with 16-bit colour (`O_one_screen_1080`), so nothing tears.
+- There are two such screen buffers (`O_second_screen_1080`, `port/display/second_screen.h`). With one, the chip had to wait for a refresh before every copy, and the rate jumped between 30, 15 and 10. With two it goes on with the next picture. The second one takes 4.2 MB from the textures. When textures find no room for 30 pictures in a row, it is given back until the level ends.
+- Two more switches are off: `O_early_copy_1080` lets the copy with one buffer begin a few ms before the refresh (`port/display/early_copy.h`), and `O_steps_per_picture` keeps the game's speed below 15 pictures per second (`port/system/slow_turns.h`).
 - The chip shows a few dots from after the end of the buffer in the top line. That memory is kept black.
 - Textures have less room than at other resolutions, so large ones are softer in places with many of them. See [when the cache is full](memory-and-disk.md#when-the-cache-is-full-o_softer_textures-default-3).
 - Options exist to draw fewer dots and stretch them (`O_narrow_1080`).

@@ -151,7 +151,7 @@ index be8a64bfce8d79ed343f695951a7ed49b6e40977..7cc22c3eb5eb48ecbf4276aa8d0ee4b3
 @@ -189,5 +300,16 @@ boolean scenario_structure_bsp_load(
  
 +	if (p8) cold_section((unsigned)reference->address - COLD_PAGES_BASE >> 12);
-+	port_texmem_section(NULL);
++	port_texmem_section_next(packed_bsp_n ? packed_bsp_section_low(reference->offset, (packed_bsp_w)reference->address) : 0);
 +	cache_file_globals.structure_bsp_header = reference->address;
 +	if (packed_bsp_n)
 +	{
@@ -174,7 +174,7 @@ index be8a64bfce8d79ed343f695951a7ed49b6e40977..7cc22c3eb5eb48ecbf4276aa8d0ee4b3
  	match_assert("c:\\halo\\SOURCE\\cache\\cache_files.c", MATCH_LINE_NTSC(173, 224), cache_file_globals.structure_bsp_header->signature==CACHE_FILE_STRUCTURE_BSP_HEADER_SIGNATURE);
 @@ -219,2 +341,3 @@ boolean scenario_structure_bsp_load(
  	tag_instance->base_address = cache_file_globals.structure_bsp_header->structure_bsp;
-+	if (!port_first_start_holds) port_texmem_section(reference->address);
++	if (!port_first_start_holds) port_texmem_section(cache_file_globals.structure_bsp_header);
  
 @@ -223,2 +346,13 @@ boolean scenario_structure_bsp_load(
  
@@ -1067,6 +1067,18 @@ index 8226f5c92ca1bd460ae161ece264152682464f41..784bf22efeab02066c4ec86f2b4fc085
 +}
 +
  void *physical_memory_get_sound_cache_base_address(
+diff --git a/source/cache/predicted_resources.c b/source/cache/predicted_resources.c
+--- a/source/cache/predicted_resources.c
++++ b/source/cache/predicted_resources.c
+@@ -19,2 +19,3 @@
+ #include "particle_definitions.h"
++#include "port/system/port.h"
+ 
+@@ -49,3 +50,3 @@ void predicted_resources_precache(
+ 				FALSE,
+-				TRUE);
++				PORT_AHEAD);
+ 			break;
 diff --git a/source/cache/xbox_sound_cache.c b/source/cache/xbox_sound_cache.c
 index a23d257cc0a46bc5eafcac5e90fad6e8d629f776..6e20d92334d59fededfa72383cec1895187a57be 100644
 --- a/source/cache/xbox_sound_cache.c
@@ -1175,7 +1187,7 @@ index 3b184bb450ea8dd6ba04ccd8489b09304a1f6f9a..7a821a10718a0a10f47d0db447e0a3fc
  /* ---------- macros */
 @@ -77,2 +85,4 @@ static void render_inverse_transform_screen_point(real_point2d const *screen_pos
  
-+static void softer_idle(void); static boolean softer_load(struct bitmap_data *bitmap); static void softer_miss(struct bitmap_data const *bitmap), softer_miss_small(struct bitmap_data const *bitmap);		/* port/memory/softer_textures.h */
++static void softer_idle(void); static boolean softer_load(struct bitmap_data *bitmap), calm_load(struct bitmap_data *bitmap), calm_not_now(struct bitmap_data const *bitmap, int load); static void softer_miss(struct bitmap_data const *bitmap), softer_miss_small(struct bitmap_data const *bitmap);		/* port/memory/softer_textures.h */
 +
  /* ---------- globals */
 @@ -86,2 +96,11 @@ boolean debug_texture_cache = FALSE;
@@ -1227,7 +1239,7 @@ index 3b184bb450ea8dd6ba04ccd8489b09304a1f6f9a..7a821a10718a0a10f47d0db447e0a3fc
 @@ -193,3 +227,7 @@ void *_texture_cache_bitmap_get_hardware_format(
  		{
 -			texture_cache_start_loading_bitmap((struct bitmap_data *)bitmap, block);
-+			if (!texture_cache_start_loading_bitmap((struct bitmap_data *)bitmap, block))
++			if (!calm_not_now(bitmap, load) && !(block && calm_load((struct bitmap_data *)bitmap)) && !texture_cache_start_loading_bitmap((struct bitmap_data *)bitmap, block))
 +			{
 +				if (block) softer_load((struct bitmap_data *)bitmap); else softer_miss_small(bitmap);	/* the HUD does not wait, it leaves out what is not there */
 +			}

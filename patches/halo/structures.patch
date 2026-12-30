@@ -204,7 +204,7 @@ index f88c54a8f1174fabad267bfcd6b0e386b74de1cc..899a08bf31527bfe3b7b280ac9a9590e
 +	port_state_loads++;
  	get_local_player_datum(0)->last_cell_coord.initialized = FALSE;
 diff --git a/source/structures/structure_render.c b/source/structures/structure_render.c
-index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1ea03f5be 100644
+index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..c8b3425e2daa6f04a838aee01ed69b46acb885a6 100644
 --- a/source/structures/structure_render.c
 +++ b/source/structures/structure_render.c
 @@ -6,2 +6,5 @@ STRUCTURE_RENDER.C
@@ -269,7 +269,7 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1
 -		render.environment_surface_flags);
 +	structure_render_globals.environment_triangles_index = structure_render_build_environment();
  	profile_exit(render_structure_build_triangle_arrays_section);
-@@ -129,2 +160,77 @@ void structure_render_set_fog_offset(
+@@ -129,2 +160,78 @@ void structure_render_set_fog_offset(
  
 +/* ---- lightmap and textures in one pass (rasterizer_xbox_environment.c): only where nothing is drawn between the two that adds light */
 +extern int port_opt[], port_light_marking;
@@ -346,59 +346,61 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1
 +	if (port_specular_lights()) { port_light_marking = 1; lights_render_specular(); port_light_marking = 0; }
 +}
 +
++static boolean port_walls_near_first(void);
  void structure_render_lightmaps(
-@@ -143,6 +249,5 @@ void structure_render_lightmaps(
+@@ -143,6 +250,6 @@ void structure_render_lightmaps(
  
 +		port_merged_find(); port_highlit_find();
  		rasterizer_environment_lightmaps_begin();
 -		structure_render_pass(
 -			render.environment_surface_indices,
 -			render.environment_surface_count,
++		if (!port_opt[O_wall_order] || !port_walls_near_first())
 +		structure_render_runs(
  			structure_render_globals.environment_triangles_index,
-@@ -169,5 +274,3 @@ void structure_render_diffuse_texture(
+@@ -169,5 +276,3 @@ void structure_render_diffuse_texture(
  		rasterizer_environment_diffuse_textures_begin();
 -		structure_render_pass(
 -			render.environment_surface_indices,
 -			render.environment_surface_count,
 +		structure_render_runs(
  			structure_render_globals.environment_triangles_index,
-@@ -198,5 +301,3 @@ void structure_render_specular_lightmaps(
+@@ -198,5 +303,3 @@ void structure_render_specular_lightmaps(
  		rasterizer_environment_specular_lightmaps_begin();
 -		structure_render_pass(
 -			render.environment_surface_indices,
 -			render.environment_surface_count,
 +		structure_render_runs(
  			structure_render_globals.environment_triangles_index,
-@@ -219,5 +320,3 @@ void structure_render_reflection_lightmap_masks(
+@@ -219,5 +322,3 @@ void structure_render_reflection_lightmap_masks(
  		rasterizer_environment_reflection_lightmap_masks_begin();
 -		structure_render_pass(
 -			render.environment_surface_indices,
 -			render.environment_surface_count,
 +		structure_render_runs(
  			structure_render_globals.environment_triangles_index,
-@@ -239,5 +338,3 @@ void structure_render_reflection_mirrors(
+@@ -239,5 +340,3 @@ void structure_render_reflection_mirrors(
  		rasterizer_environment_reflection_mirrors_begin();
 -		structure_render_pass(
 -			render.environment_surface_indices,
 -			render.environment_surface_count,
 +		structure_render_runs(
  			structure_render_globals.environment_triangles_index,
-@@ -261,5 +358,3 @@ void structure_render_reflections(
+@@ -261,5 +360,3 @@ void structure_render_reflections(
  		rasterizer_environment_reflections_begin();
 -		structure_render_pass(
 -			render.environment_surface_indices,
 -			render.environment_surface_count,
 +		structure_render_runs(
  			structure_render_globals.environment_triangles_index,
-@@ -285,5 +380,3 @@ void structure_render_transparent_geometry(
+@@ -285,5 +382,3 @@ void structure_render_transparent_geometry(
  		rasterizer_environment_transparent_geometry_begin();
 -		structure_render_pass(
 -			render.environment_surface_indices,
 -			render.environment_surface_count,
 +		structure_render_runs(
  			structure_render_globals.environment_triangles_index,
-@@ -301,2 +394,103 @@ void structure_render_transparent_geometry(
+@@ -301,2 +396,103 @@ void structure_render_transparent_geometry(
  
 +/* ---- the fog pass without triangles that have no fog anywhere
 +   The few triangles around the camera cover up to half of the screen, and as fog starts some way off, every pixel of them is worked out only to be
@@ -502,7 +504,7 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1
 +static boolean port_fog_pass_fog(void);		/* port/world/fog_pass.h, at the end */
 +
  void structure_render_fog(
-@@ -308,11 +502,16 @@ void structure_render_fog(
+@@ -308,11 +504,16 @@ void structure_render_fog(
  	{
 +		real_plane3d u, v; real limit; boolean v_matters;
  		rasterizer_environment_fog_begin();
@@ -527,21 +529,21 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1
 +			port_fogless_end();
 +		}
  		rasterizer_environment_fog_end();
-@@ -331,5 +530,3 @@ void structure_render_fog_screen(
+@@ -331,5 +532,3 @@ void structure_render_fog_screen(
  		rasterizer_environment_fog_screen_begin(0);
 -		structure_render_pass(
 -			render.environment_surface_indices,
 -			render.environment_surface_count,
 +		structure_render_runs(
  			structure_render_globals.environment_triangles_index,
-@@ -341,5 +538,3 @@ void structure_render_fog_screen(
+@@ -341,5 +540,3 @@ void structure_render_fog_screen(
  		rasterizer_environment_fog_screen_begin(1);
 -		structure_render_pass(
 -			render.environment_surface_indices,
 -			render.environment_surface_count,
 +		structure_render_runs(
  			structure_render_globals.environment_triangles_index,
-@@ -355,2 +550,35 @@ void structure_render_fog_screen(
+@@ -355,2 +552,35 @@ void structure_render_fog_screen(
  
 +/* the corners of listed surfaces, for the rectangle around the part of a light or shadow that touches them (port/world/light_rectangle.h) */
 +extern int (*port_clip_corners)(long index, real_point3d *corner);
@@ -577,26 +579,36 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1
 +}
 +
  void structure_render_specular_light(
-@@ -365,4 +593,4 @@ void structure_render_specular_light(
+@@ -365,9 +595,12 @@ void structure_render_specular_light(
  	long dynamic_triangle_buffer_index;
 -	long *surface_indices = surface_indices_storage;
  
++	long hand_count = cluster_indices ? NONE : lamp_hand_list(rasterizer_light_index, TRUE, surface_indices_storage, MAXIMUM_RENDERED_SURFACES_PER_POINT_LIGHT);
++	boolean listed = cluster_indices || hand_count != NONE;
++
 +	if (port_light_marking && !cluster_indices) { port_highlit_light(NULL, 0); return; }
  	profile_enter(render_structure_specular_lights_section);
-@@ -381,3 +609,5 @@ void structure_render_specular_light(
+ 
+-	if (cluster_indices)
++	if (listed)
+ 	{
+-		surface_count = structure_visibility_build_surfaces(
++		surface_count = !cluster_indices ? hand_count : structure_visibility_build_surfaces(
+ 			surface_indices_storage,
+@@ -381,3 +614,5 @@ void structure_render_specular_light(
  			cluster_indices);
 -		dynamic_triangle_buffer_index = structure_render_build_dynamic_triangles(surface_indices_storage, surface_count, NULL);
 +		if (port_light_marking) { port_highlit_light(surface_indices_storage, surface_count); profile_exit(render_structure_specular_lights_section); return; }
 +		if (port_opt[O_light_triangles]) surface_count = lamp_lit_list(rasterizer_light_index, TRUE, surface_indices_storage, surface_count);
 +		dynamic_triangle_buffer_index = structure_render_build_dynamic_triangles(surface_indices_storage, surface_count);
  	}
-@@ -386,3 +616,2 @@ void structure_render_specular_light(
+@@ -386,3 +621,2 @@ void structure_render_specular_light(
  		dynamic_triangle_buffer_index = structure_render_globals.environment_triangles_index;
 -		surface_indices = render.environment_surface_indices;
  		surface_count = render.environment_surface_count;
-@@ -393,11 +622,15 @@ void structure_render_specular_light(
+@@ -393,14 +627,18 @@ void structure_render_specular_light(
  		profile_enter(render_structure_specular_lights_draw_section);
-+		port_list_set(cluster_indices ? surface_indices_storage : NULL, surface_count);
++		port_list_set(listed ? surface_indices_storage : NULL, surface_count);
  		rasterizer_environment_specular_light_begin(rasterizer_light_index);
 -		structure_render_pass(
 -			surface_indices,
@@ -608,7 +620,7 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1
 -			NULL);
 +		port_list_set(NULL, 0);
 +
-+		if (cluster_indices)
++		if (listed)
 +		{
 +			structure_render_some_surfaces(surface_indices_storage, surface_count, dynamic_triangle_buffer_index, rasterizer_environment_specular_light_draw);
 +		}
@@ -618,26 +630,40 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1
 +		}
 +
  		rasterizer_environment_specular_light_end();
-@@ -427,4 +660,4 @@ void structure_render_diffuse_light(
+ 
+-		if (cluster_indices)
++		if (listed)
+ 		{
+@@ -427,9 +665,12 @@ void structure_render_diffuse_light(
  	long dynamic_triangle_buffer_index;
 -	long *surface_indices = surface_indices_storage;
  
++	long hand_count = cluster_indices ? NONE : lamp_hand_list(rasterizer_light_index, FALSE, surface_indices_storage, MAXIMUM_RENDERED_SURFACES_PER_POINT_LIGHT);
++	boolean listed = cluster_indices || hand_count != NONE;
++
 +	if (port_light_marking && !cluster_indices) { port_merged_light(NULL, 0); return; }
  	profile_enter(render_structure_diffuse_lights_section);
-@@ -443,3 +676,5 @@ void structure_render_diffuse_light(
+ 
+-	if (cluster_indices)
++	if (listed)
+ 	{
+-		surface_count = structure_visibility_build_surfaces(
++		surface_count = !cluster_indices ? hand_count : structure_visibility_build_surfaces(
+ 			surface_indices_storage,
+@@ -443,3 +684,5 @@ void structure_render_diffuse_light(
  			cluster_indices);
 -		dynamic_triangle_buffer_index = structure_render_build_dynamic_triangles(surface_indices_storage, surface_count, NULL);
 +		if (port_light_marking) { port_merged_light(surface_indices_storage, surface_count); profile_exit(render_structure_diffuse_lights_section); return; }
 +		if (port_opt[O_light_triangles]) surface_count = lamp_lit_list(rasterizer_light_index, FALSE, surface_indices_storage, surface_count);
 +		dynamic_triangle_buffer_index = structure_render_build_dynamic_triangles(surface_indices_storage, surface_count);
  	}
-@@ -448,3 +683,2 @@ void structure_render_diffuse_light(
+@@ -448,3 +691,2 @@ void structure_render_diffuse_light(
  		dynamic_triangle_buffer_index = structure_render_globals.environment_triangles_index;
 -		surface_indices = render.environment_surface_indices;
  		surface_count = render.environment_surface_count;
-@@ -455,11 +689,15 @@ void structure_render_diffuse_light(
+@@ -455,13 +697,17 @@ void structure_render_diffuse_light(
  		profile_enter(render_structure_diffuse_lights_draw_section);
-+		port_list_set(cluster_indices ? surface_indices_storage : NULL, surface_count);
++		port_list_set(listed ? surface_indices_storage : NULL, surface_count);
  		rasterizer_environment_diffuse_light_begin(rasterizer_light_index);
 -		structure_render_pass(
 -			surface_indices,
@@ -648,8 +674,9 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1
 -			NULL,
 -			NULL);
 +		port_list_set(NULL, 0);
-+
-+		if (cluster_indices)
+ 
+-		if (cluster_indices)
++		if (listed)
 +		{
 +			structure_render_some_surfaces(surface_indices_storage, surface_count, dynamic_triangle_buffer_index, rasterizer_environment_diffuse_light_draw);
 +		}
@@ -658,8 +685,10 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1
 +			structure_render_runs(dynamic_triangle_buffer_index, NULL, rasterizer_environment_diffuse_light_draw, NULL, NULL);
 +		}
 +
- 
-@@ -491,2 +729,12 @@ void structure_render_shadow(
++
++		if (listed)
+ 		{
+@@ -491,2 +737,12 @@ void structure_render_shadow(
  	profile_enter(render_structure_shadows_section);
 +	lamp_ready = 0;
 +	if (lamp_matrix)		/* see lamp_shadow_of */
@@ -672,12 +701,12 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1
 +	}
 +	else
  	surface_count = structure_visibility_build_surfaces(
-@@ -501,3 +749,3 @@ void structure_render_shadow(
+@@ -501,3 +757,3 @@ void structure_render_shadow(
  		NULL);
 -	dynamic_triangle_buffer_index = structure_render_build_dynamic_triangles(surface_indices, surface_count, NULL);
 +	dynamic_triangle_buffer_index = structure_render_build_dynamic_triangles(surface_indices, surface_count);
  
-@@ -506,10 +754,5 @@ void structure_render_shadow(
+@@ -506,10 +762,5 @@ void structure_render_shadow(
  		profile_enter(render_structure_shadows_draw_section);
 -		structure_render_pass(
 -			surface_indices,
@@ -691,7 +720,7 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1
 +		structure_render_some_surfaces(surface_indices, surface_count, dynamic_triangle_buffer_index, rasterizer_environment_shadow_draw);
 +		port_list_set(NULL, 0);
  		rasterizer_dynamic_triangles_delete(dynamic_triangle_buffer_index);
-@@ -541,6 +784,13 @@ static boolean compare_surface_indices(
+@@ -541,6 +792,13 @@ static boolean compare_surface_indices(
  
 -static void structure_render_dynamic_triangles_from_bitvector(
 -	short surface_count,
@@ -709,7 +738,7 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1
 +static void structure_render_copy_marked_triangles(
 +	unsigned long const *surface_flags,
  	struct rasterizer_triangle *triangles)
-@@ -548,30 +798,352 @@ static void structure_render_dynamic_triangles_from_bitvector(
+@@ -548,30 +806,352 @@ static void structure_render_dynamic_triangles_from_bitvector(
  	struct structure_bsp *structure_bsp = global_structure_bsp_get();
 -	short surface_index_index = 0;
 -	long surface_index;
@@ -718,11 +747,9 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1
 +	char *last_out = out + render.environment_surface_count * sizeof(struct rasterizer_triangle);
 +	long index, word, next_word, word_count = BIT_VECTOR_SIZE_IN_LONGS(structure_bsp->surfaces.count);
 +	long count_of_words = port_marked.count != NONE ? port_marked.count : word_count;
- 
--	for (surface_index = 0; surface_index < structure_bsp->surfaces.count; surface_flags++)
++
 +	for (index = 0; index < count_of_words; index++)
- 	{
--		if (*surface_flags)
++	{
 +		unsigned long bits;
 +		char const *in;
 +
@@ -730,13 +757,11 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1
 +		next_word = index + 1;
 +
 +		if (port_marked.count != NONE)
- 		{
--			short bit_index;
++		{
 +			word = port_marked.words[index].word;
 +			next_word = index + 1 < count_of_words ? port_marked.words[index + 1].word : word_count;
 +		}
- 
--			for (bit_index = 0; bit_index < LONG_BITS && surface_index < structure_bsp->surfaces.count; bit_index++, surface_index++)
++
 +		bits = surface_flags[word];
 +		in = (char const *)&surfaces[word * LONG_BITS];
 +
@@ -747,8 +772,7 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1
 +			char const *last = next + (31 - __builtin_clzl(next_bits)) * sizeof(struct structure_surface) + sizeof(struct structure_surface) - 1;
 +
 +			for (next += __builtin_ctzl(next_bits) * sizeof(struct structure_surface); next < last; next += 32)
- 			{
--				if (TEST_FLAG(*surface_flags, bit_index))
++			{
 +				_mm_prefetch(next, _MM_HINT_NTA);
 +			}
 +
@@ -788,8 +812,7 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1
 +				long offset;
 +
 +				for (offset = 0; offset < size; offset += 2)
- 				{
--					struct structure_surface *surface = TAG_BLOCK_GET_ELEMENT(&structure_bsp->surfaces, surface_index, struct structure_surface);
++				{
 +					*(short *)(out + offset) = *(short const *)(from + offset);
 +				}
 +			}
@@ -800,8 +823,7 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1
 +
 +	return;
 +}
- 
--					match_assert("c:\\halo\\SOURCE\\structures\\structure_render.c", 421, surface_index_index>=0 && surface_index_index<surface_count);
++
 +/* the same walk over lightmaps and materials as in structure_render_pass, with the number of visible surfaces before a material's end instead of the surfaces */
 +static boolean structure_render_build_runs(
 +	void)
@@ -814,7 +836,8 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1
 +	long position = 0;
 +	long run_count = 0;
 +	short lightmap_index;
-+
+ 
+-	for (surface_index = 0; surface_index < structure_bsp->surfaces.count; surface_flags++)
 +	/* visible surfaces with a number below this one; mostly asked in rising order */
 +	#define SURFACES_BELOW(result, end) \
 +	{ \
@@ -837,21 +860,18 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1
 +	}
 +
 +	for (lightmap_index = 0; lightmap_index < structure_bsp->lightmaps.count && position < surface_count; lightmap_index++)
-+	{
+ 	{
+-		if (*surface_flags)
 +		struct structure_lightmap *lightmap = TAG_BLOCK_GET_ELEMENT(&structure_bsp->lightmaps, lightmap_index, struct structure_lightmap);
 +		struct structure_material *last_material = TAG_BLOCK_GET_ELEMENT(&lightmap->materials, lightmap->materials.count - 1, struct structure_material);
 +		long saved_word = word, saved_word_total = word_total;
 +		long below;
- 
--					*result_surface_indices++ = surface_index;
--					triangles[surface_index_index].vertex_indices[0] = surface->vertex_indices[0];
--					triangles[surface_index_index].vertex_indices[1] = surface->vertex_indices[1];
--					triangles[surface_index_index].vertex_indices[2] = surface->vertex_indices[2];
--					surface_index_index++;
++
 +		SURFACES_BELOW(below, last_material->first_surface_index + last_material->surface_count);
 +
 +		if (position < below)
-+		{
+ 		{
+-			short bit_index;
 +			struct bitmap_data *lightmap_bitmap = NULL;
 +			long first_run = run_count;
 +			short first_material = port_kept.bsp == structure_bsp && port_kept.usable ? port_kept.first_material[lightmap_index] : 0;
@@ -864,23 +884,32 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1
 +			{
 +				lightmap_bitmap = bitmap_group_try_and_get_bitmap(structure_bsp->lightmap_group.index, lightmap->bitmap_index);
 +			}
-+
+ 
+-			for (bit_index = 0; bit_index < LONG_BITS && surface_index < structure_bsp->surfaces.count; bit_index++, surface_index++)
 +			for (material_index = 0; material_index < lightmap->materials.count && position < surface_count; material_index++)
-+			{
+ 			{
+-				if (TEST_FLAG(*surface_flags, bit_index))
 +				struct structure_material *material = TAG_BLOCK_GET_ELEMENT(&lightmap->materials, material_index, struct structure_material);
 +
 +				_mm_prefetch((char const *)&material[1].first_surface_index, _MM_HINT_T0);
 +				SURFACES_BELOW(below, material->first_surface_index + material->surface_count);
 +
 +				if (position < below)
-+				{
+ 				{
+-					struct structure_surface *surface = TAG_BLOCK_GET_ELEMENT(&structure_bsp->surfaces, surface_index, struct structure_surface);
 +					struct surface_run *run = &surface_runs[run_count];
-+
+ 
+-					match_assert("c:\\halo\\SOURCE\\structures\\structure_render.c", 421, surface_index_index>=0 && surface_index_index<surface_count);
 +					if (run_count++ == MAXIMUM_SURFACE_RUNS)
 +					{
 +						return FALSE;
 +					}
-+
+ 
+-					*result_surface_indices++ = surface_index;
+-					triangles[surface_index_index].vertex_indices[0] = surface->vertex_indices[0];
+-					triangles[surface_index_index].vertex_indices[1] = surface->vertex_indices[1];
+-					triangles[surface_index_index].vertex_indices[2] = surface->vertex_indices[2];
+-					surface_index_index++;
 +					run->material = material;
 +					run->shader = shader_definition_get(material->shader.index);
 +					run->lightmap = lightmap_bitmap;
@@ -940,7 +969,8 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1
 +		dynamic_triangle_buffer_index = rasterizer_dynamic_triangles_new(render.environment_surface_count);
 +
 +		if (dynamic_triangle_buffer_index != NONE)
-+		{
+ 		{
+-			surface_index += LONG_BITS;
 +			struct rasterizer_triangle *triangles = rasterizer_dynamic_triangles_lock(dynamic_triangle_buffer_index);
 +
 +			if (!((port_opt[O_kept_triangles] || PORT_OFFCHECK) && PORT_OUT_H <= 540 && port_kept_make(global_structure_bsp_get(), triangles)))
@@ -971,8 +1001,7 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1
 +	if (!run->transparent)
 +	{
 +		if (draw_triangles && breakable_surface_extant(run->material->breakable_surface_index))
- 		{
--			surface_index += LONG_BITS;
++		{
 +			draw_triangles(
 +				run->shader,
 +				run->material->permutation_index,
@@ -1078,7 +1107,7 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1
 +
 +			structure_render_run(run, dynamic_triangles_index, first_surface_index - surface_indices, surface_index - first_surface_index, draw_triangles, NULL);
  		}
-@@ -590,3 +1162,10 @@ static void structure_render_dynamic_triangles_from_indices(
+@@ -590,3 +1170,10 @@ static void structure_render_dynamic_triangles_from_indices(
  
 -	qsort_4byte(surface_indices, surface_count, compare_surface_indices);
 +	for (surface_index_index = 1; surface_index_index < surface_count; surface_index_index++)	/* mostly in order already */
@@ -1090,7 +1119,7 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1
 +		}
 +	}
  
-@@ -596,2 +1175,7 @@ static void structure_render_dynamic_triangles_from_indices(
+@@ -596,2 +1183,7 @@ static void structure_render_dynamic_triangles_from_indices(
  
 +		if (surface_index_index + 8 < surface_count)
 +		{
@@ -1098,13 +1127,13 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1
 +		}
 +
  		triangles->vertex_indices[0] = surface->vertex_indices[0];
-@@ -608,4 +1192,3 @@ static long structure_render_build_dynamic_triangles(
+@@ -608,4 +1200,3 @@ static long structure_render_build_dynamic_triangles(
  	long *surface_indices,
 -	short surface_count,
 -	unsigned long *surface_flags)
 +	short surface_count)
  {
-@@ -625,14 +1208,3 @@ static long structure_render_build_dynamic_triangles(
+@@ -625,14 +1216,3 @@ static long structure_render_build_dynamic_triangles(
  
 -			if (surface_flags)
 -			{
@@ -1120,11 +1149,81 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..f7d113d98ad6411b09b09969bfba5ef1
 -			}
 +			structure_render_dynamic_triangles_from_indices(surface_count, surface_indices, triangles);
  
-@@ -758 +1330,4 @@ static void structure_render_pass(
+@@ -758 +1338,74 @@ static void structure_render_pass(
  }
 +
 +#include "port/world/scene_savings.h"
 +#include "port/world/fog_pass.h"
++
++/* option wall_order. The order changes nothing in the picture, so it need not be exact: for every material the triangle that was nearest is remembered, and looked for again in every sixteenth picture */
++enum { WALL_RUNS = 512 };
++static struct wall_near { struct structure_material const *material; float c[3], r; } wall_near[WALL_RUNS];
++static void port_wall_nearest(struct surface_run const *run, struct wall_near *w)
++{
++	struct lamp_walk adding; struct lamp_four four; long some[64], count = 0, first = run->material->first_surface_index, end = run->end_surface_index, word, last = (end - 1) >> LONG_BITS_BITS, i; int in, k; float best = 1e9f, t[4], c[4][4];
++	real_vector3d const *f = &render.camera.forward; real_point3d const *p = &render.camera.position;
++
++	w->material = run->material; w->c[0] = p->x; w->c[1] = p->y; w->c[2] = p->z; w->r = -1e6f;		/* nothing known: last */
++	if (end <= first) return;
++	lamp_walk_set(&adding);
++	for (word = first >> LONG_BITS_BITS; word <= last + 1; word++)
++	{
++		unsigned long bits = word <= last ? render.environment_surface_flags[word] : 0;
++		if (word == first >> LONG_BITS_BITS) bits &= ~0ul << (first & LONG_BITS - 1);
++		if (word == last && end & LONG_BITS - 1) bits &= (1ul << (end & LONG_BITS - 1)) - 1;
++		if (count > 32 || word > last)
++		{
++			for (i = 0; (in = lamp_fill(&adding, some, i, count, &four)); i += 4)
++			{
++				__m128 d = _mm_add_ps(_mm_add_ps(_mm_mul_ps(_mm_sub_ps(four.c[0], _mm_set1_ps(p->x)), _mm_set1_ps(f->i)), _mm_mul_ps(_mm_sub_ps(four.c[1], _mm_set1_ps(p->y)), _mm_set1_ps(f->j))), _mm_mul_ps(_mm_sub_ps(four.c[2], _mm_set1_ps(p->z)), _mm_set1_ps(f->k)));
++				_mm_storeu_ps(t, _mm_sub_ps(d, _mm_mul_ps(four.r, _mm_set1_ps(.7f)))); in &= _mm_movemask_ps(_mm_cmplt_ps(_mm_loadu_ps(t), _mm_set1_ps(best)));
++				if (!in) continue;
++				for (k = 0; k < 3; k++) _mm_storeu_ps(c[k], four.c[k]);
++				_mm_storeu_ps(c[3], four.r);
++				for (; in; in &= in - 1) { k = __builtin_ctz(in); if (t[k] < best) { best = t[k]; w->c[0] = c[0][k]; w->c[1] = c[1][k]; w->c[2] = c[2][k]; w->r = c[3][k] * .7f; } }
++			}
++			count = 0;
++		}
++		for (; bits; bits &= bits - 1) some[count++] = word * LONG_BITS + __builtin_ctzl(bits);
++	}
++}
++static boolean port_walls_near_first(void)
++{
++	static float away[WALL_RUNS]; static short order[WALL_RUNS], first[WALL_RUNS], groups[WALL_RUNS]; static unsigned long turn;
++	struct surface_run const *run = surface_runs; long i, j, k, g, n = surface_run_count, m = 0; int most = 24;
++	real_vector3d const *f = &render.camera.forward; real_point3d const *p = &render.camera.position; float along = p->x * f->i + p->y * f->j + p->z * f->k;
++
++	if (n == NONE || n > WALL_RUNS || n < 2 || !lamp_table_ready()) return FALSE;
++	turn++;
++	for (i = 0; i < n; i++)
++	{
++		struct wall_near *w = &wall_near[(unsigned long)run[i].material / sizeof(struct structure_material) & WALL_RUNS - 1];
++		if (w->material != run[i].material ? most-- > 0 : !((i + turn) & 15)) port_wall_nearest(&run[i], w);
++		away[i] = w->material != run[i].material ? 1e6f : w->c[0] * f->i + w->c[1] * f->j + w->c[2] * f->k - along - w->r;
++		order[i] = (short)i;
++	}
++	/* the runs of one lightmap lie together: sort them among each other, then the lightmaps by their nearest one */
++	for (i = 0; i < n; i = j)
++	{
++		for (j = i + 1; j < n && !run[j].first_of_lightmap; j++);
++		for (k = i + 1; k < j; k++) { short o = order[k]; float t = away[o]; for (g = k; g > i && away[order[g - 1]] > t; g--) order[g] = order[g - 1]; order[g] = o; }
++		for (k = m; k > 0 && away[order[first[groups[k - 1]]]] > away[order[i]]; k--) groups[k] = groups[k - 1];
++		groups[k] = (short)m; first[m++] = (short)i;
++	}
++	for (k = 0; k < m; k++)
++	{
++		long end;
++		g = groups[k]; end = g + 1 < m ? first[g + 1] : n;
++		rasterizer_environment_lightmap_begin(run[first[g]].lightmap);
++		for (i = first[g]; i < end; i++)
++		{
++			struct surface_run const *r = &run[order[i]];
++			structure_render_run(r, structure_render_globals.environment_triangles_index, r->first_triangle_index, r->triangle_count, rasterizer_environment_lightmap_draw, NULL);
++		}
++		rasterizer_environment_lightmap_end();
++	}
++	return TRUE;
++}
 diff --git a/source/structures/structure_visibility.c b/source/structures/structure_visibility.c
 index c4cee18d2c7e8d443fc1bd5448db26b85e9e6435..456c3397d71290c5380824dc7fd074a48a42d2c8 100644
 --- a/source/structures/structure_visibility.c

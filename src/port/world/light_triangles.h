@@ -357,6 +357,35 @@ static long lamp_lit_list(long light, boolean specular, long *surfaces, long cou
 }
 
 /* seen: only asks whether there is one that counts; after the first the others are only looked at roughly */
+/* The original draws the light of a flashlight in the player's hand over everything in view. Here the surfaces in view that it can reach, in order. NONE: not known, or too many */
+static long lamp_hand_list(long light, boolean specular, long *surfaces, long most)
+{
+	extern int lamp_hand_reach(long light_index, int specular, float *ball, float *plane);
+	float ball[4], plane[4]; struct lamp_walk adding; struct lamp_four four; long some[64], count = 0, left = 0, word, words = (global_structure_bsp_get()->surfaces.count + LONG_BITS - 1) >> LONG_BITS_BITS, i; int in, k; __m128 b[4], p[4];
+
+	if (!lamp_hand_reach(light, specular, ball, plane) || !lamp_table_ready()) return NONE;
+	lamp_walk_set(&adding);
+	for (k = 0; k < 4; k++) { b[k] = _mm_set1_ps(ball[k]); p[k] = _mm_set1_ps(plane[k]); }
+	for (word = 0; word <= words; word++)
+	{
+		unsigned long bits = word < words ? render.environment_surface_flags[word] : 0;
+		if (count > 32 || word == words)
+		{
+			for (i = 0; (in = lamp_fill(&adding, some, i, count, &four)); i += 4)
+			{
+				__m128 x = _mm_sub_ps(four.c[0], b[0]), y = _mm_sub_ps(four.c[1], b[1]), z = _mm_sub_ps(four.c[2], b[2]), m = _mm_add_ps(four.r, b[3]), out;
+				out = _mm_min_ps(_mm_sub_ps(_mm_mul_ps(m, m), _mm_add_ps(_mm_add_ps(_mm_mul_ps(x, x), _mm_mul_ps(y, y)), _mm_mul_ps(z, z))), _mm_sub_ps(_mm_add_ps(p[3], four.r), LAMP_ALONG(four.c, p)));
+				in &= ~_mm_movemask_ps(out);
+				if (left + 4 > most) return NONE;
+				for (; in; in &= in - 1) surfaces[left++] = some[i + __builtin_ctz(in)];
+			}
+			count = 0;
+		}
+		for (; bits; bits &= bits - 1) some[count++] = word * LONG_BITS + __builtin_ctzl(bits);
+	}
+	return left;
+}
+
 static long lamp_shaded_list(long *surfaces, long count, boolean known, boolean seen)
 {
 	struct lamp_job job; struct lamp_walk walk, adding; struct lamp_edges edges; struct lamp_four four; lamp_shape one, two; float add[10], r, more; __m128 back[3], way[3][3], low[5], high[5]; long left = 0, index; int i, in, tests; boolean unusual = FALSE;

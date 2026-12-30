@@ -84,6 +84,23 @@ The original hands out 16 KB at a time and wastes the end of the last page. With
 - **What has no smaller level** (bit 2), such as the pieces of the HUD and of the menus: they are drawn last, when every texture is in use, and were missing as long as the view stayed. Now each picture notes what was missing. Before the next one, one large texture is loaded again without its finest level and the missing piece gets the place. Seen in the escape pod at the start of the level "Halo" at 1080 lines when the cutscene is skipped at once: ammunition, shield bar and the pause menu's box were gone before, all are there now.
 - **File:** `port/memory/softer_textures.h`.
 
+### More room at 1080 lines (`O_texture_room`, default 1)
+
+The picture stays the same. Bit 2 is off.
+
+- **The section's room (bit 1):** the pieces above use the room in front of the level's largest section only. A smaller section leaves more, up to 6 MB in the space film of the first level. With this bit the last piece grows and shrinks with the section. Before a change the game waits until the chip is idle; textures in the part that is given back are read again.
+- **The ends of the rows (bit 2, only at the start):** the chip stores a row of the picture as 8192 bytes, but 1920 dots need 7680. The pages at the end of each row are never drawn: 544 KB, or 272 KB in 4:3. They go back to the kernel, and the textures get one piece of the same size. Which pages these are is looked up at the start with marks. If the layout is not as expected, nothing changes.
+- **Files:** `port/memory/texture_pieces_code.h`, `port/display/row_ends.h`.
+
+### No texture in use is pushed out (`O_calm_textures`, default 0)
+
+Only at 1080 lines, not tried on the console yet. **The picture differs** where a view needs more textures than there is room for.
+
+- **Before:** a new texture pushes out one that the same picture still needs. That one is read again and pushes out the next.
+- **Now:** a new texture without a free place is loaded without its finest levels. Between two pictures large textures in use give up their finest level until the given number of KB is free. This needs no disk.
+- **What differs:** those textures have half as many dots each way, or fewer, and look softer close by.
+- **File:** `port/memory/calm_textures.h`.
+
 ### A third picture buffer (`O_third_buffer`, default 225; `O_two_corner_buffers`, default 1)
 
 With two buffers the chip must wait for the screen. At 720 lines a third one is taken if the texture cache then has to give up at most 225 pages of 16 KB. Otherwise the game goes on with two. The two sets of changing corners save another 192 KB there, see [A third picture buffer at 720 lines](world-drawing.md#8-a-third-picture-buffer-at-720-lines). Files: `port/display/third_buffer.h`, `source/rasterizer/xbox/rasterizer_xbox_draw_primitives.c`.

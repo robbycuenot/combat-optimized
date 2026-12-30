@@ -140,20 +140,68 @@ void port_texture_run_back(void *at)
 		}
 	}
 }
-/* 1920x1080: the memory of the second screen buffer (output.h), once no picture is shown from it any more. Asked once in every picture: the
-   end of a level takes all pieces back */
-void port_texmem_screen(void)
+static void texmem_spare(unsigned long at, unsigned long size)
 {
 	int i;
 
-	if (!port_spare_screen || port_presents < 8 || xbox_texture_cache_globals.stolen_memory) return;
+	if (!at) return;
 	for (i = 0; i < texmem_count; i++)
-		if (texmem_runs[i].at == (char *)port_spare_screen) return;
+		if (texmem_runs[i].at == (char *)at) return;
+	port_texture_run_add((void *)at, size);
+}
+/* 1920x1080: textures find no room for a while, so the second screen buffer gives its memory to them until the level ends. Not taken again
+   earlier: taking it pushes out textures that are in use. A single picture does not count: where a film cuts to another view the textures of
+   both are in use for a moment, with one screen buffer too */
+static int texmem_short, texmem_closed_at;
+enum { TEXMEM_SETTLED = 60 /* pictures: while a level begins, the pieces are not all there yet */, TEXMEM_MISSING = 30 };
+struct texmem_lack {
+	int last, pictures, longest;
+} texmem_lacks; /* pictures in a row in which a texture was missing. One that is only softer does not count */
+static void texmem_no_room(void)
+{
+	extern int port_pictures;
+	struct texmem_lack *l = &texmem_lacks;
+
+	if (l->last == port_pictures || port_pictures - texmem_closed_at < TEXMEM_SETTLED) return;
+	l->pictures = port_pictures - l->last <= 2 ? l->pictures + 1 : 1;
+	l->last = port_pictures;
+	if (l->pictures > l->longest) l->longest = l->pictures;
+	if (port_second_screen && l->pictures >= TEXMEM_MISSING) texmem_short = 1;
+}
+/* 1920x1080: the memory of the second screen buffer (output.h), once no picture is shown from it any more, and what row_ends.h got. Asked
+   once in every picture: the end of a level takes all pieces back */
+void port_texmem_screen(void)
+{
+	int second = texmem_short ? 0 : port_opt[O_second_screen_1080] == 1 || port_opt[O_second_screen_1080] == 2 ? port_opt[O_second_screen_1080] : 0, i;
+
+	if (!port_spare_screen || port_presents < 8 || xbox_texture_cache_globals.stolen_memory) return;
+	texmem_spare(port_spare_ends, port_spare_ends_size);
+	for (i = 0; i < texmem_count; i++)
+		if (texmem_runs[i].at == (char *)port_spare_screen) break;
+	if (second != port_second_screen)
+	{ /* a second screen buffer instead: second_screen.h */
+		if (i < texmem_count) port_texture_run_back((void *)port_spare_screen);
+		if (second && !port_second_screen)
+		{
+			struct texmem_run screen = { (char *)port_spare_screen, port_spare_screen_size / TEXMEM_PAGE };
+
+			texmem_kind(&screen, PAGE_WRITECOMBINE);
+		}
+		port_second_screen_set(second);
+		return;
+	}
+	if (i < texmem_count || port_second_screen) return;
 	port_texture_run_add((void *)port_spare_screen, port_spare_screen_size);
 }
 /* the end of a level: everything back, before anything else is read into it */
 static void texmem_close(void)
 {
+	{
+		extern int port_pictures;
+
+		texmem_short = 0;
+		texmem_closed_at = port_pictures;
+	}
 	port_stall_finish();
 	texmem_leave(0);
 	while (texmem_count)
@@ -173,8 +221,74 @@ void port_texmem_level(void)
 		port_texture_run_add((void *)(0x80000000 | packed_bsp_room_start), packed_bsp_room_end - packed_bsp_room_start);
 	if (TEXMEM_ON & 2 && port_slim_size) port_texture_run_add((void *)(0x80000000 | port_slim_at), port_slim_size);
 }
+/* O_texture_room, bit 1, for levels with packed collision data. port_texmem_level takes the room in front of the largest section, which is
+   there all the time. A smaller section leaves more, up to 6 MB (the one of a10's film in space), and that is one piece here, always the last
+   of all. Before another section is read the piece gives back what that one needs; the rest stays, with its textures. Afterwards it grows up
+   to the new section */
+#define TEXMEM_SECTIONS (PORT_1080 && port_opt[O_texture_room] & 1 && TEXMEM_ON & 1 && packed_bsp_n && packed_bsp_room_end)
+enum { TEXMEM_SECTION_LEAST = 16 }; /* pages: less is not worth a piece */
+static struct texmem_run *texmem_section_run(void) /* NULL: there is none, or it is not the last one in the list */
+{
+	struct texmem_run *r = &texmem_runs[texmem_count - 1];
+
+	return texmem_below && texmem_count && texmem_listed == texmem_count && r->at == texmem_below && !xbox_texture_cache_globals.stolen_memory
+		? r
+		: NULL;
+}
+void port_texmem_section_next(unsigned long low)
+{
+	struct texmem_run *r = texmem_section_run(), gone;
+	long pages;
+
+	if (PORT_1080 && packed_bsp_n && texmem_below) port_texture_let_go(); /* only O_texture_room makes this piece. What is still set for drawing would count as busy for ever */
+	if (!r || !TEXMEM_SECTIONS || low < (unsigned long)r->at + TEXMEM_SECTION_LEAST * TEXMEM_PAGE)
+	{
+		port_texmem_section(NULL);
+		return;
+	}
+	pages = (low - (unsigned long)r->at) / TEXMEM_PAGE;
+	if (pages >= r->pages) return;
+	port_stall_finish(); /* copies of a checkpoint may lie in it */
+	gone = *r;
+	gone.at += pages * TEXMEM_PAGE;
+	gone.pages -= pages;
+	lruv_resize(xbox_texture_cache_globals.cache, r->first + pages); /* waits for the disk, texture by texture */
+	port_xdk_forget_textures();
+	port_texmem_pages -= gone.pages;
+	r->pages = pages;
+	texmem_kind(&gone, 0);
+}
+static void texmem_section_grow(unsigned long end)
+{
+	struct texmem_run *r = texmem_section_run(), more;
+
+	end &= -TEXMEM_PAGE;
+	if (!texmem_below)
+	{
+		if (end >= packed_bsp_room_end + TEXMEM_SECTION_LEAST * TEXMEM_PAGE &&
+			port_texture_run_add((void *)packed_bsp_room_end, end - packed_bsp_room_end))
+			texmem_below = (void *)packed_bsp_room_end;
+	}
+	else if (r && end > (unsigned long)r->at + r->pages * TEXMEM_PAGE)
+	{
+		more = *r;
+		more.at += r->pages * TEXMEM_PAGE;
+		more.pages = (end - (unsigned long)more.at) / TEXMEM_PAGE;
+		port_texmem_wait(); /* the section that lay there may still be on its way through the chip */
+		texmem_kind(&more, PAGE_WRITECOMBINE);
+		r->pages += more.pages;
+		port_texmem_pages += more.pages;
+		port_lruv_limit(xbox_texture_cache_globals.cache, r->first + r->pages);
+	}
+	port_log("textures: %d KB with this section", (int)(port_texture_pages * 16 + port_texmem_pages * 4));
+}
 void port_texmem_section(void *start)
 {
+	if (start && TEXMEM_SECTIONS)
+	{
+		texmem_section_grow((unsigned long)start);
+		return;
+	}
 	if (texmem_below)
 	{
 		port_texture_run_back(texmem_below);
