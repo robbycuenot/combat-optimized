@@ -217,6 +217,30 @@ Triangles are grouped by material once per picture, and all passes use the resul
 - `O_merged_unlit_masks` joins the reflection mask also on walls that no highlight reaches. About 0.2 ms on the console, and no dot was different where it was compared.
 - `O_merged_wall_passes` joins more passes. It is not exact to the pixel, so it is off.
 
+### Split screen
+
+Every player's window is a picture of its own, so most work is done two to four times. `O_window_savings` (bits) takes away what was there for no reason:
+
+| Bit | Original | Now |
+|---|---|---|
+| 1 | Every window begins the same buffer of changing corners (sprites, antennas, flags) again, and the processor waits there until the chip has drawn the window before | A window goes on behind the corners of the one before. The next buffer is only taken when one is full. Each window may still use as many corners as before |
+| 2, 4 | (ours) What was kept from picture to picture for the fog and the triangle lists had room for one camera, so four cameras threw each other's answers away | Kept for each window |
+| 8 | Sky first, then mostly painted over | `O_sky_last` in each window |
+| 16 | With two players or more, the alpha is cleared after each window, and once more for the whole picture | Not cleared. Nothing reads it, and with one player the original does not do it either |
+| 32 | (ours) Rectangles of lights and shadows only in a full window | In each window |
+
+**Measured** at 266 MHz with the players turned to six or eight views, all bits off and on in turn, time of a picture:
+
+| Players | Lines | Before | Now | Chip before | Chip now |
+|---|---|---|---|---|---|
+| 4, Blood Gulch | 720 | 26.7 ms | 22.6 ms | 26.5 ms | 22.5 ms |
+| 4, Blood Gulch | 480 | 17.3 ms | 16.9 ms | 13.9 ms | 11.9 ms |
+| 2, Blood Gulch | 480 | 16.7 ms | 16.6 ms | 11.6 ms | 9.8 ms |
+
+60 frames per second are 16.7 ms, the least there can be. One player alone needs about 17 ms of the chip at 720 lines.
+
+**Checked:** frozen moments with all bits off and on, read from the console's memory, at 480 and 720 lines, also while firing and with a buffer made so small that it was always full: no dot was different on Blood Gulch.
+
 ### Fog on the level
 
 **Files:** `port/world/fog_pass.h`, `source/rasterizer/xbox/rasterizer_xbox_environment_fog.c`. Options `O_fog_by_depth`, `O_fogless_walls`.

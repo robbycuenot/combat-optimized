@@ -2,6 +2,16 @@
 
 Releases are numbered 0.x.0 while this is being tested; x is the number of the build. The game shows this number under SETTINGS, ABOUT; up to 0.83.1 it showed r83 for 0.83.0. A release that only repairs one counts up the last number (r83.1 is 0.83.1). 0.83.0 is described in comparison with the original game. Details and measurements are in [docs/overview.md](docs/overview.md).
 
+## Next
+
+### Faster
+
+- Split screen and co-op: the game no longer waits for the graphics chip between two players' windows, and draws less that nobody sees. The picture is the same. With four players on Blood Gulch at 720P, 37 frames per second became 44 (graphics chip at 266 MHz). At 480P most views hold 60
+
+### Fixed
+
+- With four players the time of the graphics chip was only measured for the first two or three windows, so DYNAMIC judged it too low
+
 ## 0.92.1 (test release)
 
 ### Fixed
