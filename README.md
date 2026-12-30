@@ -37,7 +37,7 @@ Halo: Combat Evolved for Xbox, North America (title 4D530004), build 01.10.12.22
 | Before: 2003 (Rev 2) | 2,535,424 bytes | `4094e994243ddeae3f1b478bde6a7ee81498218ccd7c9d7bc2327db547d95aae` |
 | After: 0.93.0 | 5,066,752 bytes | `a6af7714372ee861f546264274609b20e30d8d9e5a5282b87304779cfcbc5375` |
 
-The page checks them by itself. To check a file in Windows PowerShell: `Get-FileHash default.xbe`. Versions before 0.87.0 only accept the one of 2003. Discs of other regions are refused for now. If yours is, please open an issue with its SHA-256 (never the file).
+The page checks them by itself. To check a file in Windows PowerShell: `Get-FileHash default.xbe`. Versions before 0.87.0 only accept the one of 2003. Only the USA version is supported; discs of other regions are refused.
 
 ## Installing
 

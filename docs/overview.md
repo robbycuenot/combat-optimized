@@ -179,7 +179,7 @@ Small differences that come from optimizations: [Known limits of world drawing](
 - **System link has not been tested yet.** With the original game on the other console, the different rounding of the arithmetic could matter. Reports are welcome. [Details](simulation-and-timing.md#the-same-as-the-original-program)
 - **Not bit for bit the original's run.** The rules are the same, but the same inputs lead to another run of a battle after a while. [Details](simulation-and-timing.md#2-is-it-still-the-same-game)
 - **Multiplayer maps and languages other than English** were not tested as a whole. Split screen was tried with one to four players on Blood Gulch, and co-op on "Halo". With four players the rate falls below 60 at 720 lines, and at 480 lines in heavy scenes. System link was not tried with a second console.
-- **North American discs only.** The patcher and the build accept the `default.xbe` of the three North American printings. Those of other regions have not been looked at. [Details](build-and-patcher.md#safety)
+- **USA discs only.** The patcher and the build accept the `default.xbe` of all three USA printings. The versions of other regions are different programs and are not supported. [Details](build-and-patcher.md#safety)
 - **Short jumps.** An object moved by less than 5 units in one step is drawn once halfway. [Details](simulation-and-timing.md#known-limits)
 - **Hidden models.** A wall that is solid but not drawn would hide the models behind it. None is known. [Details](world-drawing.md#leaving-out-hidden-models)
 - **The film file stays** when ENHANCED INTRO goes back to OFF. [Details](display.md#11-known-limits)

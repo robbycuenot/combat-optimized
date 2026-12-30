@@ -15,10 +15,20 @@
 			document.head.append(s);
 		}));
 	};
+	// the discs by the start of their SHA-256, oldest first
+	const discs = [['ed3a8e96', 'Original, 2001'], ['e0eca392', 'Rev 1, 2002'], ['4094e994', 'Rev 2, 2003']];
+	const place = sha => (discs.findIndex(d => sha.startsWith(d[0])) + 1) || discs.length + 1;
 	const sums = async () => {
-		const v = chosen, show = (a, b) => { if (v === chosen) { $('before').textContent = a; $('after').textContent = b; } };
-		show('Loading…', 'Loading…');
-		try { const p = await load(); show(CombatPatch.known(p).join('\n'), p.to_sha256); } catch { show('Could not be loaded. Close and open this again.', ''); }
+		const v = chosen, line = (...parts) => { const p = document.createElement('p'); p.append(...parts); return p; };
+		const show = (before, after, version) => { if (v === chosen) { $('before').replaceChildren(...before); $('after').textContent = after; $('patched').textContent = version; } };
+		show([line('Loading…')], 'Loading…', '');
+		try {
+			const p = await load();
+			show(CombatPatch.known(p).sort((a, b) => place(a) - place(b)).map(sha => {
+				const code = document.createElement('code'); code.textContent = sha;
+				return line((discs[place(sha) - 1] || [, 'Another disc'])[1], document.createElement('br'), code);
+			}), p.to_sha256, ' with ' + p.version);
+		} catch { show([line('Could not be loaded. Close and open this again.')], '', ''); }
 	};
 	// notes.js: the release notes, made by notes.py when the page is published: words with a few kinds of formatting, never HTML
 	const tags = { b: 'strong', i: 'em', c: 'code', s: 's' };
@@ -86,7 +96,7 @@
 		else if (r.why === 'not-xbe') tell('bad', 'This is not an Xbox program: choose default.xbe from the game\'s folder.');
 		else if (r.why === 'cut') tell('bad', 'This file is incomplete: copy default.xbe from the Xbox again.');
 		else if (newest) tell('bad', 'Version ' + patch.version + ' does not support your printing of the disc yet: choose ' + versions[0] + '.');
-		else tell('bad', 'This is not a supported version, or it was already changed: choose your original default.xbe.', 'If this is your original, your version of the game is not supported yet.', 'Yours, SHA-256: ' + r.sha);
+		else tell('bad', 'This is not a supported version, or it was already changed: choose your original default.xbe.', 'Only the USA version of the game is supported.', 'Yours, SHA-256: ' + r.sha);
 	}
 
 	$('file').onchange = e => { take(e.target.files[0]); e.target.value = ''; };
