@@ -257,6 +257,7 @@ Drawing the level, lights, shadows and fog.
 | `port/world/light_rectangle.h` | Light and shadow passes only inside the rectangle they can change; film bars |
 | `port/world/light_shape.h` | The shape of a light or shadow, given to light_triangles.h |
 | `port/world/light_triangles.h` | Which triangles a moving light or a shadow really changes |
+| `port/world/light_lists.h` | The same for many moving lights at once, with little work for the processor |
 | `port/world/marked_surfaces.h` | List of the words that mark visible surfaces |
 | `port/world/scene_savings.h` | The switch for four savings in visibility, fog, displays and page tables |
 | `port/world/shadow_surfaces.h` | Surfaces near a moving shadow kept from picture to picture |

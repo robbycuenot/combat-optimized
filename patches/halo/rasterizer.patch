@@ -1027,7 +1027,7 @@ index 609706bfa6e58fbae69a550c85cb0f99bce99fca..ee8b356619b845932c5a43b75ebda353
 +
  			if (local_framebuffer_blend_function != shader->framebuffer_blend_function)
 diff --git a/source/rasterizer/xbox/rasterizer_xbox_draw_primitives.c b/source/rasterizer/xbox/rasterizer_xbox_draw_primitives.c
-index 2e02d6637d72626aa42baf5a4908859c7f6d2bf4..fbc194747acb6d861038646bcf8701a367e854c0 100644
+index 2e02d6637d72626aa42baf5a4908859c7f6d2bf4..9e9375f878534f01fd004e61d50ac5b5625b469d 100644
 --- a/source/rasterizer/xbox/rasterizer_xbox_draw_primitives.c
 +++ b/source/rasterizer/xbox/rasterizer_xbox_draw_primitives.c
 @@ -20,2 +20,4 @@ RASTERIZER_XBOX_DRAW_PRIMITIVES.C
@@ -1048,7 +1048,7 @@ index 2e02d6637d72626aa42baf5a4908859c7f6d2bf4..fbc194747acb6d861038646bcf8701a3
 +/* split screen (window_savings, 1). The original begins the same buffer again for every window, and waits there until the chip has drawn the window before: with four players at 720 lines
 +   10 ms of 28. Now a window goes on behind the corners of the one before. Only when the buffer is full the next one is taken, and that is waited for if need be. Every window may still use as many
 +   corners as before. port_corner_turn: how often that was, port_window_corners: what this window has used */
-+static unsigned long port_corner_turn; static long port_window_corners[NUMBER_OF_RASTERIZER_VERTEX_TYPES];
++static unsigned long port_corner_turn; static long port_window_corners[NUMBER_OF_RASTERIZER_VERTEX_TYPES], port_corners_before[NUMBER_OF_RASTERIZER_VERTEX_TYPES];
  
 @@ -90,3 +99,10 @@ boolean rasterizer_dynamic_geometry_initialize(
  
@@ -1068,8 +1068,9 @@ index 2e02d6637d72626aa42baf5a4908859c7f6d2bf4..fbc194747acb6d861038646bcf8701a3
 +		port_two_corners = port_opt[O_two_corner_buffers] != 0 && port_native && PORT_OUT_H >= 720;
 +		if (!port_two_corners) IDirect3DDevice8_CreateVertexBuffer(global_d3d_device, rasterizer_geometry_get_vertex_size(_rasterizer_vertex_type_dynamic_unlit)*RASTERIZER_MAXIMUM_DYNAMIC_UNLIT_VERTICES, RASTERIZER_DYNAMIC_BUFFER_USAGE, 0, RASTERIZER_DYNAMIC_BUFFER_POOL, &port_third_unlit_vb);
  
-@@ -194,3 +213,13 @@ void rasterizer_dynamic_geometry_begin(
+@@ -194,3 +213,14 @@ void rasterizer_dynamic_geometry_begin(
  	long vertex_type;
++	memcpy(port_corners_before, port_window_corners, sizeof(port_window_corners));
 +	memset(port_window_corners, 0, sizeof(port_window_corners));
 +#ifdef SLIM_TEST
 +	extern void port_slim_test(void); port_slim_test();
@@ -1082,13 +1083,13 @@ index 2e02d6637d72626aa42baf5a4908859c7f6d2bf4..fbc194747acb6d861038646bcf8701a3
 +	memset((void *)dynamic_triangles.d3d_index_buffer->Data, 0xa7, sizeof(struct rasterizer_triangle)*RASTERIZER_MAXIMUM_DYNAMIC_TRIANGLES);
 +#endif
  	if (rasterizer_debug_options.splitscreen_VB_optimization_enabled)
-@@ -227,2 +256,5 @@ void rasterizer_dynamic_geometry_begin(
+@@ -227,2 +257,5 @@ void rasterizer_dynamic_geometry_begin(
  		{
 +			/* the flags' type has one buffer only: it goes on from picture to picture as well, while half of it is free */
 +			if (WINDOW_SAVING(1) && (vertex_type == _rasterizer_vertex_type_dynamic_unlit ? global_window_parameters.window_index > 0 :
 +				dynamic_vertices.groups[vertex_type].vertex_count <= dynamic_vertices.groups[vertex_type].total_vertex_count / 2)) continue;
  			dynamic_vertices.groups[vertex_type].vertex_count = 0;
-@@ -264,2 +296,7 @@ void rasterizer_dynamic_geometry_dispose(
+@@ -264,2 +297,7 @@ void rasterizer_dynamic_geometry_dispose(
  
 +	if (port_third_unlit_vb)
 +	{
@@ -1096,16 +1097,33 @@ index 2e02d6637d72626aa42baf5a4908859c7f6d2bf4..fbc194747acb6d861038646bcf8701a3
 +		port_third_unlit_vb = NULL;
 +	}
  	if (aux_dynamic_unlit_vb)
-@@ -270,2 +307,3 @@ void rasterizer_dynamic_geometry_dispose(
+@@ -270,2 +308,3 @@ void rasterizer_dynamic_geometry_dispose(
  
 +	if (dynamic_triangles.d3d_index_buffer == &port_index_buffer) dynamic_triangles.d3d_index_buffer = NULL;
  	if (dynamic_triangles.d3d_index_buffer)
-@@ -402,2 +440,23 @@ void _rasterizer_dynamic_triangles_delete(
+@@ -402,2 +441,40 @@ void _rasterizer_dynamic_triangles_delete(
  
 +/* how many corners of this kind can be used up for something that could do without: half of the room stays */
 +long port_dynamic_vertices_spare(short type)
 +{
 +	return dynamic_vertices.groups[type].max_vertex_count / 2 - port_window_corners[type];
++}
++
++/* the last ones that were asked for need only so many of their corners. How many they have now */
++long port_dynamic_vertices_give_back(long index, long used)
++{
++	struct dynamic_vertex_buffer *buffer = &dynamic_vertices.buffers[index]; struct dynamic_vertex_buffer_group *group = &dynamic_vertices.groups[buffer->type]; long const rest = buffer->vertex_count - used;
++
++	if (index != dynamic_vertices.buffer_count - 1 || rest <= 0 || group->vertex_count != buffer->vertex_start_index + buffer->vertex_count) return buffer->vertex_count;
++	buffer->vertex_count = used;
++	group->vertex_count -= rest;
++	port_window_corners[buffer->type] -= rest;
++	return used;
++}
++/* how many corners the window before did not use, less those that this one has */
++long port_dynamic_vertices_left(short type)
++{
++	return dynamic_vertices.groups[type].max_vertex_count - port_corners_before[type] - port_window_corners[type];
 +}
 +
 +static IDirect3DVertexBuffer8 *rasterizer_dynamic_vertices_get_buffer(struct dynamic_vertex_buffer_group const *group);
@@ -1124,19 +1142,19 @@ index 2e02d6637d72626aa42baf5a4908859c7f6d2bf4..fbc194747acb6d861038646bcf8701a3
 +}
 +
  long _rasterizer_dynamic_vertices_new(
-@@ -419,3 +478,3 @@ long _rasterizer_dynamic_vertices_new(
+@@ -419,3 +496,3 @@ long _rasterizer_dynamic_vertices_new(
  
 -		if (group->vertex_count >= group->max_vertex_count - count || dynamic_vertices.buffer_count >= RASTERIZER_MAXIMUM_DYNAMIC_VERTEX_BUFFERS - 1)
 +		if (!port_corners_room(type, count) || dynamic_vertices.buffer_count >= RASTERIZER_MAXIMUM_DYNAMIC_VERTEX_BUFFERS - 1)
  		{
-@@ -439,3 +498,6 @@ long _rasterizer_dynamic_vertices_new(
+@@ -439,3 +516,6 @@ long _rasterizer_dynamic_vertices_new(
  			group->vertex_count += count;
 +			port_window_corners[type] += count;
 +			dynamic_vertex_buffer->corners = rasterizer_dynamic_vertices_get_buffer(group);
  			dynamic_vertices.buffer_count++;
 +			{ extern unsigned char layer_pair_of[1024]; if (dynamic_vertex_buffer_index < 1024) layer_pair_of[dynamic_vertex_buffer_index] = 0; }
  
-@@ -482,3 +544,7 @@ static IDirect3DVertexBuffer8 *rasterizer_dynamic_vertices_get_buffer(
+@@ -482,3 +562,7 @@ static IDirect3DVertexBuffer8 *rasterizer_dynamic_vertices_get_buffer(
  
 -	if (group == &dynamic_vertices.groups[_rasterizer_vertex_type_dynamic_unlit] && (rasterizer_globals.frame_index & 1))
 +	if (group == &dynamic_vertices.groups[_rasterizer_vertex_type_dynamic_unlit] && port_third_unlit_vb && (rasterizer_globals.frame_index + port_corner_turn) % 3 != 0)
@@ -1145,42 +1163,42 @@ index 2e02d6637d72626aa42baf5a4908859c7f6d2bf4..fbc194747acb6d861038646bcf8701a3
 +	}
 +	else if (group == &dynamic_vertices.groups[_rasterizer_vertex_type_dynamic_unlit] && !port_third_unlit_vb && ((rasterizer_globals.frame_index + port_corner_turn) & 1))
  	{
-@@ -529,3 +595,3 @@ void *_rasterizer_dynamic_vertices_lock(
+@@ -529,3 +613,3 @@ void *_rasterizer_dynamic_vertices_lock(
  		group = &dynamic_vertices.groups[dynamic_vertex_buffer->type];
 -		d3d_vertex_buffer = rasterizer_dynamic_vertices_get_buffer(group);
 +		d3d_vertex_buffer = dynamic_vertex_buffer->corners;
  		match_assert("c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox_draw_primitives.c", 551, d3d_vertex_buffer);
-@@ -567,3 +633,3 @@ void _rasterizer_dynamic_vertices_unlock(
+@@ -567,3 +651,3 @@ void _rasterizer_dynamic_vertices_unlock(
  
 -		d3d_vertex_buffer = rasterizer_dynamic_vertices_get_buffer(&dynamic_vertices.groups[buffer->type]);
 +		d3d_vertex_buffer = buffer->corners;
  		match_assert("c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox_draw_primitives.c", 600, d3d_vertex_buffer);
-@@ -633,3 +699,3 @@ void rasterizer_draw_dynamic_vertices(
+@@ -633,3 +717,3 @@ void rasterizer_draw_dynamic_vertices(
  		group = &dynamic_vertices.groups[dynamic_vertex_buffer->type];
 -		d3d_vertex_buffer = rasterizer_dynamic_vertices_get_buffer(group);
 +		d3d_vertex_buffer = dynamic_vertex_buffer->corners;
  		match_assert("c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox_draw_primitives.c", 701, d3d_vertex_buffer);
-@@ -693,3 +759,3 @@ void rasterizer_draw_dynamic_triangles_dynamic_vertices(
+@@ -693,3 +777,3 @@ void rasterizer_draw_dynamic_triangles_dynamic_vertices(
  		group = &dynamic_vertices.groups[dynamic_vertex_buffer->type];
 -		d3d_vertex_buffer = rasterizer_dynamic_vertices_get_buffer(group);
 +		d3d_vertex_buffer = dynamic_vertex_buffer->corners;
  
-@@ -755,3 +821,3 @@ void rasterizer_draw_dynamic_triangles_static_vertices(
+@@ -755,3 +839,3 @@ void rasterizer_draw_dynamic_triangles_static_vertices(
  		dynamic_triangle_buffer = &dynamic_triangles.buffers[dynamic_triangle_buffer_index];
 -		vertex_size = rasterizer_geometry_get_vertex_size(vertex_buffer->type);
 +		vertex_size = SLIM(vertex_buffer) ? SLIM_STRIDE : rasterizer_geometry_get_vertex_size(vertex_buffer->type);
  
-@@ -883,3 +949,3 @@ void rasterizer_draw_static_triangles_dynamic_vertices(
+@@ -883,3 +967,3 @@ void rasterizer_draw_static_triangles_dynamic_vertices(
  		group = &dynamic_vertices.groups[dynamic_vertex_buffer->type];
 -		d3d_vertex_buffer = rasterizer_dynamic_vertices_get_buffer(group);
 +		d3d_vertex_buffer = dynamic_vertex_buffer->corners;
  		match_assert("c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox_draw_primitives.c", 991, d3d_vertex_buffer);
-@@ -954,3 +1020,3 @@ void rasterizer_draw_static_triangles_static_vertices(
+@@ -954,3 +1038,3 @@ void rasterizer_draw_static_triangles_static_vertices(
  
 -		vertex_size = rasterizer_geometry_get_vertex_size(vertex_buffer->type);
 +		vertex_size = SLIM(vertex_buffer) ? SLIM_STRIDE : rasterizer_geometry_get_vertex_size(vertex_buffer->type);
  		local_triangle_count = MIN(triangle_count, RASTERIZER_MAXIMUM_PRIMITIVES_PER_DRAW_COMMAND);
-@@ -964,8 +1030,4 @@ void rasterizer_draw_static_triangles_static_vertices(
+@@ -964,8 +1048,4 @@ void rasterizer_draw_static_triangles_static_vertices(
  			0));
 -		D3DCALL(success, IDirect3DDevice8_DrawIndexedPrimitive(global_d3d_device,
 -			d3d_primitive_type_table[triangle_buffer->type],
@@ -1365,7 +1383,7 @@ index 3e3a6509a6df372d387e291a83d98aa51302b194..dbfb25dc1ce50acf1936362d8e74b4a4
 +		if (unseen_dots) unseen_window(0, 0, PORT_OUT_W - 1, PORT_OUT_H - 1);
  		SetTextureStageStateSmart(0, D3DTSS_ALPHAKILL, D3DTALPHAKILL_DISABLE);
 diff --git a/source/rasterizer/xbox/rasterizer_xbox_environment.c b/source/rasterizer/xbox/rasterizer_xbox_environment.c
-index 3a9e8058b9a241ee4d15df9991b6bc8e4ccff34d..0812153ef872e2d80939589bec351d8acd1109fd 100644
+index 3a9e8058b9a241ee4d15df9991b6bc8e4ccff34d..094859b85973490f24fab3094bc6d9f5e09b5563 100644
 --- a/source/rasterizer/xbox/rasterizer_xbox_environment.c
 +++ b/source/rasterizer/xbox/rasterizer_xbox_environment.c
 @@ -18,2 +18,3 @@ RASTERIZER_XBOX_ENVIRONMENT.C
@@ -1541,30 +1559,39 @@ index 3a9e8058b9a241ee4d15df9991b6bc8e4ccff34d..0812153ef872e2d80939589bec351d8a
 -				memset(&pixel_shader, 0, sizeof(pixel_shader));
 +				port_clear_pixel_shader();
  				pixel_shader.PSAlphaOutputs[0] = PS_COMBINEROUTPUTS(PS_REGISTER_DISCARD, PS_REGISTER_DISCARD, PS_REGISTER_R0, PS_COMBINEROUTPUT_IDENTITY | PS_COMBINEROUTPUT_AB_MULTIPLY | PS_COMBINEROUTPUT_AB_CD_SUM);
-@@ -568,2 +708,13 @@ void _rasterizer_environment_lightmaps_end(
+@@ -568,2 +708,16 @@ void _rasterizer_environment_lightmaps_end(
  
 +/* A light without a gel got a white one, a wall without a bump map a level one: the same light without reading them. kind: 1 gel, 2 bump map */
++#include "port/world/light_curve.h"
 +static int port_light_kind;
++static boolean port_light_curved;		/* light_curve.h: this pass works the fading out */
 +static void port_light_reads(int kind)
 +{
 +	if (kind == port_light_kind) return;
 +	port_light_kind = kind;
++	if (port_light_curved) { light_curve_diffuse(kind); return; }
 +	pixel_shader.PSTextureModes = PS_TEXTUREMODES(kind & 2 ? PS_TEXTUREMODES_PROJECT2D : PS_TEXTUREMODES_NONE, kind & 1 ? PS_TEXTUREMODES_CUBEMAP : PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_PROJECT3D, PS_TEXTUREMODES_CUBEMAP);
 +	pixel_shader.PSRGBInputs[0] = PS_COMBINERINPUTS(kind & 1 ? PS_REGISTER_T1 : PS_REGISTER_ONE, PS_REGISTER_T2, (kind & 2 ? PS_REGISTER_T0 : PS_REGISTER_C1) | PS_INPUTMAPPING_EXPAND_NORMAL, PS_REGISTER_T3 | PS_INPUTMAPPING_EXPAND_NORMAL);
 +	pixel_shader.PSConstant1[0] = 0xff8080ff;		/* the level picture */
 +	rasterizer_set_pixel_shader(&pixel_shader);
 +}
  void _rasterizer_environment_diffuse_lights_begin(
-@@ -571,2 +722,3 @@ void _rasterizer_environment_diffuse_lights_begin(
+@@ -571,2 +725,3 @@ void _rasterizer_environment_diffuse_lights_begin(
  {
-+	port_light_kind = 3;
++	port_light_kind = 3; port_light_curved = FALSE;
  	match_assert("c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox_environment.c", 627, global_d3d_device);
-@@ -605,3 +757,3 @@ void _rasterizer_environment_diffuse_lights_begin(
+@@ -605,3 +760,3 @@ void _rasterizer_environment_diffuse_lights_begin(
  
 -		memset(&pixel_shader, 0, sizeof(pixel_shader));
 +		port_clear_pixel_shader();
  		pixel_shader.PSTextureModes = PS_TEXTUREMODES(PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_CUBEMAP, PS_TEXTUREMODES_PROJECT3D, PS_TEXTUREMODES_CUBEMAP);
-@@ -626,2 +778,9 @@ void _rasterizer_environment_diffuse_lights_begin(
+@@ -620,3 +775,4 @@ void _rasterizer_environment_diffuse_lights_begin(
+ 		pixel_shader.PSFinalCombinerInputsEFG = PS_COMBINERINPUTS(PS_REGISTER_ZERO, PS_REGISTER_ZERO, PS_REGISTER_R1, PS_REGISTER_ZERO);
+-		rasterizer_set_pixel_shader(&pixel_shader);
++		if (port_opt[O_light_curve] & 1 && light_curve_known()) { port_light_curved = TRUE; light_curve_diffuse(3); }
++		else rasterizer_set_pixel_shader(&pixel_shader);
+ 	}
+@@ -626,2 +782,9 @@ void _rasterizer_environment_diffuse_lights_begin(
  
 +extern void port_box_clip(real_point3d const *centre, real_vector3d const *a, real_vector3d const *b, real_vector3d const *c, float r, float u0, float u1), port_box_clip_end(void);
 +static void port_light_clip(struct rasterizer_light_submit_parameters const *light, real radius)
@@ -1574,30 +1601,34 @@ index 3a9e8058b9a241ee4d15df9991b6bc8e4ccff34d..0812153ef872e2d80939589bec351d8a
 +	port_box_clip(&light->position, &x, &y, &z, radius, -radius, radius);
 +}
  void _rasterizer_environment_diffuse_light_begin(
-@@ -642,2 +801,4 @@ void _rasterizer_environment_diffuse_light_begin(
+@@ -642,2 +805,5 @@ void _rasterizer_environment_diffuse_light_begin(
  
-+		pixel_shader.PSConstant0[0] = real_rgb_color_to_pixel32(&light->color);
++		if (port_light_curved) pixel_shader.PSConstant0[2] = (real_rgb_color_to_pixel32(&light->color) & 0xffffff) | (unsigned long)CURVE_4 << 24;
++		else pixel_shader.PSConstant0[0] = real_rgb_color_to_pixel32(&light->color);
 +		port_light_reads(port_light_kind & 2 | (light->definition->gel.map.index != NONE || !(port_opt[O_unread_pictures] & 1)));
  		rasterizer_set_texture(1, _bitmap_type_cube_map, _bitmap_usage_multiplicative, light->definition->gel.map.index, 0);
-@@ -694,2 +855,3 @@ void _rasterizer_environment_diffuse_light_begin(
- 		SetRenderStateSmart(D3DRS_PSCONSTANT0_0, real_rgb_color_to_pixel32(&light->color));
+@@ -693,3 +859,5 @@ void _rasterizer_environment_diffuse_light_begin(
+ 
+-		SetRenderStateSmart(D3DRS_PSCONSTANT0_0, real_rgb_color_to_pixel32(&light->color));
++		if (port_light_curved) SetRenderStateSmart(D3DRS_PSCONSTANT0_0 + 2, pixel_shader.PSConstant0[2]);
++		else SetRenderStateSmart(D3DRS_PSCONSTANT0_0, real_rgb_color_to_pixel32(&light->color));
 +		if (port_opt[O_light_rectangles]) port_light_clip(light, light->radius);
  	}
-@@ -708,2 +870,3 @@ void _rasterizer_environment_diffuse_light_draw(
+@@ -708,2 +876,3 @@ void _rasterizer_environment_diffuse_light_draw(
  	match_assert("c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox_environment.c", 819, global_d3d_device);
 +	port_holes(TEST_FLAG(shader_environment_get(shader)->environment.flags, _shader_environment_alpha_tested_bit) != 0);
  
-@@ -747,2 +910,4 @@ void _rasterizer_environment_diffuse_light_draw(
+@@ -747,2 +916,4 @@ void _rasterizer_environment_diffuse_light_draw(
  
 +		port_light_reads(port_light_kind & 1 | (!(port_opt[O_unread_pictures] & 2) ||
 +			(!TEST_FLAG(shader_environment->environment.flags, _shader_environment_bump_map_is_specular_mask_bit) && shader_environment->environment.diffuse.bump_map.index != NONE)) << 1);
  		SetRenderStateSmart(D3DRS_PSFINALCOMBINERCONSTANT0, real_rgb_color_to_pixel32(&shader_environment->environment.diffuse.material_color));
-@@ -769,2 +934,4 @@ void _rasterizer_environment_diffuse_light_end(
+@@ -769,2 +940,4 @@ void _rasterizer_environment_diffuse_light_end(
  {
 +	port_box_clip_end();
 +
  	return;
-@@ -814,2 +981,16 @@ void _rasterizer_environment_diffuse_textures_begin(
+@@ -814,2 +987,16 @@ void _rasterizer_environment_diffuse_textures_begin(
  
 +static unsigned long port_detail_seen[8];
 +static unsigned long port_plain_detail(void)
@@ -1614,15 +1645,15 @@ index 3a9e8058b9a241ee4d15df9991b6bc8e4ccff34d..0812153ef872e2d80939589bec351d8a
 +}
 +
  void _rasterizer_environment_diffuse_texture_draw(
-@@ -823,2 +1004,3 @@ void _rasterizer_environment_diffuse_texture_draw(
+@@ -823,2 +1010,3 @@ void _rasterizer_environment_diffuse_texture_draw(
  	match_assert("c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox_environment.c", 968, global_d3d_device);
 +	if (port_merged_count && port_merged_run(vertex_buffer)) return;		/* already done together with the lightmap */
  
-@@ -834,2 +1016,3 @@ void _rasterizer_environment_diffuse_texture_draw(
+@@ -834,2 +1022,3 @@ void _rasterizer_environment_diffuse_texture_draw(
  		struct shader_environment const *shader_environment;
 +		unsigned long detail1 = PS_REGISTER_T1, detail2 = PS_REGISTER_T2, detail3 = PS_REGISTER_T3;
  		real_vector2d primary_detail_rescale;
-@@ -913,4 +1096,14 @@ void _rasterizer_environment_diffuse_texture_draw(
+@@ -913,4 +1102,14 @@ void _rasterizer_environment_diffuse_texture_draw(
  
 -		memset(&pixel_shader, 0, sizeof(pixel_shader));
 +		port_clear_pixel_shader();
@@ -1638,46 +1669,46 @@ index 3a9e8058b9a241ee4d15df9991b6bc8e4ccff34d..0812153ef872e2d80939589bec351d8a
 +			port_detail_seen[(no1 != 0) | (no2 != 0) << 1 | (no3 != 0) << 2]++;
 +		}
  		pixel_shader.PSCombinerCount = PS_COMBINERCOUNT(3, PS_COMBINERCOUNT_MUX_LSB | PS_COMBINERCOUNT_SAME_C0 | PS_COMBINERCOUNT_SAME_C1);
-@@ -920,4 +1113,4 @@ void _rasterizer_environment_diffuse_texture_draw(
+@@ -920,4 +1119,4 @@ void _rasterizer_environment_diffuse_texture_draw(
  		case _shader_environment_type_normal:
 -			pixel_shader.PSAlphaInputs[0] = PS_COMBINERINPUTS(PS_REGISTER_T2 | PS_CHANNEL_ALPHA | PS_INPUTMAPPING_UNSIGNED_INVERT, PS_REGISTER_T2 | PS_CHANNEL_ALPHA, PS_REGISTER_T2 | PS_CHANNEL_ALPHA, PS_REGISTER_T1 | PS_CHANNEL_ALPHA);
 -			pixel_shader.PSRGBInputs[0] = PS_COMBINERINPUTS(PS_REGISTER_T2 | PS_CHANNEL_ALPHA | PS_INPUTMAPPING_UNSIGNED_INVERT, PS_REGISTER_T2, PS_REGISTER_T2 | PS_CHANNEL_ALPHA, PS_REGISTER_T1);
 +			pixel_shader.PSAlphaInputs[0] = PS_COMBINERINPUTS(detail2 | PS_CHANNEL_ALPHA | PS_INPUTMAPPING_UNSIGNED_INVERT, detail2 | PS_CHANNEL_ALPHA, detail2 | PS_CHANNEL_ALPHA, detail1 | PS_CHANNEL_ALPHA);
 +			pixel_shader.PSRGBInputs[0] = PS_COMBINERINPUTS(detail2 | PS_CHANNEL_ALPHA | PS_INPUTMAPPING_UNSIGNED_INVERT, detail2, detail2 | PS_CHANNEL_ALPHA, detail1);
  			pixel_shader.PSAlphaInputs[1] = PS_COMBINERINPUTS(PS_REGISTER_T0 | PS_CHANNEL_ALPHA, PS_REGISTER_R0 | PS_CHANNEL_ALPHA, PS_REGISTER_ZERO, PS_REGISTER_ZERO);
-@@ -928,4 +1121,4 @@ void _rasterizer_environment_diffuse_texture_draw(
+@@ -928,4 +1127,4 @@ void _rasterizer_environment_diffuse_texture_draw(
  		case _shader_environment_type_blended:
 -			pixel_shader.PSAlphaInputs[0] = PS_COMBINERINPUTS(PS_REGISTER_T0 | PS_CHANNEL_ALPHA | PS_INPUTMAPPING_UNSIGNED_INVERT, PS_REGISTER_T2 | PS_CHANNEL_ALPHA, PS_REGISTER_T0 | PS_CHANNEL_ALPHA, PS_REGISTER_T1 | PS_CHANNEL_ALPHA);
 -			pixel_shader.PSRGBInputs[0] = PS_COMBINERINPUTS(PS_REGISTER_T0 | PS_CHANNEL_ALPHA | PS_INPUTMAPPING_UNSIGNED_INVERT, PS_REGISTER_T2, PS_REGISTER_T0 | PS_CHANNEL_ALPHA, PS_REGISTER_T1);
 +			pixel_shader.PSAlphaInputs[0] = PS_COMBINERINPUTS(PS_REGISTER_T0 | PS_CHANNEL_ALPHA | PS_INPUTMAPPING_UNSIGNED_INVERT, detail2 | PS_CHANNEL_ALPHA, PS_REGISTER_T0 | PS_CHANNEL_ALPHA, detail1 | PS_CHANNEL_ALPHA);
 +			pixel_shader.PSRGBInputs[0] = PS_COMBINERINPUTS(PS_REGISTER_T0 | PS_CHANNEL_ALPHA | PS_INPUTMAPPING_UNSIGNED_INVERT, detail2, PS_REGISTER_T0 | PS_CHANNEL_ALPHA, detail1);
  			pixel_shader.PSAlphaOutputs[1] = PS_COMBINEROUTPUTS(PS_REGISTER_DISCARD, PS_REGISTER_DISCARD, PS_REGISTER_DISCARD, PS_COMBINEROUTPUT_IDENTITY | PS_COMBINEROUTPUT_AB_MULTIPLY | PS_COMBINEROUTPUT_AB_CD_SUM);
-@@ -937,3 +1130,3 @@ void _rasterizer_environment_diffuse_texture_draw(
+@@ -937,3 +1136,3 @@ void _rasterizer_environment_diffuse_texture_draw(
  			pixel_shader.PSAlphaOutputs[0] = PS_COMBINEROUTPUTS(PS_REGISTER_R0, PS_REGISTER_DISCARD, PS_REGISTER_DISCARD, PS_COMBINEROUTPUT_IDENTITY | PS_COMBINEROUTPUT_AB_MULTIPLY | PS_COMBINEROUTPUT_AB_CD_SUM);
 -			pixel_shader.PSRGBInputs[0] = PS_COMBINERINPUTS(PS_REGISTER_T0 | PS_CHANNEL_ALPHA | PS_INPUTMAPPING_UNSIGNED_INVERT, PS_REGISTER_T2, PS_REGISTER_T0 | PS_CHANNEL_ALPHA, PS_REGISTER_T1);
 +			pixel_shader.PSRGBInputs[0] = PS_COMBINERINPUTS(PS_REGISTER_T0 | PS_CHANNEL_ALPHA | PS_INPUTMAPPING_UNSIGNED_INVERT, detail2, PS_REGISTER_T0 | PS_CHANNEL_ALPHA, detail1);
  			pixel_shader.PSAlphaOutputs[1] = PS_COMBINEROUTPUTS(PS_REGISTER_DISCARD, PS_REGISTER_DISCARD, PS_REGISTER_DISCARD, PS_COMBINEROUTPUT_IDENTITY | PS_COMBINEROUTPUT_AB_MULTIPLY | PS_COMBINEROUTPUT_AB_CD_SUM);
-@@ -963,3 +1156,3 @@ void _rasterizer_environment_diffuse_texture_draw(
+@@ -963,3 +1162,3 @@ void _rasterizer_environment_diffuse_texture_draw(
  
 -		pixel_shader.PSAlphaInputs[2] = PS_COMBINERINPUTS(PS_REGISTER_R0 | PS_CHANNEL_ALPHA, PS_REGISTER_T3 | PS_CHANNEL_ALPHA, PS_REGISTER_ZERO, PS_REGISTER_ZERO);
 +		pixel_shader.PSAlphaInputs[2] = PS_COMBINERINPUTS(PS_REGISTER_R0 | PS_CHANNEL_ALPHA, detail3 | PS_CHANNEL_ALPHA, PS_REGISTER_ZERO, PS_REGISTER_ZERO);
  		pixel_shader.PSAlphaOutputs[2] = PS_COMBINEROUTPUTS(PS_REGISTER_R0, PS_REGISTER_DISCARD, PS_REGISTER_DISCARD, PS_COMBINEROUTPUT_IDENTITY | PS_COMBINEROUTPUT_AB_MULTIPLY | PS_COMBINEROUTPUT_AB_CD_SUM);
-@@ -969,3 +1162,3 @@ void _rasterizer_environment_diffuse_texture_draw(
+@@ -969,3 +1168,3 @@ void _rasterizer_environment_diffuse_texture_draw(
  		case _shader_environment_detail_function_double_biased_multiply:
 -			pixel_shader.PSRGBInputs[2] = PS_COMBINERINPUTS(PS_REGISTER_R0, PS_REGISTER_T3, PS_REGISTER_R0, PS_REGISTER_T3);
 +			pixel_shader.PSRGBInputs[2] = PS_COMBINERINPUTS(PS_REGISTER_R0, detail3, PS_REGISTER_R0, detail3);
  			pixel_shader.PSRGBOutputs[2] = PS_COMBINEROUTPUTS(PS_REGISTER_DISCARD, PS_REGISTER_DISCARD, PS_REGISTER_R0, PS_COMBINEROUTPUT_IDENTITY | PS_COMBINEROUTPUT_AB_MULTIPLY | PS_COMBINEROUTPUT_AB_CD_SUM);
-@@ -973,3 +1166,3 @@ void _rasterizer_environment_diffuse_texture_draw(
+@@ -973,3 +1172,3 @@ void _rasterizer_environment_diffuse_texture_draw(
  		case _shader_environment_detail_function_multiply:
 -			pixel_shader.PSRGBInputs[2] = PS_COMBINERINPUTS(PS_REGISTER_R0, PS_REGISTER_T3, PS_REGISTER_ZERO, PS_REGISTER_ZERO);
 +			pixel_shader.PSRGBInputs[2] = PS_COMBINERINPUTS(PS_REGISTER_R0, detail3, PS_REGISTER_ZERO, PS_REGISTER_ZERO);
  			pixel_shader.PSRGBOutputs[2] = PS_COMBINEROUTPUTS(PS_REGISTER_DISCARD, PS_REGISTER_DISCARD, PS_REGISTER_R0, PS_COMBINEROUTPUT_IDENTITY | PS_COMBINEROUTPUT_AB_MULTIPLY | PS_COMBINEROUTPUT_AB_CD_SUM);
-@@ -977,3 +1170,3 @@ void _rasterizer_environment_diffuse_texture_draw(
+@@ -977,3 +1176,3 @@ void _rasterizer_environment_diffuse_texture_draw(
  		case _shader_environment_detail_function_double_biased_add:
 -			pixel_shader.PSRGBInputs[2] = PS_COMBINERINPUTS(PS_REGISTER_R0, PS_REGISTER_ONE, PS_REGISTER_T3 | PS_INPUTMAPPING_EXPAND_NORMAL, PS_REGISTER_ONE);
 +			pixel_shader.PSRGBInputs[2] = PS_COMBINERINPUTS(PS_REGISTER_R0, PS_REGISTER_ONE, detail3 | PS_INPUTMAPPING_EXPAND_NORMAL, PS_REGISTER_ONE);
  			pixel_shader.PSRGBOutputs[2] = PS_COMBINEROUTPUTS(PS_REGISTER_DISCARD, PS_REGISTER_DISCARD, PS_REGISTER_R0, PS_COMBINEROUTPUT_IDENTITY | PS_COMBINEROUTPUT_AB_MULTIPLY | PS_COMBINEROUTPUT_AB_CD_SUM);
-@@ -1006,2 +1199,17 @@ void _rasterizer_environment_diffuse_texture_draw(
+@@ -1006,2 +1205,17 @@ void _rasterizer_environment_diffuse_texture_draw(
  
 +		if (port_opt[O_short_wall_shader] && shader_environment->environment.type == _shader_environment_type_normal && detail2 == PS_REGISTER_C0)
 +		{	/* no second detail map, whose alpha (1) would mix it in: the first step only copies the first one. Read that instead */
@@ -1695,44 +1726,57 @@ index 3a9e8058b9a241ee4d15df9991b6bc8e4ccff34d..0812153ef872e2d80939589bec351d8a
 +			pixel_shader.PSCombinerCount = PS_COMBINERCOUNT(2, PS_COMBINERCOUNT_MUX_LSB | PS_COMBINERCOUNT_SAME_C0 | PS_COMBINERCOUNT_SAME_C1);
 +		}
  		rasterizer_set_pixel_shader(&pixel_shader);
-@@ -1139,3 +1347,3 @@ static void rasterizer_environment_specular_spot_light_begin(
+@@ -1139,3 +1353,3 @@ static void rasterizer_environment_specular_spot_light_begin(
  
 -		memset(&pixel_shader, 0, sizeof(pixel_shader));
 +		port_clear_pixel_shader();
  		pixel_shader.PSTextureModes = PS_TEXTUREMODES(PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_CUBEMAP, PS_TEXTUREMODES_CUBEMAP, PS_TEXTUREMODES_CUBEMAP);
-@@ -1195,2 +1403,3 @@ void _rasterizer_environment_specular_light_begin(
+@@ -1195,2 +1409,3 @@ void _rasterizer_environment_specular_light_begin(
  			specular_light_brightness = real_rgb_color_brightness(&light->color);
 +			if (port_opt[O_light_rectangles]) port_light_clip(light, light->radius * light->definition->geometry.specular_radius_multiplier);
  
-@@ -1221,3 +1430,3 @@ void _rasterizer_environment_specular_light_begin(
+@@ -1221,3 +1436,3 @@ void _rasterizer_environment_specular_light_begin(
  
 -			memset(&pixel_shader, 0, sizeof(pixel_shader));
 +			port_clear_pixel_shader();
  			pixel_shader.PSTextureModes = PS_TEXTUREMODES(PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_PROJECT3D, PS_TEXTUREMODES_CUBEMAP, PS_TEXTUREMODES_CUBEMAP);
-@@ -1274,2 +1483,3 @@ void _rasterizer_environment_specular_light_draw(
+@@ -1274,2 +1489,3 @@ void _rasterizer_environment_specular_light_draw(
  	match_assert("c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox_environment.c", 1632, global_d3d_device);
 +	port_holes(TEST_FLAG(shader_environment_get(shader)->environment.flags, _shader_environment_alpha_tested_bit) != 0);
  
-@@ -1377,2 +1587,4 @@ void _rasterizer_environment_specular_light_end(
+@@ -1354,3 +1570,11 @@ void _rasterizer_environment_specular_light_draw(
+ 
+-			rasterizer_set_pixel_shader(&pixel_shader);
++			if (port_opt[O_light_curve] && specular_light_vertex_shader_permutation_index == _environment_specular_light_vertex_shader_permutation_point_light)
++			{
++				boolean mask = TEST_FLAG(shader_environment->environment.flags, _shader_environment_bump_map_is_specular_mask_bit) != 0, curve = port_opt[O_light_curve] & 1 && light_curve_known();
++				boolean level = port_opt[O_light_curve] & 2 && !mask && shader_environment->environment.diffuse.bump_map.index == NONE && port_plain_map(_bitmap_usage_vector);
++				if (curve || level) light_curve_specular(mask, TEST_FLAG(shader_environment->environment.specular.flags, _shader_environment_specular_extra_shiny_bit) != 0,
++					TEST_FLAG(shader_environment->environment.specular.flags, _shader_environment_specular_overbright_bit) != 0, curve, level);
++				else rasterizer_set_pixel_shader(&pixel_shader);
++			}
++			else rasterizer_set_pixel_shader(&pixel_shader);
+ 
+@@ -1377,2 +1601,4 @@ void _rasterizer_environment_specular_light_end(
  {
 +	port_box_clip_end();
 +
  	return;
-@@ -1427,3 +1639,3 @@ void _rasterizer_environment_specular_lightmaps_begin(
+@@ -1427,3 +1653,3 @@ void _rasterizer_environment_specular_lightmaps_begin(
  
 -		memset(&pixel_shader, 0, sizeof(pixel_shader));
 +		port_clear_pixel_shader();
  		pixel_shader.PSTextureModes = PS_TEXTUREMODES(PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_CUBEMAP, PS_TEXTUREMODES_CUBEMAP);
-@@ -1500,2 +1712,3 @@ void _rasterizer_environment_specular_lightmap_draw(
+@@ -1500,2 +1726,3 @@ void _rasterizer_environment_specular_lightmap_draw(
  	match_assert("c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox_environment.c", 1915, global_d3d_device);
 +	port_holes(TEST_FLAG(shader_environment_get(shader)->environment.flags, _shader_environment_alpha_tested_bit) != 0);
  
-@@ -1640,3 +1853,3 @@ void _rasterizer_environment_reflection_lightmap_masks_begin(
+@@ -1640,3 +1867,3 @@ void _rasterizer_environment_reflection_lightmap_masks_begin(
  
 -		memset(&pixel_shader, 0, sizeof(pixel_shader));
 +		port_clear_pixel_shader();
  		pixel_shader.PSTextureModes = PS_TEXTUREMODES(PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE);
-@@ -1651,2 +1864,9 @@ void _rasterizer_environment_reflection_lightmap_masks_begin(
+@@ -1651,2 +1878,9 @@ void _rasterizer_environment_reflection_lightmap_masks_begin(
  		rasterizer_set_pixel_shader(&pixel_shader);
 +		if (port_opt[O_unseen_dots] & 32)	/* where the mask is 1 the alpha that is there stays: nothing to do */
 +		{
@@ -1742,16 +1786,16 @@ index 3a9e8058b9a241ee4d15df9991b6bc8e4ccff34d..0812153ef872e2d80939589bec351d8a
 +			port_masks_tested = TRUE;
 +		}
  	}
-@@ -1694,2 +1914,3 @@ void _rasterizer_environment_reflection_lightmap_mask_draw(
+@@ -1694,2 +1928,3 @@ void _rasterizer_environment_reflection_lightmap_mask_draw(
  	match_assert("c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox_environment.c", 2163, global_d3d_device);
 +	port_holes(TEST_FLAG(shader_environment_get(shader)->environment.flags, _shader_environment_alpha_tested_bit) != 0);
  
-@@ -1708,3 +1929,3 @@ void _rasterizer_environment_reflection_lightmap_mask_draw(
+@@ -1708,3 +1943,3 @@ void _rasterizer_environment_reflection_lightmap_mask_draw(
  		if ((shader_environment->environment.reflection.view_perpendicular_brightness > 0.f || shader_environment->environment.reflection.view_parallel_brightness > 0.f) &&
 -			shader_environment->environment.reflection.lightmap_brightness_scale < 1.f)
 +			shader_environment->environment.reflection.lightmap_brightness_scale < 1.f && (port_mask_merged(shader_environment, vertex_buffer) ? (port_masks_merged++, FALSE) : (port_masks_drawn++, TRUE)))
  		{
-@@ -1761,2 +1982,10 @@ void _rasterizer_environment_reflection_lightmap_masks_end(
+@@ -1761,2 +1996,10 @@ void _rasterizer_environment_reflection_lightmap_masks_end(
  {
 +	if (port_masks_tested)
 +	{
@@ -1762,41 +1806,49 @@ index 3a9e8058b9a241ee4d15df9991b6bc8e4ccff34d..0812153ef872e2d80939589bec351d8a
 +	}
 +
  	rasterizer_profile_end(_rasterizer_profile_environment_reflection_lightmap_masks);
-@@ -1783,2 +2012,3 @@ void _rasterizer_environment_reflection_mirror_draw(
+@@ -1783,2 +2026,3 @@ void _rasterizer_environment_reflection_mirror_draw(
  	match_assert("c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox_environment.c", 2271, global_d3d_device);
 +	port_holes(TEST_FLAG(shader_environment_get(shader)->environment.flags, _shader_environment_alpha_tested_bit) != 0);
  
-@@ -1860,3 +2090,3 @@ void _rasterizer_environment_reflection_mirror_draw(
+@@ -1860,3 +2104,3 @@ void _rasterizer_environment_reflection_mirror_draw(
  
 -			memset(&pixel_shader, 0, sizeof(pixel_shader));
 +			port_clear_pixel_shader();
  			pixel_shader.PSTextureModes = PS_TEXTUREMODES(PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_CUBEMAP, PS_TEXTUREMODES_CUBEMAP, PS_TEXTUREMODES_PROJECT2D);
-@@ -1930,2 +2160,4 @@ void _rasterizer_environment_reflections_begin(
+@@ -1930,2 +2174,4 @@ void _rasterizer_environment_reflections_begin(
  
 +#include "port/world/gentle_bumps.h"
 +
  void _rasterizer_environment_reflection_draw(
-@@ -1939,2 +2171,3 @@ void _rasterizer_environment_reflection_draw(
+@@ -1939,2 +2185,3 @@ void _rasterizer_environment_reflection_draw(
  	match_assert("c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox_environment.c", 2462, global_d3d_device);
 +	port_holes(TEST_FLAG(shader_environment_get(shader)->environment.flags, _shader_environment_alpha_tested_bit) != 0);
  
-@@ -1944,2 +2177,3 @@ void _rasterizer_environment_reflection_draw(
+@@ -1944,2 +2191,4 @@ void _rasterizer_environment_reflection_draw(
  		short reflection_type;
++		boolean lean;		/* as the original, but without the second picture of directions: the corners say how far a dot faces the view */
 +		boolean mirror;		/* INEXACT where bumps are steep: the direction of the reflection as it is on a flat wall, and how it turns with the bump, are worked out in the corners. The chip needs far longer to do it in every dot */
  
-@@ -2009,3 +2243,5 @@ void _rasterizer_environment_reflection_draw(
+@@ -1961,2 +2210,3 @@ void _rasterizer_environment_reflection_draw(
+ 			}
++			if (port_mirror_way == MIRROR_PLAIN && reflection_type == _shader_environment_reflection_type_bumped) reflection_type = _shader_environment_reflection_type_flat;	/* INEXACT: the bumps only change the brightness */
+ 		}
+@@ -2009,3 +2259,8 @@ void _rasterizer_environment_reflection_draw(
  
 -			rasterizer_set_vertex_shader_permutation(_vertex_shader_environment_reflection_flat, vertex_buffer->type, reflection_type);
 +			mirror = reflection_type == _shader_environment_reflection_type_bumped && port_opt[O_flat_mirrors] && (port_opt[O_flat_mirrors] == 1 || port_mirror_error(shader_environment, shader_permutation_index) <= port_opt[O_flat_mirrors]);
++			if (port_mirror_way != MIRROR_ASK) mirror = port_mirror_way == MIRROR_QUICK && reflection_type == _shader_environment_reflection_type_bumped;		/* decided by port/world/far_mirrors.h */
++			lean = !mirror && port_opt[O_lean_mirrors] && reflection_type == _shader_environment_reflection_type_bumped;
 +			if (mirror) rasterizer_set_vertex_shader_permutation(_vertex_shader_environment_vectors_debug0, vertex_buffer->type, 5);	/* holds port/world/mirror_program.h */
++			else if (lean) rasterizer_set_vertex_shader_permutation(_vertex_shader_environment_vectors_debug0, vertex_buffer->type, 4);	/* holds port/world/lean_mirror_program.h */
 +			else rasterizer_set_vertex_shader_permutation(_vertex_shader_environment_reflection_flat, vertex_buffer->type, reflection_type);
  
-@@ -2030,3 +2266,3 @@ void _rasterizer_environment_reflection_draw(
+@@ -2030,3 +2285,3 @@ void _rasterizer_environment_reflection_draw(
  
 -			memset(&pixel_shader, 0, sizeof(pixel_shader));
 +			port_clear_pixel_shader();
  
-@@ -2042,2 +2278,8 @@ void _rasterizer_environment_reflection_draw(
+@@ -2042,2 +2297,8 @@ void _rasterizer_environment_reflection_draw(
  				pixel_shader.PSTextureModes = PS_TEXTUREMODES(PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_CUBEMAP, PS_TEXTUREMODES_CUBEMAP, PS_TEXTUREMODES_CUBEMAP);
 +				if (port_opt[O_skip_empty_maps])	/* the shader below reads either the view and the bump map, or the plain normal */
 +				{
@@ -1805,11 +1857,11 @@ index 3a9e8058b9a241ee4d15df9991b6bc8e4ccff34d..0812153ef872e2d80939589bec351d8a
 +						PS_TEXTUREMODES(port_opt[O_unread_pictures] & 4 && !TEST_FLAG(shader_environment->environment.flags, _shader_environment_bump_map_is_specular_mask_bit) ? PS_TEXTUREMODES_NONE : PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_CUBEMAP, PS_TEXTUREMODES_CUBEMAP);
 +				}
  				break;
-@@ -2065,2 +2307,7 @@ void _rasterizer_environment_reflection_draw(
+@@ -2065,2 +2326,7 @@ void _rasterizer_environment_reflection_draw(
  			}
-+			if (mirror)
++			if (mirror || lean)
 +			{
-+				pixel_shader.PSTextureModes = PS_TEXTUREMODES(PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_DOTPRODUCT, PS_TEXTUREMODES_DOTPRODUCT, PS_TEXTUREMODES_DOT_STR_CUBE);
++				pixel_shader.PSTextureModes = PS_TEXTUREMODES(PS_TEXTUREMODES_PROJECT2D, PS_TEXTUREMODES_DOTPRODUCT, PS_TEXTUREMODES_DOTPRODUCT, mirror ? PS_TEXTUREMODES_DOT_STR_CUBE : PS_TEXTUREMODES_DOT_RFLCT_SPEC);
 +				pixel_shader.PSRGBInputs[0] = PS_COMBINERINPUTS(PS_REGISTER_T0 | PS_INPUTMAPPING_EXPAND_NORMAL, PS_REGISTER_V0 | PS_INPUTMAPPING_EXPAND_NORMAL, PS_REGISTER_T3, PS_REGISTER_T3);
 +			}
  
@@ -3177,7 +3229,7 @@ index 467878144175b1e8a4ab81f3b5ebd615ee3cc842..a02ef2069af0f4606149887c0242a260
 +			port_clear_pixel_shader();
  			pixel_shader.PSTextureModes = PS_TEXTUREMODES(parameters->map[0] ? PS_TEXTUREMODES_PROJECT2D : PS_TEXTUREMODES_NONE, parameters->map[1] ? PS_TEXTUREMODES_PROJECT2D : PS_TEXTUREMODES_NONE, parameters->map[2] ? PS_TEXTUREMODES_PROJECT2D : PS_TEXTUREMODES_NONE, PS_TEXTUREMODES_NONE);
 diff --git a/source/rasterizer/xbox/rasterizer_xbox_transparent_geometry.c b/source/rasterizer/xbox/rasterizer_xbox_transparent_geometry.c
-index 4d35ea040bb553a13cc76a13d22c17625b86066d..8f05cf167c2e0e8e5ed23f047ec57eef6b4ec7bb 100644
+index 4d35ea040bb553a13cc76a13d22c17625b86066d..726525d3a492a947d93fb6d0528e55c5d23e94a9 100644
 --- a/source/rasterizer/xbox/rasterizer_xbox_transparent_geometry.c
 +++ b/source/rasterizer/xbox/rasterizer_xbox_transparent_geometry.c
 @@ -21,2 +21,5 @@ RASTERIZER_XBOX_TRANSPARENT_GEOMETRY.C
@@ -3375,21 +3427,43 @@ index 4d35ea040bb553a13cc76a13d22c17625b86066d..8f05cf167c2e0e8e5ed23f047ec57eef
 +					if (pair) effect_run_valid = effect_run_loop && !cloud_drawing && effect_run_plain(group, shader_effect_get(group->shader)) ? 2 : 0;
 +					else if (group->shader->base.type==_shader_type_effect && !dirty && !cloud_drawing) effect_run_keep(group, shader_effect_get(group->shader), vertex_type, (short)(pixel_shader.PSCombinerCount & 15));
  				}
+@@ -1802,2 +1912,18 @@ boolean rasterizer_transparent_geometry_initialize_aux_buffer(
+ 
++/* The original fills only half of this list: an effect with a second picture (replaced depth) whose corners lie behind the first 4096 of the window gets the wrong corners of it. The
++   pieces of falling snow (port/effects/sparse_sprites.h) move others behind that, so the rest is filled when they are first used */
++void port_corner_pictures(
++	void)
++{
++	static IDirect3DVertexBuffer8 *whole; static signed char const sequence[8] = { 0, 0, 0, -1, -1, -1, -1, 0 };
++	unsigned char *corners = NULL; long at;
++
++	if (whole == rasterizer_xbox_transparent_geometry_texcoord_stream) return;
++	whole = rasterizer_xbox_transparent_geometry_texcoord_stream;
++	IDirect3DVertexBuffer8_Lock(whole, 0, 0, &corners, D3DLOCK_READONLY);
++	if (corners) for (at = RASTERIZER_TRANSPARENT_GEOMETRY_TEXCOORD_STREAM_SIZE; at < 2 * RASTERIZER_TRANSPARENT_GEOMETRY_TEXCOORD_STREAM_SIZE; at += sizeof(sequence)) memcpy(corners + at, sequence, sizeof(sequence));
++	IDirect3DVertexBuffer8_Unlock(whole);
++	return;
++}
++
+ void rasterizer_transparent_geometry_dispose_aux_buffer(
 diff --git a/source/rasterizer/xbox/rasterizer_xbox_vertex_shaders.c b/source/rasterizer/xbox/rasterizer_xbox_vertex_shaders.c
-index a89e5b079cdb82488806239e2734b20de3b4833d..bb2b2453cbb1fb9d222a382a3f29da0145feb742 100644
+index a89e5b079cdb82488806239e2734b20de3b4833d..3c608e1c02316e234a897defd8fd970a75f7b21c 100644
 --- a/source/rasterizer/xbox/rasterizer_xbox_vertex_shaders.c
 +++ b/source/rasterizer/xbox/rasterizer_xbox_vertex_shaders.c
-@@ -2476,2 +2476,4 @@ static const unsigned long vertex_shader_code_effect_zsprite[]=
+@@ -2476,2 +2476,5 @@ static const unsigned long vertex_shader_code_effect_zsprite[]=
  
 +#include "port/chip/short_vertex_programs.h"
 +#include "port/world/mirror_program.h"
++#include "port/world/lean_mirror_program.h"
  struct vertex_shader_desc vertex_shader_table[NUMBER_OF_VERTEX_SHADERS]=
-@@ -2530,3 +2532,3 @@ struct vertex_shader_desc vertex_shader_table[NUMBER_OF_VERTEX_SHADERS]=
+@@ -2530,4 +2533,4 @@ struct vertex_shader_desc vertex_shader_table[NUMBER_OF_VERTEX_SHADERS]=
  	{ NULL, vertex_shader_code_environment_reflection_mirror, NONE, 292 },
 -	{ NULL, vertex_shader_code_environment_vectors_debug5, NONE, 260 },
+-	{ NULL, vertex_shader_code_environment_vectors_debug4, NONE, 260 },
 +	{ NULL, port_vsh_mirror, NONE, sizeof(port_vsh_mirror) },	/* in place of a program that only the debug view of directions used */
- 	{ NULL, vertex_shader_code_environment_vectors_debug4, NONE, 260 },
-@@ -2545,2 +2547,3 @@ struct vertex_shader_desc vertex_shader_table[NUMBER_OF_VERTEX_SHADERS]=
++	{ NULL, port_vsh_lean_mirror, NONE, sizeof(port_vsh_lean_mirror) },	/* as above */
+ 	{ NULL, vertex_shader_code_environment_vectors_debug2, NONE, 564 },
+@@ -2545,2 +2548,3 @@ struct vertex_shader_desc vertex_shader_table[NUMBER_OF_VERTEX_SHADERS]=
  	{ NULL, vertex_shader_code_effect_zsprite, NONE, 564 },
 +	PORT_VSH_TABLE
  };

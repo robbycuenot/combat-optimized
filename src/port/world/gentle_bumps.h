@@ -23,9 +23,10 @@ static void const *mirror_dots(struct bitmap_data const *b, long *dots)
 	return (void const *)(0x80000000ul | hardware[1]);
 }
 /* the error in hundredths of a step of 255: that of the worst hundredth of the dots, or four times that of the average dot if that is more */
+static unsigned char slopes[PIXEL8_MAXIMUM_COLORS];		/* in degrees */
 static int port_mirror_error(struct shader_environment const *shader, short permutation)
 {
-	static unsigned char slopes[PIXEL8_MAXIMUM_COLORS]; static boolean ready;
+	static boolean ready;
 	struct mirror_kept *m = &port_mirrors_kept[((unsigned long)shader >> 4) % MIRRORS_KEPT];
 	struct bitmap_data const *b = mirror_bitmap(shader->environment.diffuse.bump_map.index, permutation), *p = mirror_bitmap(shader->environment.reflection.map.index, permutation);
 	unsigned short count[91]; long i, k, n, step, sum; float change, bright, c, square, most;
@@ -87,4 +88,67 @@ static int port_mirror_error(struct shader_environment const *shader, short perm
 	m->error = c > (float)MIRROR_UNKNOWN ? MIRROR_UNKNOWN : (int)c; m->change = (int)(change * 100.f); m->bright = (int)(bright * 100.f);
 	m->shader = shader; m->bump = b; m->offset = b->pixels_offset; m->picture = p->pixels_offset;
 	return m->error;
+}
+
+/* options far_mirrors, plain_mirrors: the same question for every detail level of the bump map, since a wall further away shows a smaller one, and those are much flatter: a
+   slope of 7 degrees on average is often 2 in the third level. Two answers: from which level on the quick way will do, and from which on the bumps need not turn the
+   direction at all (then it is off by twice the slope). Asked by structure_render.c, which knows how far away the walls are (far_mirrors.h) */
+enum { MIRROR_ASK = -1, MIRROR_FULL, MIRROR_QUICK, MIRROR_PLAIN, MIRROR_LEVELS = 10, MIRROR_NEVER = 99 };
+int port_mirror_way = MIRROR_ASK;		/* how the reflection that is drawn next is to be drawn */
+__attribute__((used)) struct mirror_levels { struct shader_environment const *shader; struct bitmap_data const *bump; long offset, picture; int limits; unsigned char quick, plain, smaller; } port_mirrors_levels[MIRRORS_KEPT];
+
+static __attribute__((noinline)) void port_mirror_look(struct mirror_levels *m, struct bitmap_data const *b, float per_degree)
+{
+	long dots, level, levels, w, h; unsigned char const *from = mirror_dots(b, &dots); unsigned long format = ((unsigned long const *)_texture_cache_bitmap_get_hardware_format(b, FALSE, FALSE))[3];
+	float quick[MIRROR_LEVELS], plain[MIRROR_LEVELS];
+
+	w = 1l << (format >> 20 & 15); h = 1l << (format >> 24 & 15); levels = MIN((long)(format >> 16 & 15), MIRROR_LEVELS);
+	for (m->smaller = 0; w << m->smaller < b->width; m->smaller++);
+	for (level = 0; level < levels; level++)
+	{
+		unsigned short count[91]; long n = w * h >> 2, i, k, step, sum = 0; float square, most;
+		if (n < 4) { levels = level; break; }		/* too few dots to say anything: as the one before */
+		memset(count, 0, sizeof(count)); step = n > MIRROR_SAMPLES ? n / MIRROR_SAMPLES : 1;
+		for (i = k = 0; i < n && k < MIRROR_SAMPLES; i += step, k++) { unsigned char const *four = from + 4 * (i + (k * 7) % step); int c; for (c = 0; c < 4; c++) count[slopes[four[c]]]++; sum += 4; }
+		for (i = k = 0; i <= 90; i++) k += count[i] * i * i;
+		square = (float)k / (float)sum;
+		for (i = 90, k = 0; i > 0 && (k += count[i]) * 100 <= sum; i--);
+		most = MIN((float)(i * i) / 75.f, 5.f); quick[level] = MAX(most, square / 75.f * 4.f) * per_degree;		/* as in port_mirror_error */
+		plain[level] = MAX((float)i * 2.f, square_root(square) * 8.f) * per_degree;
+		from += w * h; w = MAX(w >> 1, 1); h = MAX(h >> 1, 1);
+	}
+	m->quick = m->plain = MIRROR_NEVER;
+	for (level = levels - 1; level >= 0 && quick[level] <= (float)port_opt[O_far_mirrors]; level--) m->quick = (unsigned char)level;
+	for (level = levels - 1; level >= 0 && plain[level] <= (float)port_opt[O_plain_mirrors]; level--) m->plain = (unsigned char)level;
+}
+/* how a wall is to be drawn near by, and how once `level` is the largest detail level that is read (counted from the size that the map has on the disc). FALSE: nothing to decide.
+   size: dots of the bump map for one unit of the corners' texture coordinates */
+boolean port_mirror_ways(struct shader const *any, short permutation, int *near_way, int *far_way, int *level, float *size)
+{
+	struct shader_environment const *shader; struct mirror_levels *m; struct mirror_kept const *kept; struct bitmap_data const *b, *p; int error, limits = port_opt[O_far_mirrors] << 16 ^ port_opt[O_plain_mirrors];
+
+	if (any->base.type != _shader_type_environment) return FALSE;
+	shader = shader_environment_get(any);
+	if (shader->environment.reflection.type != _shader_environment_reflection_type_bumped || TEST_FLAG(shader->environment.flags, _shader_environment_bump_map_is_specular_mask_bit) ||
+		shader->environment.diffuse.bump_map.index == NONE || shader->environment.reflection.map.index == NONE ||
+		!(shader->environment.reflection.view_perpendicular_brightness > 0.f || shader->environment.reflection.view_parallel_brightness > 0.f)) return FALSE;
+	error = port_mirror_error(shader, permutation);
+	if (error == MIRROR_UNKNOWN) return FALSE;
+	kept = &port_mirrors_kept[((unsigned long)shader >> 4) % MIRRORS_KEPT]; m = &port_mirrors_levels[((unsigned long)shader >> 4) % MIRRORS_KEPT];
+	b = mirror_bitmap(shader->environment.diffuse.bump_map.index, permutation); p = mirror_bitmap(shader->environment.reflection.map.index, permutation);
+	if (m->shader != shader || m->bump != b || m->offset != b->pixels_offset || m->picture != p->pixels_offset || m->limits != limits)
+	{
+		long dots;
+		if (!mirror_dots(b, &dots)) return FALSE;
+		port_mirror_look(m, b, (float)kept->change * (float)kept->bright * .01f);
+		m->shader = shader; m->bump = b; m->offset = b->pixels_offset; m->picture = p->pixels_offset; m->limits = limits;
+	}
+	*near_way = m->plain == 0 ? MIRROR_PLAIN : m->quick == 0 || (port_opt[O_flat_mirrors] && (port_opt[O_flat_mirrors] == 1 || error <= port_opt[O_flat_mirrors])) ? MIRROR_QUICK : MIRROR_FULL;
+	*far_way = *near_way; *level = 0;
+	if (!port_opt[O_far_mirrors]) return TRUE;		/* whole materials only: costs the processor nothing */
+	if (*near_way == MIRROR_FULL && m->quick < MIRROR_NEVER && m->quick <= m->plain) { *far_way = MIRROR_QUICK; *level = m->quick; }
+	else if (*near_way != MIRROR_PLAIN && m->plain < MIRROR_NEVER) { *far_way = MIRROR_PLAIN; *level = m->plain; }
+	*level += m->smaller;
+	size[0] = shader->environment.diffuse.runtime_bump_map_scale.i * (float)b->width; size[1] = shader->environment.diffuse.runtime_bump_map_scale.j * (float)b->height;
+	return TRUE;
 }

@@ -109,8 +109,9 @@ Nobody needs to change these. Set to 0 in a test build they show the old way, fo
 | `O_late_clear` | 1 | the colour is not cleared; the gaps that walls and models leave are filled after them |
 | `O_flashlight_walls` | 3 | the player's flashlight only on walls that it reaches. Bits: 1 its light, 2 its highlights |
 | `O_model_order` | 1 | near models first |
-| `O_wall_order` | 1 | near materials of the level first |
+| `O_wall_order` | 2 | near materials of the level first. 1 by their nearest triangle, 2 by how far they are on the whole |
 | `O_scope_blur` | 3 | the blur around a scope. Bits: 1 split screen: darkened (and night vision) in place, 2 above 540 lines worked out at half and a quarter of the size, 4 up to 540 lines too (at half) |
+| `O_light_lists` | 3 | lists for moving lights that cost the processor little. Bits: 1 light, 2 highlights |
 | `O_merged_unlit_masks` | 1 | the reflection mask is joined also on walls no highlight reaches |
 | `O_idle_pages` | 3 | start only; bits: 1 our menus' tables only in memory while a menu can open, 2 the list for limp bodies on the stack, 4 textures get what that saves (off) |
 | `O_hidden_search` | 1 | the search for hidden models has an entry of its own for each object |
@@ -171,8 +172,13 @@ In the program but not in use. Do not switch one on without testing it: some cha
 | `O_cloud_layers` | 4 | clouds of dust and smoke gathered in a small picture: how many dots a point of theirs covers at least (0: off). Differs by up to about 10 of 255 |
 | `O_sprite_depths` | 4 | soft smoke: groups cut into parts that have their depth replaced apart from each other: how many squares more are worth a draw (0: off) |
 | `O_fog_screen_once` | 1 | the fog in front of the eye (swamp): walls and models drawn once for it instead of twice, the same picture |
+| `O_light_curve` | 1 | moving lights on walls. Bits: 1 the fading worked out instead of read (mostly 0 or 1 step of 255 off, highlights up to 12 at worst), 2 the level bump map of a wall not read for highlights (same picture) |
 | `O_unread_pictures` | 7 | pictures that change nothing are not read. Bits: 1 the white gel of a moving light without one, 2 the level bump map of a wall in such light, 4 the same in reflections |
 | `O_flat_mirrors` | 520 | reflections on bumpy walls: their direction is worked out in the corners instead of in every dot. Not the same picture. 1 everywhere; more: only materials that it puts off by at most so many hundredths of a step of 255 (520 is meant) |
+| `O_far_mirrors` | 0 | the same for walls that are further away, where the chip reads a smaller and flatter detail level of the bump map. The number is the same limit; 520 is meant. Not the same picture. Saves little: large triangles count as near by their nearest point |
+| `O_snow_pieces` | 400 | falling snow drawn as small rectangles around the flakes, where that saves at least so many dots for each further rectangle; the empty rest of each square is left out. 0 whole squares |
+| `O_plain_mirrors` | 0 | the same limit for the way flat materials are drawn: the bumps change the brightness, not the direction. For bump maps that are as good as flat; 600 is meant. Not the same picture |
+| `O_lean_mirrors` | 0 | the reflections that are still worked out in every dot do without the second picture of directions; the corners say how far a dot faces the view. The direction is the same, the brightness is not to the last step |
 | `O_covered_effects` | 0 | squares of soft smoke that one triangle of the level hides are left out |
 | `O_sound_turns` | 0 | the sound manager works in every second picture: 1 in the step's own, 2 in the one after it |
 | `O_sound_list_turns` | 0 | with `O_sound_turns` 2: the list of playing sounds too |

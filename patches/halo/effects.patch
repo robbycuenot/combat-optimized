@@ -634,10 +634,18 @@ index b8c9420fe26176eba319c3b7a376a4576ba202bc..c68742288b376638faf1819ba74663d2
 +
  	for (particle_index = data_next_index(particle_data, NONE); particle_index != NONE; particle_index = data_next_index(particle_data, particle_index))
 diff --git a/source/effects/weather_particle_systems.c b/source/effects/weather_particle_systems.c
-index f135845cbbcd59212ec94eacfe82b24597095024..f4aa5a47cc368a0921d446925db242da1225f135 100644
+index f135845cbbcd59212ec94eacfe82b24597095024..daa025beed25f9a4aaccf396cec7f581d9950cce 100644
 --- a/source/effects/weather_particle_systems.c
 +++ b/source/effects/weather_particle_systems.c
-@@ -116,2 +116,10 @@ static struct
+@@ -102,2 +102,7 @@ static void weather_particle_system_render(short system_index);
+ 
++/* port/effects/sparse_sprites.h */
++void sparse_begin(struct build_sprite_data const *data, short orientation);
++boolean sparse_sprite(struct build_sprite_data *data, short sequence_index, short sprite_index, real_point3d const *position, real rotation, real scale, real_argb_color const *color, real fade, long left);
++void sparse_end(struct build_sprite_data *data);
++
+ /* ---------- globals */
+@@ -116,2 +121,10 @@ static struct
  
 +/* (real)fmod(x, y): nearly always x already lies within, and then it is the answer */
 +static __inline real port_fmod(
@@ -648,7 +656,7 @@ index f135845cbbcd59212ec94eacfe82b24597095024..f4aa5a47cc368a0921d446925db242da
 +}
 +
  /* ---------- public code */
-@@ -411,5 +419,5 @@ static void weather_particle_system_update(
+@@ -411,5 +424,5 @@ static void weather_particle_system_update(
  			particle->sprite_index += particle->animation_rate*system->time_delta_sec;
 -			particle->sprite_index = (real)fmod(
 +			particle->sprite_index = port_fmod(
@@ -656,7 +664,7 @@ index f135845cbbcd59212ec94eacfe82b24597095024..f4aa5a47cc368a0921d446925db242da
 -				TAG_BLOCK_GET_ELEMENT(&bitmap_group->sequences, particle->sequence_index, struct bitmap_group_sequence)->sprites.count);
 +				(real)TAG_BLOCK_GET_ELEMENT(&bitmap_group->sequences, particle->sequence_index, struct bitmap_group_sequence)->sprites.count);
  			particle->rotation += particle->rotation_rate*system->time_delta_sec*(particle_index & 1 ? -1 : 1);
-@@ -490,5 +498,5 @@ static void weather_particle_system_wrap_point(
+@@ -490,5 +503,5 @@ static void weather_particle_system_wrap_point(
  {
 -	result->x = (point->x < 0.f ? box_width : 0.f) + (real)fmod(point->x, box_width);
 -	result->y = (point->y < 0.f ? box_width : 0.f) + (real)fmod(point->y, box_width);
@@ -665,3 +673,24 @@ index f135845cbbcd59212ec94eacfe82b24597095024..f4aa5a47cc368a0921d446925db242da
 +	result->y = (point->y < 0.f ? box_width : 0.f) + port_fmod(point->y, box_width);
 +	result->z = (point->z < 0.f ? box_width : 0.f) + port_fmod(point->z, box_width);
  
+@@ -650,2 +663,3 @@ static void weather_particle_system_render(
+ 			short box_count = 0;
++			long left = type->particle_count;	/* how many may still come */
+ 
+@@ -721,2 +735,3 @@ static void weather_particle_system_render(
+ 				0);
++			if (port_opt[O_snow_pieces]) sparse_begin(&build_sprite_data, type_definition->direction_render_type);
+ 			particle_index = type->first_particle_index;
+@@ -731,2 +746,3 @@ static void weather_particle_system_render(
+ 
++				left--;
+ 				for (plane_index = 0; plane_index < NUMBER_OF_CLIPPING_PLANES; plane_index++)
+@@ -814,3 +830,3 @@ static void weather_particle_system_render(
+ 
+-							build_sprite(
++							if (!port_opt[O_snow_pieces] || !sparse_sprite(&build_sprite_data, particle->sequence_index, (short)particle->sprite_index, &position, particle->rotation, (2.f*particle->radius)*type_definition->runtime_oo_width, &particle->color, fade_in*fade_out, left)) build_sprite(
+ 								&build_sprite_data,
+@@ -833,2 +849,3 @@ static void weather_particle_system_render(
+ 
++			if (port_opt[O_snow_pieces]) sparse_end(&build_sprite_data);
+ 			build_sprites_end(&build_sprite_data);

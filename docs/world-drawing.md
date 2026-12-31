@@ -228,7 +228,9 @@ Triangles are grouped by material once per picture, and all passes use the resul
 
 ### Reflections on bumpy walls
 
-**Files:** `port/world/gentle_bumps.h`, `port/world/mirror_program.h`. Option `O_flat_mirrors`.
+Three further options are off by default: `O_plain_mirrors` (bump maps that are as good as flat are drawn as flat ones: up to .7 ms, but a glint close by loses its grain, up to 28 steps of 255), `O_lean_mirrors` (the exact direction, but one picture lookup less) and `O_far_mirrors` (the quick way from some distance on). The last two gain in some places and lose in others, or hardly pay.
+
+**Files:** `port/world/gentle_bumps.h`, `port/world/mirror_program.h`, `port/world/lean_mirror_program.h`, `port/world/far_mirrors.h`. Options `O_flat_mirrors`, `O_far_mirrors`, `O_plain_mirrors`, `O_lean_mirrors`.
 
 - **Original:** the chip turns the bump map's direction into that of the reflection in every dot. This is the most expensive way it has to read a picture, twice the price of the next one. In levels with many reflections they take about a third of the chip's time.
 - **Change:** the direction, and how it turns with the bump, are worked out in the corners. That is exact on flat walls. The error grows with the square of the slope: about 0.3 degrees at 5, 3 at 15.
@@ -294,6 +296,7 @@ Every player's window is a picture of its own, so most work is done two to four 
 **Files:** `port/world/light_job.h`, `port/world/light_shape.h`, `port/world/light_triangles.h`, `source/structures/structure_render.c`, `source/render/render_objects.c`. Options `O_light_triangles`, `O_shadow_model_detail`, `O_rider_shadow_detail` (off).
 
 - Each surface is tested against the light with its plane and a ball. Surfaces that face away or lie out of reach are left out of the list.
+- `O_light_lists`: with many lights that test cost the processor more than it saved the chip, since the table of 2048 surfaces was too small and most entries were made anew for every light. With it, words of 32 surfaces are looked at once and kept until the eye has moved far enough that a surface could have turned to it. Only surfaces that could make the rectangle larger, or that are large, are cut to the light. Highlights are listed roughly. The lists hold a few more surfaces than before, never fewer that matter (`port/world/light_lists.h`).
 - Lamp light that only grazes a flat wall is left out as well. A dot could lose one step of 255 by this.
 - Objects are drawn into their shadow picture with a coarser model where the shadow picture could not show the difference. A further part of this acts only while the chip is short of time.
 - If no visible surface can receive an object's shadow, the shadow picture is not drawn at all.

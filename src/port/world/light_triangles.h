@@ -274,6 +274,7 @@ static void lamp_begin(boolean slices) { lamp_rect[0] = lamp_rect[1] = 1e9f; lam
 #endif
 #define LAMP_SMALL (4.f * LAMP_POINTS / (854.f * 480.f))		/* the picture is 2 x 2 */
 
+#include "port/world/light_lists.h"
 static long lamp_lit_list(long light, boolean specular, long *surfaces, long count)
 {
 	struct lamp_job job; struct lamp_walk walk, adding; struct lamp_edges edges; struct lamp_four four; lamp_shape one, two; __m128 back[3], eye[3], away, scale, reach1, step1, step2, step3, much1, much2, much3; long left = 0, index; int in; boolean unusual = FALSE;

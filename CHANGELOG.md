@@ -2,6 +2,15 @@
 
 Releases are numbered 0.x.0 while this is being tested; x is the number of the build. The game shows this number under SETTINGS, ABOUT; up to 0.83.1 it showed r83 for 0.83.0. A release that only repairs one counts up the last number (r83.1 is 0.83.1). 0.83.0 is described in comparison with the original game. Details and measurements are in [docs/overview.md](docs/overview.md).
 
+## 0.95.0 (test release)
+
+### Faster
+
+- Fights with many moving lights (plasma, muzzle flashes): finding the walls they reach takes the processor 3 to 10 ms less per frame in heavy fights. The list used for it was too small and was made anew all the time. The picture is the same
+- Drawing those lights on walls takes the graphics chip 4 to 8 ms less per frame at 720P in heavy fights: how a light fades is worked out instead of read from a picture. Few dots differ, by at most 5 of 255 steps in the places compared
+- Falling snow (Assault on the Control Room, Two Betrayals): the empty part of each square is no longer drawn. 1.4 to 2.4 ms less for the graphics chip at 720P
+- Walls are drawn in a better order, so less is painted twice: up to 1.2 ms less for the graphics chip at 720P. The picture is the same
+
 ## 0.94.2 (test release)
 
 ### Faster

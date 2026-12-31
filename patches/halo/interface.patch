@@ -1,5 +1,5 @@
 diff --git a/source/interface/first_person_weapons.c b/source/interface/first_person_weapons.c
-index 52e0b6c2cffe7146b2b65061ac2d3ad698c53162..a3c6e20543b74ca27675d5926a65ccc18e3ca3e5 100644
+index 52e0b6c2cffe7146b2b65061ac2d3ad698c53162..0849af337566819b3164472b7aea9656c397b4e8 100644
 --- a/source/interface/first_person_weapons.c
 +++ b/source/interface/first_person_weapons.c
 @@ -1224,2 +1224,26 @@ static void first_person_weapon_update(

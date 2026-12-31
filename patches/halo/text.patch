@@ -8,7 +8,7 @@ index 645a3ff4661d23fa41afdd9722bdca827096671c..b041664bcda72e69f58ae420c954ef19
 +		struct unicode_string_list_group_header *string_list = port_tag(UNICODE_STRING_LISTS_GROUP_TAG, tag_index);
  
 diff --git a/source/text/text_group.h b/source/text/text_group.h
-index 175893d5461fd3890393a14118fbb3634330dc52..3a675a5a5bb28f9a5fcf28064232d9571b33de78 100644
+index 175893d5461fd3890393a14118fbb3634330dc52..66f4b0fe04bdca2f98b9dbbca563354f10acb5ba 100644
 --- a/source/text/text_group.h
 +++ b/source/text/text_group.h
 @@ -26,3 +26,8 @@ enum

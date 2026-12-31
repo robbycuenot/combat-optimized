@@ -24,6 +24,9 @@ static float lamp_points(struct lamp_job const *job, float square, float radius)
 	return MIN(points, most);
 }
 /* option light_triangles: 1 on, 2 grazing light on flat walls (INEXACT: a point could lose one step of 255), 4 slices. 0: leave this light alone */
+/* the curve of light_curve.h ends at .97 radii and has no smaller mipmaps. lamp_lit_list adds .21 radii for highlights and .08 for the light, for the picture: here a radius that comes to 1.01 with that */
+extern boolean light_curve_known(void);
+static __attribute__((noinline)) float lamp_curve_reach(int specular) { return !light_curve_known() ? 1.f : specular ? 1.01f / 1.21f : 1.01f / 1.08f; }
 int lamp_light_job(long light_index, int specular, long count, struct lamp_job *job)
 {
 	struct rasterizer_light_submit_parameters const *light = &rasterizer_lights.lights[light_index]; float x, y, z;
@@ -36,6 +39,7 @@ int lamp_light_job(long light_index, int specular, long count, struct lamp_job *
 		job->radius *= light->definition->geometry.specular_radius_multiplier;
 	}
 	if (!(job->radius > 0.f)) return 0;
+	if (port_opt[O_light_curve] & 1) job->radius *= lamp_curve_reach(specular);
 	lamp_view(job);
 	job->light[0] = light->position.x; job->light[1] = light->position.y; job->light[2] = light->position.z; job->light[3] = 0.f;
 	x = job->eye[0] = global_window_parameters.camera.position.x - light->position.x; y = job->eye[1] = global_window_parameters.camera.position.y - light->position.y; z = job->eye[2] = global_window_parameters.camera.position.z - light->position.z; job->eye[3] = 0.f;
@@ -51,6 +55,8 @@ int lamp_light_job(long light_index, int specular, long count, struct lamp_job *
 	}
 	return 1;
 }
+/* points of the picture that the light can cover at most */
+float lamp_worth(struct lamp_job const *job) { return lamp_points(job, job->eye[0]*job->eye[0] + job->eye[1]*job->eye[1] + job->eye[2]*job->eye[2], job->radius * 1.1f); }
 /* The light of a flashlight in the player's hand: a surface adds nothing if it lies beyond this ball around the light (centre, radius), or on the far side of this plane. Its light fades out with the texture
    that lamp_lit_list knows (nothing beyond the box of 1.125 radii to each side); its highlights with the fog, which ends at one radius along the way it points */
 int lamp_hand_reach(long light_index, int specular, float *ball, float *plane)

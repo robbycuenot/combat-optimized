@@ -238,8 +238,14 @@ enum port_option {
 	O_late_clear, /* the colour is not cleared before the walls: only the gaps they leave are filled after them: rasterizer_xbox.c */
 	O_flashlight_walls, /* the player's own flashlight is only drawn on walls that it reaches, not on all that are in view. 1 its light, 2 its highlights: light_triangles.h */
 	O_model_order, /* near models are drawn before far ones, so that the chip does not work out what they hide: render_objects.c */
-	O_wall_order, /* the first pass over the walls: near materials before far ones, so that fewer dots are painted twice: structure_render.c */
+	O_wall_order, /* the first pass over the walls: near materials before far ones, so that fewer dots are painted twice. 1 by their nearest triangle: structure_render.c, 2 by how far they are on the whole: port/world/wall_order_mean.h */
 	O_scope_blur, /* the blur around a scope. 1 split screen: darkened in place, 2 above 540 lines worked out smaller, 4 below too: port/effects/scope_blur.h */
+	O_far_mirrors, /* reflections on bumpy walls: further away the chip reads smaller detail levels of the bump map, and those are flatter. From where the quick way (flat_mirrors) is off by at most so many hundredths of a step of 255, it is used there. Not the same picture; 520 is meant: far_mirrors.h */
+	O_plain_mirrors, /* the same limit for a way that is quicker still: the bumps no longer turn the direction, only the brightness. For bump maps that are as good as flat; 600 is meant. By itself for whole materials only, with far_mirrors also from some distance on. Not the same picture: far_mirrors.h */
+	O_lean_mirrors, /* the reflections that stay as they were: how far a dot faces the view comes from the corners, not from one more picture. The direction is the same. Not the same to the last step: lean_mirror_program.h */
+	O_light_curve, /* moving lights on walls read fewer pictures. Bits: 1 the fading is worked out (NOT identical), 2 highlights without a level bump map: port/world/light_curve.h */
+	O_light_lists, /* which surfaces a moving light reaches, found with little work for the processor. 1 light, 2 highlights: port/world/light_lists.h */
+	O_snow_pieces, /* squares of falling snow are drawn as a few small rectangles around the flakes: port/effects/sparse_sprites.h. How many dots a rectangle more has to save */
 	NUMBER_OF_PORT_OPTIONS
 };
 /* pictures lie between two steps of the game: at 60, and at 20, where every second one falls halfway */

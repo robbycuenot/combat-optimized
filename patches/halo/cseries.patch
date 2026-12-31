@@ -10,7 +10,7 @@ index a88fdcc8de9c904951acdd64b05ffcd482838ea2..2cbb65aa708f99f24a59d8b6337ddce1
 +char *strnlwr(char *string, long n);
  char * __cdecl strupr(char *string);
 diff --git a/source/cseries/errors.c b/source/cseries/errors.c
-index a4b992b59fa78490ddcf8cea600b5cb47583264e..d33fcc2729a083e0ddaebcc479f26cb7271c33fd 100644
+index a4b992b59fa78490ddcf8cea600b5cb47583264e..0cf0350098c04463286b11ed694ad0b0fccb14a1 100644
 --- a/source/cseries/errors.c
 +++ b/source/cseries/errors.c
 @@ -83,2 +83,10 @@ void write_to_error_file(

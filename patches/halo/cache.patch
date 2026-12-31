@@ -1,5 +1,5 @@
 diff --git a/source/cache/cache_files.c b/source/cache/cache_files.c
-index be8a64bfce8d79ed343f695951a7ed49b6e40977..7cc22c3eb5eb48ecbf4276aa8d0ee4b3096a8ab8 100644
+index be8a64bfce8d79ed343f695951a7ed49b6e40977..82390b5045ba7f2b54537d704dfa1259eff754aa 100644
 --- a/source/cache/cache_files.c
 +++ b/source/cache/cache_files.c
 @@ -22,2 +22,6 @@ CACHE_FILES.C
@@ -211,7 +211,7 @@ index be8a64bfce8d79ed343f695951a7ed49b6e40977..7cc22c3eb5eb48ecbf4276aa8d0ee4b3
 +				*found = absolute_index;
  				break;
 diff --git a/source/cache/cache_files_decompress_windows.c b/source/cache/cache_files_decompress_windows.c
-index 79e42ea672fbdbda374fe0454d8b3c52bb18ff4e..4af134003782dc705d6458d6348265ddb16cf0de 100644
+index 79e42ea672fbdbda374fe0454d8b3c52bb18ff4e..17b30494e2b8e0aa9ff3d15f8bde0f5cdd3c9f2b 100644
 --- a/source/cache/cache_files_decompress_windows.c
 +++ b/source/cache/cache_files_decompress_windows.c
 @@ -43,3 +43,3 @@ enum
@@ -971,7 +971,7 @@ index 329aabde7b748ccfb80937b8b608922574703841..fae0df5226c71b7e20f1b48dd3d04b3a
 +
  	*(boolean *)finished_request->overlapped.hEvent = TRUE;
 diff --git a/source/cache/physical_memory_map.c b/source/cache/physical_memory_map.c
-index 8226f5c92ca1bd460ae161ece264152682464f41..784bf22efeab02066c4ec86f2b4fc085f9707f5f 100644
+index 8226f5c92ca1bd460ae161ece264152682464f41..bc456cfb605bd00e33aa192c4b1c7aaaeb07208b 100644
 --- a/source/cache/physical_memory_map.c
 +++ b/source/cache/physical_memory_map.c
 @@ -9,2 +9,4 @@ PHYSICAL_MEMORY_MAP.C
@@ -1068,9 +1068,10 @@ index 8226f5c92ca1bd460ae161ece264152682464f41..784bf22efeab02066c4ec86f2b4fc085
 +
  void *physical_memory_get_sound_cache_base_address(
 diff --git a/source/cache/predicted_resources.c b/source/cache/predicted_resources.c
+index b6b42aa2e6e5964b9dff6ca263326b9359b702ba..1949b08ad1cd45a6dd6aae6914bd4fad4bf9a281 100644
 --- a/source/cache/predicted_resources.c
 +++ b/source/cache/predicted_resources.c
-@@ -19,2 +19,3 @@
+@@ -19,2 +19,3 @@ PREDICTED_RESOURCES.C
  #include "particle_definitions.h"
 +#include "port/system/port.h"
  
@@ -1166,7 +1167,7 @@ index a23d257cc0a46bc5eafcac5e90fad6e8d629f776..6e20d92334d59fededfa72383cec1895
 +		port_wait_note(WAIT_LOG_STABBED, wait_log, sound->samples.size, sound->cache_tag_index);
  		sound_cache_last_blown_time = system_milliseconds();
 diff --git a/source/cache/xbox_texture_cache.c b/source/cache/xbox_texture_cache.c
-index 3b184bb450ea8dd6ba04ccd8489b09304a1f6f9a..7a821a10718a0a10f47d0db447e0a3fc11bba681 100644
+index 3b184bb450ea8dd6ba04ccd8489b09304a1f6f9a..6cb002260668ecfa29d674d03852c912c6101949 100644
 --- a/source/cache/xbox_texture_cache.c
 +++ b/source/cache/xbox_texture_cache.c
 @@ -34,3 +34,6 @@ enum

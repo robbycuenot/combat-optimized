@@ -23,7 +23,7 @@ index f4fd8367a21f48893461dfd139a7c11d64292c38..177ba568946a198f3334252d306110b9
 +		__builtin_prefetch((byte *)header+data->size*3);	/* six places are looked at for each new thing, each in memory of its own */
  		if (!header->identifier)
 diff --git a/source/memory/lruv_cache.c b/source/memory/lruv_cache.c
-index e7c9b621abb992dcb37f47587fc2c18e6a0f3f78..bdb5b27ec760d5fb379a221bccb8ee18fbc50ca1 100644
+index e7c9b621abb992dcb37f47587fc2c18e6a0f3f78..8b53838f857217844dca9c3c12141dd76e35afc5 100644
 --- a/source/memory/lruv_cache.c
 +++ b/source/memory/lruv_cache.c
 @@ -8,2 +8,5 @@ LRUV_CACHE.C
