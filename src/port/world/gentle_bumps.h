@@ -24,9 +24,22 @@ static void const *mirror_dots(struct bitmap_data const *b, long *dots)
 }
 /* the error in hundredths of a step of 255: that of the worst hundredth of the dots, or four times that of the average dot if that is more */
 static unsigned char slopes[PIXEL8_MAXIMUM_COLORS];		/* in degrees */
+static __attribute__((noinline)) void port_mirror_slopes(void)
+{
+	static boolean ready; long i;
+
+	if (!ready)
+	{
+		for (i = 0; i < PIXEL8_MAXIMUM_COLORS; i++)
+		{
+			pixel32 v = global_vector_palette[i]; float x = (float)(int)(v >> 16 & 255) - 127.5f, y = (float)(int)(v >> 8 & 255) - 127.5f, z = (float)(int)(v & 255) - 127.5f;
+			slopes[i] = (unsigned char)(z > 0.f ? (int)(arctangent(square_root(x * x + y * y), z) * 57.29578f + .5f) : 90);
+		}
+		ready = TRUE;
+	}
+}
 static int port_mirror_error(struct shader_environment const *shader, short permutation)
 {
-	static boolean ready;
 	struct mirror_kept *m = &port_mirrors_kept[((unsigned long)shader >> 4) % MIRRORS_KEPT];
 	struct bitmap_data const *b = mirror_bitmap(shader->environment.diffuse.bump_map.index, permutation), *p = mirror_bitmap(shader->environment.reflection.map.index, permutation);
 	unsigned short count[91]; long i, k, n, step, sum; float change, bright, c, square, most;
@@ -37,15 +50,7 @@ static int port_mirror_error(struct shader_environment const *shader, short perm
 	{
 		m->shader = shader; m->bump = b; m->offset = b->pixels_offset; m->picture = p->pixels_offset; m->slope = -b->format; m->change = -p->format * 100; return m->error = MIRROR_UNKNOWN;
 	}
-	if (!ready)
-	{
-		for (i = 0; i < PIXEL8_MAXIMUM_COLORS; i++)
-		{
-			pixel32 v = global_vector_palette[i]; float x = (float)(int)(v >> 16 & 255) - 127.5f, y = (float)(int)(v >> 8 & 255) - 127.5f, z = (float)(int)(v & 255) - 127.5f;
-			slopes[i] = (unsigned char)(z > 0.f ? (int)(arctangent(square_root(x * x + y * y), z) * 57.29578f + .5f) : 90);
-		}
-		ready = TRUE;
-	}
+	port_mirror_slopes();
 	{
 		unsigned long const *from = mirror_dots(b, &n);
 		if (!from || (n >>= 2) < 1) return MIRROR_UNKNOWN;
@@ -151,4 +156,43 @@ boolean port_mirror_ways(struct shader const *any, short permutation, int *near_
 	*level += m->smaller;
 	size[0] = shader->environment.diffuse.runtime_bump_map_scale.i * (float)b->width; size[1] = shader->environment.diffuse.runtime_bump_map_scale.j * (float)b->height;
 	return TRUE;
+}
+
+/* option light_parts: the steepest dot of a wall's bump map in degrees, 0 without one, 90 if it is not known (yet) or no use. mostly: what 95 of 100 dots stay under. Texture memory is slow to read, so
+   the dots of the largest level are looked at a few thousand in a picture; a steep one ends that */
+#ifdef LAMP_TEST		/* offline: known at once */
+#define LAMP_EACH 60000
+#else
+#define LAMP_EACH 1024
+#endif
+__attribute__((noinline)) int port_wall_slope(struct shader const *any, short permutation, boolean mostly)
+{
+	enum { KEPT = 128, EACH = LAMP_EACH, SAMPLES = 512, STEEP = 24 }; static struct { struct bitmap_data const *bump; long offset; unsigned short at; unsigned char most, usual; } kept[KEPT], *m; static long scene;
+	struct shader_environment const *shader; struct bitmap_data const *b; unsigned long const *from; long dots, i, end;
+
+	if (any->base.type != _shader_type_environment) return 90;
+	shader = shader_environment_get(any);
+	if (shader->environment.diffuse.bump_map.index == NONE) return 0;
+	b = mirror_bitmap(shader->environment.diffuse.bump_map.index, permutation);
+	if (!b || b->format != _bitmap_format_p8_bump) return 90;
+	m = &kept[((unsigned long)b >> 4) % KEPT];
+	if (m->bump == b && m->offset == b->pixels_offset && (mostly || m->most >= STEEP || m->at == 0xffff)) return mostly ? m->usual : m->most >= STEEP ? 90 : m->most;
+#ifndef LAMP_TEST
+	if (scene == render.scene_index) return 90;		/* one look in a picture */
+#endif
+	port_mirror_slopes();
+	if (!(from = mirror_dots(b, &dots)) || (dots >>= 2) < 1) return 90;
+	scene = render.scene_index;
+	if (m->bump != b || m->offset != b->pixels_offset)
+	{
+		unsigned short count[91]; long step = dots > SAMPLES ? dots / SAMPLES : 1, sum = 0, k;
+		memset(count, 0, sizeof count); m->bump = b; m->offset = b->pixels_offset; m->at = 0; m->most = 0;
+		for (i = k = 0; i < dots && k < SAMPLES; i += step, k++) { unsigned long four = from[i + (k * 7) % step]; int c; for (c = 0; c < 4; c++, four >>= 8) { count[slopes[four & 255]]++; sum++; } }
+		for (i = 90, k = 0; i > 0 && (k += count[i]) * 20 <= sum; i--);
+		m->usual = (unsigned char)i;
+		return mostly ? i : 90;
+	}
+	for (i = m->at * EACH, end = MIN(i + EACH, dots); i < end; i++) { unsigned long four = from[i]; int c; for (c = 0; c < 4; c++, four >>= 8) if (slopes[four & 255] > m->most) m->most = slopes[four & 255]; }
+	m->at = end == dots ? 0xffff : m->at + 1;
+	return m->most >= STEEP || m->at != 0xffff ? 90 : m->most;
 }

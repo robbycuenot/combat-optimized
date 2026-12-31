@@ -401,16 +401,23 @@ static void smoke_surface(float const *const *p, int solid)
 	for (i = 0; i < 3; i++) { _mm_storeu_ps(l, v[i]); t[i][0] = l[0]; t[i][1] = l[1]; t[i][2] = l[2]; }
 	smoke_triangle(t, solid);
 }
+/* Sprites at the eye: what matters is a tiny piece of the world, but every large box that the plane through the eye cuts seems to, and there may be too many surfaces in them. How far the box is from the eye itself */
+static __attribute__((noinline)) int smoke_box_far(float const *b, float reach)
+{
+	real_point3d const *p = &render.camera.position; float const x = MAX(MAX(b[0] - p->x, p->x - b[1]), 0.f), y = MAX(MAX(b[2] - p->y, p->y - b[3]), 0.f), z = MAX(MAX(b[4] - p->z, p->z - b[5]), 0.f);
+	return x * x + y * y + z * z > reach * reach;
+}
 static int smoke_level(void)
 {
 	static unsigned short list[SMOKE_SURFACES + 16]; enum { AHEAD = 6 }; float const *corner[8][3]; int solid[8]; unsigned short const (*surfaces)[3]; long base = 0;
-	struct structure_bsp *bsp = global_structure_bsp_get(); unsigned short const *flags = (unsigned short const *)render.environment_surface_flags; int c, count = 0, i, k = 0; long last[64]; short near_clusters[MAXIMUM_CLUSTERS_PER_STRUCTURE], near_count; struct render_frustum const *f = &render.frustum;
+	struct structure_bsp *bsp = global_structure_bsp_get(); unsigned short const *flags = (unsigned short const *)render.environment_surface_flags; int c, count = 0, i, k = 0; long last[64]; short near_clusters[MAXIMUM_CLUSTERS_PER_STRUCTURE], near_count; struct render_frustum const *f = &render.frustum; float round;
 	struct smoke_material const *material = smoke_materials;
 
 	if (!smoke_materials_get(bsp) || bsp->render_unused[0] != 'pakd' || bsp->surfaces.count > 0x10000) return 0;		/* the lists as structure_visibility.c packs them: number of 16 surfaces << 16 | which of them */
 	memset(last, NONE, sizeof last);
 	/* what is seen and near lies in clusters that can be reached through openings as near (structure_visibility_build_surfaces relies on the same) */
-	near_count = render.cluster_index == NONE ? NONE : structure_clusters_in_sphere((short)render.cluster_index, &render.camera.position, smoke_reach * 1.05f * sqrtf(1.f + 1.f / (f->projection_matrix[0][0] * f->projection_matrix[0][0]) + 1.f / (f->projection_matrix[1][1] * f->projection_matrix[1][1])), MAXIMUM_CLUSTERS_PER_STRUCTURE, near_clusters);
+	round = smoke_reach * 1.05f * sqrtf(1.f + 1.f / (f->projection_matrix[0][0] * f->projection_matrix[0][0]) + 1.f / (f->projection_matrix[1][1] * f->projection_matrix[1][1]));
+	near_count = render.cluster_index == NONE ? NONE : structure_clusters_in_sphere((short)render.cluster_index, &render.camera.position, round, MAXIMUM_CLUSTERS_PER_STRUCTURE, near_clusters);
 	for (c = 0; c < (near_count == NONE ? render.rendered_cluster_count : near_count); c++)
 	{
 		int index = near_count == NONE ? rendered_cluster_get(c)->cluster_index : near_clusters[c]; struct structure_cluster const *cluster = (struct structure_cluster const *)bsp->clusters.address + index;
@@ -429,6 +436,7 @@ static int smoke_level(void)
 				_mm_add_ps(_mm_add_ps(_mm_mul_ps(smoke_want.a[0], hx), _mm_mul_ps(smoke_want.a[1], hy)), _mm_mul_ps(smoke_want.a[2], hz)),
 				_mm_add_ps(_mm_add_ps(_mm_mul_ps(smoke_want.n[0], mx), _mm_mul_ps(smoke_want.n[1], my)), _mm_add_ps(_mm_mul_ps(smoke_want.n[2], mz), smoke_want.n[3])),
 				_mm_add_ps(_mm_add_ps(_mm_mul_ps(smoke_want.b[0], hx), _mm_mul_ps(smoke_want.b[1], hy)), _mm_mul_ps(smoke_want.b[2], hz)))) continue;
+			if (port_opt[O_smoke_at_eye] && smoke_box_far(b, round)) continue;
 			smoke_said[2]++;
 			for (e = (unsigned long const *)s->surface_indices.address, stop = e + *(long const *)&s->surface_indices.definition; e < stop; e++)
 			{
@@ -464,6 +472,7 @@ static int smoke_level(void)
 	}
 	return 1;
 }
+static int smoke_all;		/* how much there was the last time it was looked at closely */
 static int smoke_rest, smoke_saved, smoke_tried;		/* pictures to leave out; squares of sprites that needed no depth in this picture, about */
 static void smoke_look(void)
 {
@@ -487,7 +496,12 @@ static void smoke_look(void)
 		}
 		if (all < SMOKE_WORTH) return;
 #ifndef SMOKE_AT_ONCE
-		if (smoke_rest) { smoke_rest--; return; }		/* the last time it brought nothing: not in every picture then */
+		if (smoke_rest)		/* the last time it brought nothing: not in every picture then. But at once when much more has come: somebody fires next to the eye */
+		{
+			smoke_rest--;
+			if (!port_opt[O_smoke_at_eye] || all < 2 * smoke_all + 500) return;
+		}
+		smoke_all = all;
 #endif
 		for (i = 0; i < 24 && sum * 100 < all * SMOKE_FAR; i++) sum += bin[i];
 		for (n = 0; n < smoke_count; n++) if (smoke_sprites[n].w < i && smoke_sprites[n].pixel >= 0) far_w = MAX(far_w, smoke_sprites[n].w);

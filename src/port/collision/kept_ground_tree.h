@@ -30,6 +30,9 @@
 #ifndef NEARBY_MARGIN
 #define NEARBY_MARGIN .35f
 #endif
+#ifndef CROWD_GROUND
+#define CROWD_GROUND (port_opt[O_crowd_ground] && LEAN_GROUND)
+#endif
 /* a small tree lies in the order it is walked: a plane, what is behind it, what is before it; a leaf, its entries. A place in it is counted in units of 4 bytes from its start: >= 0 a plane, ~ a leaf, NEARBY_SOLID.
    At its start is one open leaf without entries, for all such leaves of the first cluster */
 enum { NEARBY_PLACES = 32, NEARBY_WORDS = 384, NEARBY_SOLID = 0x7fff };
@@ -51,7 +54,10 @@ struct nearby_entry { float i, j, k, d; long root; short node, back; };         
 #define NEARBY_ENTRY_BACK(e) (lean ? (e)->root >> 10 & 1 : (e)->back)
 #define NEARBY_ENTRY_NEXT(e) ((struct nearby_entry const *)((char const *)(e) + NEARBY_ENTRY_SIZE))
 struct nearby_place { float x, y, z, reach; long key; unsigned long level; long time; short used, root; short size; byte bad, several; };
-static struct nearby_place nearby_places[NEARBY_PLACES] __attribute__((aligned(32))); static unsigned long nearby_words[NEARBY_PLACES][NEARBY_WORDS] __attribute__((aligned(32))); static byte nearby_place_of[256]; static short nearby_clock;
+/* the places with their answers (kept_ground_answers.h), or those of crowd_ground.h */
+static byte ground_room[64 * 224] __attribute__((aligned(32)));
+#define nearby_places ((struct nearby_place *)ground_room)
+static unsigned long nearby_words[NEARBY_PLACES][NEARBY_WORDS] __attribute__((aligned(32))); static byte nearby_place_of[256]; static short nearby_clock;
 struct nearby_making { struct nearby_place *p; struct test_sphere_data *data; struct structure_leaf const *cluster; unsigned long *base; long seen, first, at, room; long stack[MAXIMUM_BSP3D_DEPTH]; short node[MAXIMUM_BSP3D_DEPTH]; };
 enum { NEARBY_LONGEST = 1023, NEARBY_ROWS = 64 };
 static struct { short place, start; } nearby_rows[NEARBY_ROWS]; static int nearby_row_count, nearby_end, nearby_form; static short nearby_start[NEARBY_PLACES]; static unsigned long nearby_rows_level;		/* lean: the trees in the order they lie in */
@@ -351,9 +357,9 @@ static __attribute__((noinline)) int nearby_open(unsigned long child, float x, f
 #ifndef NEARBY_AHEAD
 #define NEARBY_AHEAD _mm_prefetch((char const *)(base + child) + 320, _MM_HINT_T0);
 #endif
-static __forceinline void nearby_walk(struct nearby_place const *p, struct test_sphere_data *data, int const lean)
+static __forceinline void nearby_walk(struct nearby_place const *p, unsigned long const *base, struct test_sphere_data *data, int const lean)
 {
-	short later[MAXIMUM_BSP3D_DEPTH + 1]; int top = 0, child = p->root; float const x = data->center->x, y = data->center->y, z = data->center->z, radius = data->radius; unsigned long const *base = NEARBY_BASE(p); long tested[8]; int tests = 0; short clusters[MAXIMUM_COLLISION_LEAVES_PER_TEST + 1];
+	short later[MAXIMUM_BSP3D_DEPTH + 1]; int top = 0, child = p->root; float const x = data->center->x, y = data->center->y, z = data->center->z, radius = data->radius; long tested[8]; int tests = 0; short clusters[MAXIMUM_COLLISION_LEAVES_PER_TEST + 1];
 
 	for (;;)
 	{
@@ -411,6 +417,7 @@ static __forceinline void nearby_walk(struct nearby_place const *p, struct test_
 	}
 }
 #include "port/collision/kept_ground_answers.h"
+#include "port/collision/crowd_ground.h"
 /* as collision_bsp_test_sphere with the level, but result->leaf_indices holds only the first leaf of each cluster. key: who asks (a biped), or NONE */
 boolean nearby_ground_test(struct collision_bsp const *bsp, short breakable_surface_count, byte const *breakable_surface_flags, real_point3d const *center, real radius, long key, struct collision_bsp_test_sphere_result *result)
 {
@@ -418,6 +425,7 @@ boolean nearby_ground_test(struct collision_bsp const *bsp, short breakable_surf
 
 	if (!NEARBY_GROUND || key == NONE || bsp != global_collision_bsp || !(FAST_WALK && FAST_WALK_TABLE && port_tree_use(bsp)) || !port_opt[O_surface_spheres])
 		return collision_bsp_test_sphere(bsp, breakable_surface_count, breakable_surface_flags, center, radius, result);
+	if (CROWD_GROUND || nearby_form == CROWD_FORM) return crowd_ground_test(bsp, breakable_surface_count, breakable_surface_flags, center, radius, key, result);
 	p = &nearby_places[nearby_place_of[key & 255]]; now = game_time_get();
 	if (p->key != key)
 	{
@@ -438,8 +446,8 @@ boolean nearby_ground_test(struct collision_bsp const *bsp, short breakable_surf
 		result->leaf_count = *(long const volatile *)w; for (w += 32; w < end; w += 32) _mm_prefetch(w, _MM_HINT_T0);
 	}
 	result->leaf_count = 0; result->surface_count = 0; result->edge_count = 0; result->vertex_count = 0;
-	if (LEAN_GROUND) nearby_walk(p, &data, 1); else nearby_walk(p, &data, 0);
-	if (KEPT_GROUND & 1) kept_ground_keep(&kept_ground_keeps[p - nearby_places], p, key, &data);
+	if (LEAN_GROUND) nearby_walk(p, NEARBY_BASE(p), &data, 1); else nearby_walk(p, NEARBY_BASE(p), &data, 0);
+	if (KEPT_GROUND & 1) kept_ground_keep(&kept_ground_keeps[p - nearby_places], p, NEARBY_BASE(p), key, &data);
 known:
 #ifdef NEARBY_CHECK
 	{

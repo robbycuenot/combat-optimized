@@ -1,6 +1,6 @@
 /* Light and shadow passes draw whole triangles of the level, of which only the part inside a box changes any pixel (outside it the alpha test
    rejects them). Tell the graphics chip the rectangle around that box, so that it does not shade the rest. Included by rasterizer_xbox.c. */
-static int port_clipped; int lamp_ready; float lamp_rect[4];		/* lamp_ready: port_left and lamp_rect hold the shape of the light or shadow that comes next (light_triangles.h); 2: may be cut into slices */
+static int port_clipped; static long port_light_place[4]; int lamp_ready; float lamp_rect[4];		/* lamp_ready: port_left and lamp_rect hold the shape of the light or shadow that comes next (light_triangles.h); 2: may be cut into slices */
 /* Film scenes have black bars at the top and the bottom, drawn last. What lies under them need not be drawn, except at the very sides: the bars leave the
    picture's last column free. So there are three rectangles: between the bars, and a strip at either side. port_band: first and last line between the bars */
 static long port_band[2]; int port_band_on;
@@ -173,10 +173,44 @@ void port_box_clip(real_point3d const *centre, real_vector3d const *a, real_vect
 	q[0] = PORT_PIN((x0 + 1.f) * .5f * w - 2.f, w); q[2] = PORT_PIN((x1 + 1.f) * .5f * w + 3.f, w);
 	q[1] = PORT_PIN((1.f - y1) * .5f * h - 2.f, h); q[3] = PORT_PIN((1.f - y0) * .5f * h + 3.f, h);
 	if (q[0] > q[2] || q[1] > q[3]) { any = 0; q[0] = q[1] = q[2] = q[3] = 0; }		/* the shape lies beside the box: nothing. Never send the chip a rectangle that ends before it begins */
+	port_light_place[0] = q[0] + own[0]; port_light_place[1] = q[1] + own[1]; port_light_place[2] = q[2] + own[0]; port_light_place[3] = q[3] + own[1];
 	if (!port_clipped && !q[0] && !q[1] && q[2] == w - 1 && q[3] == h - 1) return;
 	if (whole && (ready ? ready == 2 : port_opt[O_tight_light_rectangles] >= 2) && any && port_window_slices(q, w, h)) { port_clipped = 2; return; }
 	if (port_clipped == 2) port_window_slices_end();
 	port_window_clip(q[0] + own[0], q[1] + own[1], q[2] + own[0], q[3] + own[1]); port_clipped = 1;
+}
+/* option light_parts: smaller rectangles inside the light's for one material. NULL: the light's again */
+static int port_part_many;
+static int port_part_place(float const *rect, long *q)
+{
+	long const *a = port_light_place; long w = PORT_OUT_W >> port_block, h = PORT_OUT_H >> port_block;
+
+	q[0] = MAX(a[0], PORT_PIN((rect[0] + 1.f) * .5f * w - 2.f, w)); q[2] = MIN(a[2], PORT_PIN((rect[2] + 1.f) * .5f * w + 3.f, w));
+	q[1] = MAX(a[1], PORT_PIN((1.f - rect[3]) * .5f * h - 2.f, h)); q[3] = MIN(a[3], PORT_PIN((1.f - rect[1]) * .5f * h + 3.f, h));
+	if (q[0] <= q[2] && q[1] <= q[3]) return 1;
+	q[0] = q[1] = q[2] = q[3] = 0; return 0;
+}
+__attribute__((noinline)) void port_part_clip(float (*rect)[4], int count)
+{
+	long q[8][4]; int i, j, n = 0;
+
+	if (port_clipped == 2) return;
+	if (!rect) memcpy(q[0], port_light_place, sizeof q[0]);
+	else for (i = 0; i < count; i++) n += port_part_place(rect[i], q[n]);
+	if (port_band_on) for (i = 1; i < n; i++) for (j = 0; j < 4; j++) q[0][j] = j < 2 ? MIN(q[0][j], q[i][j]) : MAX(q[0][j], q[i][j]);
+	if (n > 1 && !port_band_on)
+	{
+		unsigned long *d = *(unsigned long **)0x192390, *p = ((unsigned long *(__stdcall *)(void *))0x188660)(d);
+		*p++ = 0x2002c0; for (i = 0; i < 8; i++) *p++ = i < n ? q[i][0] | q[i][2] << 16 : 0;
+		*p++ = 0x2002e0; for (i = 0; i < 8; i++) *p++ = i < n ? q[i][1] | q[i][3] << 16 : 0;
+		*d = (unsigned long)p; port_part_many = 1;
+	}
+	else
+	{
+		if (port_part_many) { port_window_slices_end(); port_part_many = 0; }
+		port_window_clip(q[0][0], q[0][1], q[0][2], q[0][3]);
+	}
+	port_clipped = 1;
 }
 void port_box_clip_end(void)
 {

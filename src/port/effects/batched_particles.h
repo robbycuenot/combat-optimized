@@ -27,7 +27,7 @@ void smoke_particles(struct build_sprite_data *data, struct particle_definition 
 	real const m00 = f->projection_matrix[0][0], m11 = f->projection_matrix[1][1], m20 = f->projection_matrix[2][0], m21 = f->projection_matrix[2][1];
 	__m128 const project = _mm_setr_ps(m00, m11, m00, m11), skew = _mm_setr_ps(m20, m21, m20, m21), one = _mm_set1_ps(1.f), minus_one = _mm_set1_ps(-1.f), least_of = PORT_SPLAT(global_null_rectangle3d->x0), most_of = PORT_SPLAT(global_null_rectangle3d->x1);
 	boolean const alpha_blend = shader && shader->effect.framebuffer_blend_function == _shader_framebuffer_blend_function_alpha_blend, no_second = shader && shader->effect.secondary_map.index == NONE;
-	boolean const fade_alone = shader && !alpha_blend && !TEST_FLAG(shader->effect.flags, _shader_effect_uses_nonlinear_tint_bit), trims = port_opt[O_trimmed_sprites] && alpha_blend && no_second, outlines = port_opt[O_sprite_outlines] != 0, empties = port_opt[O_test_faded_sprites] != 0;
+	boolean const fade_alone = shader && !alpha_blend && !TEST_FLAG(shader->effect.flags, _shader_effect_uses_nonlinear_tint_bit), trims = port_opt[O_trimmed_sprites] && (alpha_blend || (shader && port_trims_black(shader))) && no_second, outlines = port_opt[O_sprite_outlines] != 0, empties = port_opt[O_test_faded_sprites] != 0 && alpha_blend;
 	boolean const leaves_out = port_opt[O_sprites_out_of_view] && !TEST_FLAG(data->flags, _build_sprites_first_person_bit), unseen = leaves_out && port_usual_projection(), faded_out = leaves_out && rasterizer_debug_options.draw_environment_fog && alpha_blend && no_second, records_depth = smoke_wanted(data), records_cloud = !records_depth && cloud_wanted(data);
 	long known_bitmap = NONE, group_index = NONE; struct bitmap_data *bitmap = NULL; struct build_sprite_group *group = NULL; real width = 0.f; boolean power_of_two = FALSE;
 	real total = *total_radius; short rendered = *rendered_count;
@@ -93,7 +93,7 @@ void smoke_particles(struct build_sprite_data *data, struct particle_definition 
 		unscaled = scale; scale = width * scale; if (!power_of_two) unscaled = scale / width;
 
 		/* the empty borders are found out a few in every picture: in the same order as ever, or some sprites would be cut later than before (a difference of 1 in some pixels) */
-		if (trims && unscaled * screen_i > -1.4f * z) { real_rectangle2d box; port_trim_known(bitmap, sprite, &box); }
+		if (trims && unscaled * screen_i > -1.4f * z) { real_rectangle2d box; port_trim_known(bitmap, sprite, &box, !alpha_blend); }
 		if (z >= 0.f && unseen) { coverage = 0.f; quads = 0; }		/* behind the eye */
 		else
 		{
@@ -119,7 +119,7 @@ void smoke_particles(struct build_sprite_data *data, struct particle_definition 
 			if (coverage <= 0.f && unseen) quads = 0;
 			else
 			{
-				trimmed = trims && unscaled * screen_i > -1.4f * z && port_trim_known(bitmap, sprite, &box);
+				trimmed = trims && unscaled * screen_i > -1.4f * z && port_trim_known(bitmap, sprite, &box, !alpha_blend);
 				color_pixel = port_color(&particle->color, &color_alpha);
 				alpha = fade_alone ? (byte)(fade * UNSIGNED_CHAR_MAX) : (byte)(color_alpha * fade);
 				if (trimmed && !alpha && empties) { box.x1 = box.x0; box.y1 = box.y0; }
@@ -163,7 +163,7 @@ void smoke_particles(struct build_sprite_data *data, struct particle_definition 
 						real pixel = unscaled * screen_i * PORT_OUT_H / (-480.f * z);
 
 						if (!records_depth && !(pixel >= port_opt[O_cloud_layers] % 100)) pixel = -1.f;
-						smoke_record(group->vertex_buffer_index, group->sprite_count, quads, pixel, _mm_shuffle_ps(low, zz, _MM_SHUFFLE(0, 0, 1, 0)), zz, sides);
+						smoke_record(group->vertex_buffer_index, group->sprite_count, quads, records_depth, pixel, _mm_shuffle_ps(low, zz, _MM_SHUFFLE(0, 0, 1, 0)), zz, sides);
 					}
 				}
 			}

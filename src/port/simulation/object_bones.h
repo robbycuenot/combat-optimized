@@ -62,9 +62,27 @@ extern int port_tags_changed;                      /* counts maps loaded and lef
 enum { OBJECTS_ORDERS = 32 };
 struct objects_order { struct model const *model; int tags; int count; struct { byte node, parent; } bone[MAXIMUM_NODES_PER_MODEL]; };
 static struct objects_order objects_orders[OBJECTS_ORDERS];
+/* where the order of this model is, or where it is to be written: its place by address, and with O_many_bodies the next free one if another model has that place. Which model has which place stands by itself:
+   the orders are 140 bytes each */
+static __attribute__((noinline)) struct objects_order *objects_order_at(struct model const *model)
+{
+	static struct model const *placed[OBJECTS_ORDERS]; static int placed_tags;
+	unsigned long const k = (unsigned long)model, first = (k >> 2 ^ k >> 7 ^ k >> 12) & (OBJECTS_ORDERS - 1); int i;
+
+	if (!(port_opt[O_many_bodies] & 1)) return &objects_orders[first];
+	if (placed_tags != port_tags_changed) { memset(placed, 0, sizeof placed); placed_tags = port_tags_changed; }
+	for (i = 0; i < OBJECTS_ORDERS; i++)
+	{
+		int const at = (first + i) & (OBJECTS_ORDERS - 1);
+
+		if (!placed[at]) placed[at] = model;
+		if (placed[at] == model) return &objects_orders[at];
+	}
+	return &objects_orders[first];
+}
 static struct objects_order const *objects_order_get(struct model const *model)
 {
-	unsigned long k = (unsigned long)model; struct objects_order *o = &objects_orders[(k >> 2 ^ k >> 7 ^ k >> 12) & (OBJECTS_ORDERS - 1)];
+	struct objects_order *o = objects_order_at(model);
 	if (o->model != model || o->tags != port_tags_changed)
 	{
 		int i = 0, n = 1; struct model_node const *nodes = (struct model_node const *)model->nodes.address;

@@ -25,8 +25,10 @@ static void lamp_words_forget(boolean all)
 	lamp_lists.words = (struct lamp_word *)(surface_runs + lamp_lists.runs); lamp_lists.end = (struct lamp_balls *)((unsigned long)(render.environment_surface_indices + MAXIMUM_RENDERED_ENVIRONMENT_SURFACES) & ~15ul);
 	lamp_lists.count = lamp_lists.used = 0; lamp_lists.way = 0.f; lamp_lists.tight = !all;
 }
+static void light_words_begin(void);
 static void lamp_words_begin(void)		/* the runs of a view have been made. Did they need more room than was left to them? */
 {
+	light_words_begin();
 	if (surface_run_count == NONE) lamp_lists.runs = 0;		/* everything was written over */
 	else if (surface_run_count > lamp_lists.runs && lamp_lists.runs) lamp_lists.runs = 0;
 }
@@ -269,15 +271,30 @@ static __attribute__((noinline)) long lamp_lit_words(struct lamp_job const *job,
 	lamp_ready = left != 0;		/* never slices: only some of the triangles were cut, so their shape is not known */
 	return left;
 }
+#include "port/world/quick_lists.h"
 #if !LAMP_OFFCHECK
 /* the list for a light, in place of structure_visibility_build_surfaces and lamp_lit_list. FALSE: this light is left to them */
+static __attribute__((noinline)) boolean light_words_list(struct lamp_job const *job, long *surfaces, long *count, real_point3d const *centre, real radius, short cluster_count, short const *clusters)
+{
+	float eye[3]; long halves; int i;
+
+	for (i = 0; i < 3; i++) eye[i] = job->eye[i] + job->light[i];
+	if (!light_words_ready(eye)) return FALSE;
+	lamp_gather_halves = ~0ul; halves = structure_visibility_build_surfaces(surfaces, MAXIMUM_RENDERED_SURFACES_PER_POINT_LIGHT, centre, radius, NULL, 0, NULL, cluster_count, clusters); lamp_gather_halves = 0;
+	*count = light_lit_words(job, surfaces, halves, MAXIMUM_RENDERED_SURFACES_PER_POINT_LIGHT);
+	return TRUE;
+}
 static __attribute__((noinline)) boolean lamp_words_list(long light, boolean specular, long *surfaces, long *count, real_point3d const *centre, real radius, short cluster_count, short const *clusters)
 {
 	struct lamp_job job; long halves;
 
-	if (!(port_opt[O_light_lists] & (specular ? 2 : 1)) || port_light_marking || !lamp_light_job(light, specular, 0, &job) || !lamp_words_ready(&job)) return FALSE;
+	if (!(port_opt[O_light_lists] & (specular ? 2 : 1)) || port_light_marking || !lamp_light_job(light, specular, 0, &job)) return FALSE;
+	if (port_opt[O_quick_lists]) return light_words_list(&job, surfaces, count, centre, radius, cluster_count, clusters);
+	light_words.runs = 0;
+	if (!lamp_words_ready(&job)) return FALSE;
 	lamp_gather_halves = ~0ul; halves = structure_visibility_build_surfaces(surfaces, MAXIMUM_RENDERED_SURFACES_PER_POINT_LIGHT, centre, radius, NULL, 0, NULL, cluster_count, clusters); lamp_gather_halves = 0;
 	*count = lamp_lit_words(&job, surfaces, halves, MAXIMUM_RENDERED_SURFACES_PER_POINT_LIGHT);
+	if (port_opt[O_light_parts] & 1) *count = lamp_parts_make(&job, surfaces, *count);
 	return TRUE;
 }
 #endif

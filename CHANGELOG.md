@@ -2,6 +2,15 @@
 
 Releases are numbered 0.x.0 while this is being tested; x is the number of the build. The game shows this number under SETTINGS, ABOUT; up to 0.83.1 it showed r83 for 0.83.0. A release that only repairs one counts up the last number (r83.1 is 0.83.1). 0.83.0 is described in comparison with the original game. Details and measurements are in [docs/overview.md](docs/overview.md).
 
+## 0.96.0 (test release)
+
+### Faster
+
+- Smoke right in front of the camera: smoke that is too close to be seen is no longer drawn. In moments with smoke at the camera this took 7 to 20 ms per frame off the graphics chip at 720P. In a captured picture dots differ by at most 5 of 255 steps
+- Crowds: enemies, bodies on the ground and lines of sight take less work for the processor. The game goes by the same rules
+- Lists for lights, shadows and the order of walls are made with less work
+- Over 53 staged fights at 720P (graphics chip at 266 MHz) the processor needs 16.1 ms per frame, before 17.5. The graphics chip went from 33.4 to 32.3 ms and the frame rate from 33.2 to 34.0 per second; both are close to what two measurements of the same program differ by
+
 ## 0.95.0 (test release)
 
 ### Faster

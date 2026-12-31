@@ -32,7 +32,9 @@ int port_pose_applied; /* packed_spheres.h asks */
 static byte port_pose_store[2][PORT_POSE_BYTES] __attribute__((aligned(64)));
 static int port_pose_top, port_pose_places;
 static long port_pose_time;
-enum { PORT_POSE_SAVED = 1, PORT_POSE_STILL = 2 }; /* the other half holds the present pose; this half does (it did not move) */
+/* the other half holds the present pose; this half does (it did not move); this half is meant to, but the bones are still only in the object: they were
+   not written since the step began, and whoever does it copies them first (O_late_poses) */
+enum { PORT_POSE_SAVED = 1, PORT_POSE_STILL = 2, PORT_POSE_LATE = 4 };
 typedef float port_v4 __attribute__((vector_size(16)));
 typedef float port_u4 __attribute__((vector_size(16), aligned(4), may_alias));
 /* copies past the small cache instead of through it: the poses of a step are as large as the whole second-level cache. Always 64-byte
@@ -77,11 +79,6 @@ static int port_same_bytes(void const *a, void const *b, int size)
 		if (*x++ != *y++) return 0;
 	return 1;
 }
-int port_pose_skipped;
-__attribute__((used)) int port_pose_used;
-float port_alpha = 1.f;
-
-#define PORT_HEADERS ((struct object_header_datum *)object_header_data->data)
 static __inline void port_fetch_pose(struct object_datum const *o)
 {
 	char const *c = (char const *)o;
@@ -99,6 +96,29 @@ static __inline void port_fetch_start(void const *p)
 	PORT_NEAR(c + 64);
 	PORT_NEAR(c + 96);
 }
+/* copies the bones a step is about to write over. The memory they lie in has to be fetched for the writing anyway; before the step for all objects
+   together it was fetched for the copy alone, and was gone from the caches when the objects moved */
+static __attribute__((noinline)) void port_pose_fill(unsigned long slot, struct port_pose_place *place)
+{
+	struct object_header_datum const *header = (struct object_header_datum const *)object_header_data->data + slot;
+	struct object_datum const *o = header->datum;
+	place->state = PORT_POSE_STILL;
+	if (!o || header->identifier != place->identifier) return;
+	port_fetch_start((byte const *)o + o->object.node_matrices.offset);
+	port_stream(port_pose_store[place->half] + (place->piece << 6), (byte const *)o + o->object.node_matrices.offset, place->size, 0);
+	__asm__ volatile("sfence");
+}
+static __attribute__((noinline)) void port_pose_moves(unsigned long object_index)
+{
+	struct port_pose_place *place = PORT_POSE_PLACE(object_index);
+	if (place->state == PORT_POSE_LATE) port_pose_fill(object_index & 0xffff, place);
+	place->state = 0;
+}
+int port_pose_skipped;
+__attribute__((used)) int port_pose_used;
+float port_alpha = 1.f;
+
+#define PORT_HEADERS ((struct object_header_datum *)object_header_data->data)
 #ifndef PORT_PLAYER
 char port_script[64]; /* tests: a line of script from the debug link */
 #endif
@@ -121,7 +141,7 @@ void port_before_tick(void)
 	}
 #endif
 	struct object_header_datum *header = PORT_HEADERS;
-	int i, k, n = 0, used = 0;
+	int i, k, n = 0, used = 0, late = port_opt[O_late_poses];
 	short list[MAXIMUM_OBJECTS_PER_MAP];
 	port_pose_count = 0;
 	port_alpha = 1.f;
@@ -163,7 +183,7 @@ again:
 		} u;
 		port_v4 *to;
 		if (k + 3 < n) port_fetch_pose(header[list[k + 3]].datum);
-		if (k + 1 < n && !PORT_POSE_PLACE(list[k + 1])->state)
+		if (k + 1 < n && !late && !PORT_POSE_PLACE(list[k + 1])->state)
 		{
 			o = header[list[k + 1]].datum;
 			port_fetch_start((byte *)o + o->object.node_matrices.offset);
@@ -204,9 +224,12 @@ again:
 		}
 		if (place->state & PORT_POSE_SAVED)
 			place->half ^= 1;
-		else if (!place->state)
+		else if (!place->state && !late)
 			port_stream(port_pose_store[place->half] + (place->piece << 6), (byte *)o + o->object.node_matrices.offset, size, 0);
-		place->state = PORT_POSE_STILL; /* this half holds the present pose until something places the bones again (whoever does sets 0) */
+		if (late && !place->state)
+			place->state = PORT_POSE_LATE;
+		else if (place->state != PORT_POSE_LATE)
+			place->state = PORT_POSE_STILL; /* this half holds the present pose until something places the bones again (whoever does sets 0) */
 		to = (port_v4 *)&port_held[port_pose_count];
 		port_held_applied[port_pose_count++] = 0;
 		u.h.index = ((long)header[i].identifier << 16) | i;
@@ -271,6 +294,7 @@ static int port_place_bones(int i, struct object_datum *o, int rests, float alph
 	float dx, dy, dz;
 	port_v4 t = { alpha, alpha, alpha, alpha };
 	int k;
+	if (place->state == PORT_POSE_LATE) port_pose_fill(p->index & 0xffff, place);
 	a = (real_matrix4x3 *)(port_pose_store[p->half] + p->offset);
 	s = (real_matrix4x3 *)(port_pose_store[p->half ^ 1] + p->offset);
 	b = (real_matrix4x3 *)((byte *)o + o->object.node_matrices.offset);
@@ -435,7 +459,8 @@ void port_between_ticks(float alpha)
 		if (!o) continue;
 		place = PORT_POSE_PLACE(p->index);
 		same = port_same_bytes(&p->position, &o->object.position, sizeof p->position);
-		if (same && place->state == PORT_POSE_STILL) continue; /* did not move */
+		if (same && place->state & (PORT_POSE_STILL | PORT_POSE_LATE)) continue; /* did not move */
+		if (place->state == PORT_POSE_LATE) port_pose_fill(p->index & 0xffff, place);
 		wait = lazy && (p->parent == o->object.parent_object_index || !same);
 		if (same && !(wait && port_held_rests(p, o)))
 		{

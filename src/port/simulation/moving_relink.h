@@ -15,14 +15,46 @@ extern int moving_ways_sure(short const *clusters, int count, real_point3d const
 #ifndef MOVING_MOVE
 #define MOVING_MOVE 0.25f
 #endif
-enum { MOVING_CLUSTERS = 8, MOVING_NEAR = 160 };
+/* more than 160 lights in one step (some 60 characters with their weapons): each threw out the one that came next in the following step, so nothing was ever found and all the work of keeping was in vain.
+   With O_crowd_lights there are 384 places, and one that was used in this step or the last is not given away: a light that finds none is worked out without being kept */
+#ifndef CROWD_LIGHTS
+#define CROWD_LIGHTS port_opt[O_crowd_lights]
+#endif
+enum { MOVING_CLUSTERS = 8, MOVING_NEAR = 384, MOVING_NEAR_FEW = 160, MOVING_TRIES = 8 };
 /* lights: as long as one starts in the same cluster and has not moved farther than `move` from here, it reaches the same clusters (every test of the way there was looked at: moving_ways_sure) */
-static struct moving_near { long index, first; real_point3d center; float radius, move2; long cluster; } moving_near[MOVING_NEAR] __attribute__((aligned(32))); static byte moving_near_of[MAXIMUM_LIGHTS_PER_MAP]; static int moving_near_next; static long moving_loaded; static unsigned long moving_level;
+static struct moving_near { long index, first; real_point3d center; float radius, move2; long cluster; } moving_nears[MOVING_NEAR] __attribute__((aligned(32))); static unsigned short moving_near_at[MAXIMUM_LIGHTS_PER_MAP]; static byte moving_near_when[MOVING_NEAR]; static int moving_near_next; static long moving_loaded; static unsigned long moving_level;
+/* the entries before first_free are all in use, but renewing one near the start sets first_free back to there, and the next thing had to look through thousands of entries again. Remembered for each partition: up to
+   where all entries were in use after the last renewal. Holds as long as nothing was added, taken out or loaded since: every addition counts next_identifier up, everything taken out counts actual_count down */
+static struct moving_full { struct cluster_partition const *partition; long loaded, clusters, things; int first_clusters, first_things, upto; } moving_full[4]; static int moving_full_next;
+#define MOVING_STATE(a) ((long)((unsigned long)(unsigned short)(a)->next_identifier << 16 | (unsigned short)(a)->actual_count))
+static __attribute__((noinline)) int moving_full_upto(struct cluster_partition const *partition)
+{
+	struct data_array const *ca = partition->cluster_reference_data, *da = partition->data_reference_data; int i;
+
+	if (!(port_opt[O_many_bodies] & 64)) return 0;
+	for (i = 0; i < 4; i++) if (moving_full[i].partition == partition)
+	{
+		struct moving_full const *f = &moving_full[i];
+		return f->loaded == port_state_loaded && f->clusters == MOVING_STATE(ca) && f->things == MOVING_STATE(da) && f->first_clusters == ca->first_free_absolute_index && f->first_things == da->first_free_absolute_index ? f->upto : 0;
+	}
+	return 0;
+}
+static __attribute__((noinline)) void moving_full_note(struct cluster_partition const *partition, int upto)
+{
+	struct data_array const *ca = partition->cluster_reference_data, *da = partition->data_reference_data; struct moving_full *f; int i;
+
+	if (!(port_opt[O_many_bodies] & 64)) return;
+	for (i = 0; i < 4 && moving_full[i].partition != partition; i++) ;
+	if (i == 4) { i = moving_full_next; moving_full_next = (i + 1) & 3; }
+	f = &moving_full[i]; f->partition = partition; f->loaded = port_state_loaded; f->clusters = MOVING_STATE(ca); f->things = MOVING_STATE(da);
+	f->first_clusters = ca->first_free_absolute_index; f->first_things = da->first_free_absolute_index; f->upto = upto;
+}
+static void moving_full_void(void) { memset(moving_full, 0, sizeof moving_full); }		/* the lists are made new or copied */
 /* the entries of this thing are renewed in place. 0: nothing was changed, do it the long way */
 static int moving_renew(struct cluster_partition *partition, long datum_index, long *first, short const *clusters, int count)
 {
 	struct data_array *ca = partition->cluster_reference_data, *da = partition->data_reference_data; struct data_reference *cr = (struct data_reference *)ca->data, *dr = (struct data_reference *)da->data; struct objects_list *l = objects_list_of(da);
-	int at[MOVING_CLUSTERS], before[MOVING_CLUSTERS], i, last; long next = *first, one = NONE;
+	int at[MOVING_CLUSTERS], before[MOVING_CLUSTERS], i, last, upto, from_clusters, from_things; long next = *first, one = NONE;
 
 	if (!l || (unsigned)(count - 1) >= MOVING_CLUSTERS) return 0;
 	for (i = count - 1; i >= 0; i--)
@@ -42,8 +74,11 @@ static int moving_renew(struct cluster_partition *partition, long datum_index, l
 	}
 	if (next != NONE) return 0;
 	last = at[count - 1];
-	for (i = ca->first_free_absolute_index; i < last; i++) if (!cr[i].identifier) return 0;
-	for (i = da->first_free_absolute_index; i < last; i++) if (!dr[i].identifier) return 0;
+	upto = moving_full_upto(partition); from_clusters = ca->first_free_absolute_index; from_things = da->first_free_absolute_index;
+	if (from_clusters < upto) from_clusters = upto;
+	if (from_things < upto) from_things = upto;
+	for (i = from_clusters; i < last; i++) if (!cr[i].identifier) return 0;
+	for (i = from_things; i < last; i++) if (!dr[i].identifier) return 0;
 	for (i = 0; i < count; i++)
 	{
 		int a = at[i]; struct data_reference *c = &cr[a], *d = &dr[a]; long *f = &partition->cluster_first_data_references[clusters[i]];
@@ -61,6 +96,7 @@ static int moving_renew(struct cluster_partition *partition, long datum_index, l
 		d->pad = 0; *f = DATUM_INDEX_NEW(a, d->identifier);
 	}
 	*first = one; ca->first_free_absolute_index = da->first_free_absolute_index = last + 1; objects_list_last = -1;
+	i = from_clusters < from_things ? from_clusters : from_things; moving_full_note(partition, i > last + 1 ? i : last + 1);
 	return 1;
 }
 static __attribute__((noinline)) void moving_long_way(struct cluster_partition *partition, long datum_index, long *first, short const *clusters, int count)
@@ -115,19 +151,41 @@ static __attribute__((noinline)) int moving_near_new(struct moving_near *r, stru
 	r->move2 = q->cluster != NONE && count > 0 && count <= MOVING_CLUSTERS && q->radius > 0.f && moving_ways_sure(clusters, count, &q->position, q->radius, move + 0.01f) ? move * move : -move * move;
 	return count;
 }
+/* a place for a new light, or 0 */
+static __attribute__((noinline)) struct moving_near *moving_near_room(int light, byte now)
+{
+	int i;
+
+	for (i = 0; i < MOVING_TRIES; i++)
+	{
+		moving_near_next = (moving_near_next + 1) % MOVING_NEAR;
+		if (!moving_nears[moving_near_next].index || (byte)(now - moving_near_when[moving_near_next]) > 1) { moving_near_at[light] = moving_near_next; return &moving_nears[moving_near_next]; }
+	}
+	return 0;
+}
 void cluster_partition_lights(struct cluster_partition *partition, struct moving_light const *q, int n)
 {
-	struct data_reference const *cr = (struct data_reference const *)partition->cluster_reference_data->data, *dr = (struct data_reference const *)partition->data_reference_data->data; int i;
+	struct data_reference const *cr = (struct data_reference const *)partition->cluster_reference_data->data, *dr = (struct data_reference const *)partition->data_reference_data->data; int i; int const crowd = CROWD_LIGHTS; byte const now = (byte)game_time_get();
 
-	if (moving_loaded != port_state_loaded || moving_level != moving_ways_level()) { memset(moving_near, 0, sizeof moving_near); moving_loaded = port_state_loaded; moving_level = moving_ways_level(); }
+	if (moving_loaded != port_state_loaded || moving_level != moving_ways_level()) { memset(moving_nears, 0, sizeof moving_nears); moving_loaded = port_state_loaded; moving_level = moving_ways_level(); }
 	for (; n > 0; n--, q++)
 	{
 		short clusters[MAXIMUM_CLUSTERS_PER_DATUM]; int count = 0; struct moving_near *r; float moved2;
 
 		if (n > 3) __builtin_prefetch(q[3].first);
-		if (n > 2) { long next = *q[2].first; __builtin_prefetch(&moving_near[moving_near_of[DATUM_INDEX_TO_ABSOLUTE_INDEX(q[2].light_index) % MAXIMUM_LIGHTS_PER_MAP]]); if (next != NONE) { __builtin_prefetch(&cr[next & 0xffff]); __builtin_prefetch(&dr[next & 0xffff]); } }
-		i = DATUM_INDEX_TO_ABSOLUTE_INDEX(q->light_index) % MAXIMUM_LIGHTS_PER_MAP; r = &moving_near[moving_near_of[i]];
-		if (r->index != q->light_index) { moving_near_next = (moving_near_next + 1) % MOVING_NEAR; moving_near_of[i] = moving_near_next; r = &moving_near[moving_near_next]; }
+		if (n > 2) { long next = *q[2].first; __builtin_prefetch(&moving_nears[moving_near_at[DATUM_INDEX_TO_ABSOLUTE_INDEX(q[2].light_index) % MAXIMUM_LIGHTS_PER_MAP]]); if (next != NONE) { __builtin_prefetch(&cr[next & 0xffff]); __builtin_prefetch(&dr[next & 0xffff]); } }
+		i = DATUM_INDEX_TO_ABSOLUTE_INDEX(q->light_index) % MAXIMUM_LIGHTS_PER_MAP; r = &moving_nears[moving_near_at[i]];
+		if (r->index != q->light_index && crowd)
+		{
+			if (!(r = moving_near_room(i, now)))
+			{
+				count = moving_reached(q->cluster, &q->position, q->radius, clusters);
+				if (!moving_renew(partition, q->light_index, q->first, clusters, count)) moving_long_way(partition, q->light_index, q->first, clusters, count);
+				continue;
+			}
+		}
+		else if (r->index != q->light_index) { moving_near_next = (moving_near_next + 1) % MOVING_NEAR_FEW; moving_near_at[i] = moving_near_next; r = &moving_nears[moving_near_next]; }
+		moving_near_when[r - moving_nears] = now;
 		if (r->index == q->light_index && r->first == *q->first && r->cluster == q->cluster && r->radius == q->radius && (moved2 = distance_squared3d(&q->position, &r->center)) < fabs(r->move2))
 		{
 			if (r->move2 > 0.f)
@@ -144,6 +202,18 @@ void cluster_partition_lights(struct cluster_partition *partition, struct moving
 		if (!moving_renew(partition, q->light_index, q->first, clusters, count)) moving_long_way(partition, q->light_index, q->first, clusters, count);
 		r->first = *q->first;
 	}
+}
+/* cluster_partition_disconnect and cluster_partition_reconnect for an object that has moved (object_relink.h). 1: renewed in place */
+__attribute__((noinline)) int cluster_partition_move(struct cluster_partition *partition, long datum_index, long *first, real_point3d const *position, real radius, short cluster_index)
+{
+	short clusters[MAXIMUM_CLUSTERS_PER_DATUM]; int const count = moving_reached(cluster_index, position, radius, clusters); int i;
+
+	if (!moving_renew(partition, datum_index, first, clusters, count)) { moving_long_way(partition, datum_index, first, clusters, count); return 0; }
+	if (partition != &collideable_object_cluster_partition) return 1;
+	sight_partition += 2;
+	for (i = count - 1; i >= 0; i--) if (nearby_state == 1) nearby_pack_take(datum_index, clusters[i]);
+	for (i = 0; i < count; i++) if (nearby_state == 1) nearby_pack_put(datum_index, clusters[i]);
+	return 1;
 }
 #endif
 

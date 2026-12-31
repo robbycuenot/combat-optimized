@@ -79,7 +79,7 @@ int lamp_hand_reach(long light_index, int specular, float *ball, float *plane)
 	return 1;
 }
 /* option lamp_shade: 1 on, 2 slices, 4 looks before the object is drawn (render_objects.c), 8 only blurs what was drawn */
-int lamp_shadow_view(struct lamp_job *job) { if (rasterizer_debug_options.shadow_debug_enabled || !lamp_usable()) return 0; lamp_view(job); return 1; }
+int lamp_shadow_view(struct lamp_job *job) { if (rasterizer_debug_options.shadow_debug_enabled || !lamp_usable()) return 0; lamp_view(job); job->eye[0] = global_window_parameters.camera.position.x; job->eye[1] = global_window_parameters.camera.position.y; job->eye[2] = global_window_parameters.camera.position.z; return 1; }
 int lamp_shadow_job(struct lamp_job *job)
 {
 	if (!(lamp_shade & 1) || rasterizer_debug_options.shadow_debug_enabled || !lamp_usable()) return 0;

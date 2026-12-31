@@ -156,9 +156,13 @@ A cache miss costs this processor more than a hundred cycles. Most of the change
 
 **Characters that stand still** (`port/collision/kept_ground_answers.h`; `O_kept_ground_answers`). For them the answer itself is kept, together with the distance the character may move before any of the comparisons could turn out differently. Not used near breakable surfaces.
 
+**A crowd** (`port/collision/crowd_ground.h`; `O_crowd_ground`, off). In the largest battles about 50 characters ask in every step, and the small trees of 26 to 32 of them fill the room. Then each new tree throws out one that is needed again in the next step. With this option there are 64 places for answers and trees. The trees lie in a ring, a new one over the oldest, and nothing is moved. If the oldest is still in use, no tree is made and the level itself is asked. A tree is only made for a character that moves. For one that asks the same twice, the answer is kept, also near breakable surfaces: all answers are dropped when one breaks.
+
 ### 3.2 Collision with objects
 
 **Bounding spheres side by side** (`port/collision/packed_spheres.h`; `O_packed_spheres`). To test a line or a sphere, the game followed the list of each cluster and read three or four places in memory per object. About 3,700 objects are asked per step in the battle, and some 60 are near enough. Now the spheres of a cluster's objects lie together, in groups of four, and four are tested at once with the same sums. Objects that pass are handled as before, in the order of the list. The groups follow every change of the lists. They are made anew after a load or a new level. While poses are mixed for a picture they are not used, because the objects then have other spheres. If the 320 groups do not suffice, the lists are followed as before, again four at a time (`port/collision/near_objects.h`).
+
+**Passing over what is far away** (`port/collision/near_briefs.h`; `O_near_briefs`, off). In a large hall a cluster has 30 such groups, nearly all of them scenery far away. Each group is kept once more in 20 bytes: places in eighths of a unit, of which the last 8 bits are kept, and radii rounded up. Groups with nothing near by these numbers are passed over. The others are tested with the real spheres, so answers and order do not change.
 
 **Portals.** `sphere_intersects_cluster_portal` (`source/structures/structures.c`) tests first what needs no other memory, and projects the corners of an opening only as far as needed.
 
@@ -168,9 +172,13 @@ A cache miss costs this processor more than a hundred cycles. Most of the change
 
 **Lines of sight** (`port/simulation/line_of_sight.h`; `O_line_of_sight`, `O_packed_sight_spheres`). Here only matters whether something is in the way and how far, not what. So the search stops early, and it uses the groups of spheres above. It is only used while characters think or a picture's sounds are made, when nothing moves. The original also asked for the fog at that place; that function always answers 0.
 
+**Several lines at once** (`port/simulation/sight_bundle.h`, `port/collision/sight_bundle.h`; `O_sight_bundle`, off). To see whether a character sees the player the game draws four lines close together. One walk down the level's tree follows all four, a little wider than they are. If it meets nothing solid, all four are free. Otherwise they are drawn one by one as before.
+
 **Looking around** (`port/simulation/scenery_tail.h`; `O_scenery_tail`). Once per step one character looks through all objects it might see, some 370. Nine of ten are scenery, for which nothing is done. New objects go to the front of a list, so the scenery forms its end. The place where it begins is remembered for each list, until such an object leaves a list or something is attached to one.
 
 **Finding a way** (`source/ai/path.c`; `O_short_path_search`). A search without a destination visited every surface in reach, about 150, and afterwards was asked for a few distances, mostly near ones. Now it goes on only until the surface asked for has been visited. A visited surface is final, so the answer is the same. Neighbours that are finished already are left out. The original also cleared 57 KB before each search; only what is read is cleared.
+
+**A place to fight from** (`port/simulation/lazy_firing_positions.h`; `O_lazy_positions`, off). About once per step a character looks for a better place. All places near it were given a worth that also depends on how long the way there is, so the search for ways went on until the farthest place had been reached, over 400 surfaces and more. But a way is never shorter than the straight line. So the worth a place can have at most is known without a search. The place that could be the best is looked at first, and the search only goes on while that place stays ahead of the others. The chosen place, and the random numbers, are the same. If two places are equally good, or none is in reach, everything is done as before.
 
 **Rays along the ground** (`port/collision/flat_rays.h`; `O_flat_rays`). A search for a way around an obstacle casts up to 2,800 short rays over the same few dozen surfaces, all in one step. What a ray needs of a surface is now kept side by side, and four edges are tested at once with the same sums. Unclear cases go the original way.
 
@@ -193,6 +201,14 @@ A cache miss costs this processor more than a hundred cycles. Most of the change
 **Deleting an object** (`objects_fix_for_deleted_object`). All objects were told of it. Only units and projectiles do anything with it, so only they are asked.
 
 **Lights on moving objects** (`port/simulation/moving_relink.h`, `port/simulation/moving_lamps.h`; `O_moving_lights`). A light was taken out of all lists and put back each step. The clusters around it are now kept until it has moved .25 units, and the entries are renewed in place. Where the light sits on its object is remembered, so the marker is not looked up by name each time.
+- `O_late_poses` (`port/display/interpolation.h`): between two steps the picture needs the bones of the step before. They used to be copied for all objects at the start of a step. Now an object is only marked, and `port_pose_moves` copies its bones just before the step writes over them: at that moment they are in the cache anyway, and bones nobody writes are never copied.
+- `O_crowd_lights` (`port/simulation/moving_relink.h`): in a crowd over 160 lights hang on moving objects. The table of what lies near them had 160 places, so every light threw out another one and all were worked out anew in each step. Now there are 384 places, and a light used in this step or the last keeps its own.
+
+**Many characters at once** (`O_many_bodies`, off). With fifty characters in a fight, everything about one of them has left the cache by its next update.
+
+- `port/simulation/object_ahead.h`, `port/simulation/trickle.h`: definitions, functions and bones are fetched before they are needed, and the next character is fetched a line at a time from loops that calculate much.
+- `port/simulation/object_relink.h`: characters and projectiles are taken off the map and put back each step. Their entries are now renewed in place, as for lights.
+- Two small tables (the order of a model's bones, the place of the head) had one place for each address, so two models could throw each other out again and again. They now look for the next free place.
 
 ### 3.5 Characters' bodies and animation
 
@@ -201,6 +217,7 @@ A cache miss costs this processor more than a hundred cycles. Most of the change
 **Angles of a direction** (`port/simulation/kept_angles.h`). Two arc tangents and a root, some 300 cycles, and the same few directions are asked again and again. The last 64 answers are kept, keyed on all bits of the direction. Nothing has to be forgotten.
 
 **Falling bodies** (`source/units/biped_limp_noodle.c`). Bones that have not changed are not worked out again.
+- `O_limp_packs` (`port/collision/limp_packs.h`): a body that falls limp moves each bone several times per step, and each move was tested against every ball, rod and plate around the body. The numbers that rule out a touch now lie side by side and are worked out four at a time, in the same order as before, so with the same last bit. What is left goes through the old functions.
 
 ### 3.6 Aiming help (`source/game/aim_assist.c`, `port/simulation/aim_targets.h`; `O_aim_targets`)
 
@@ -209,6 +226,7 @@ In every picture the game searched all clusters in the direction of the view for
 ### 3.7 Scripts (`source/hs/hs_runtime.c`)
 
 Each step looked at every script of the level, though most are asleep. The time each one wakes is now kept in one short table. Everything that wakes a script or puts it to sleep clears its entry. The order in which scripts run is unchanged.
+- `O_script_sweep` (`source/hs/hs.c`): every 16th step the game looks through all script nodes of the level for ones to free, 2 to 3 ms in that one step. Nothing can have changed when no node was made or freed since the last sweep, and then it is left out.
 
 ### 3.8 Numbers
 
@@ -237,10 +255,10 @@ The code of some options is also in the players' build, but nothing there can tu
 |---|---|
 | Steps and pictures | `port/display/interpolation.h`, `port/simulation/bones_on_demand.h`, `source/game/game_time.c`, `source/main/main.c`, `source/interface/first_person_weapons.c`, `port/system/frame.c` |
 | Level collision | `port/collision/fast_walk.h`, `port/collision/start_node.h`, `port/collision/surface_spheres.h`, `port/collision/kept_ground_tree.h`, `port/collision/kept_ground_answers.h`, `port/collision/point_starts.h`, `port/collision/flat_rays.h`, `source/physics/collision_bsp.c` |
-| Object collision | `port/collision/packed_spheres.h`, `port/collision/near_objects.h`, `source/physics/collisions.c`, `source/structures/cluster_partitions.c` |
+| Object collision | `port/collision/packed_spheres.h`, `port/collision/near_objects.h`, `port/collision/limp_packs.h`, `source/physics/collisions.c`, `source/structures/cluster_partitions.c` |
 | Minds | `port/simulation/line_of_sight.h`, `port/simulation/unit_spots.h`, `port/simulation/scenery_tail.h`, `source/ai/ai.c`, `source/ai/path.c`, `source/ai/actor_perception.c` |
 | Objects | `port/simulation/object_bits.h`, `port/simulation/object_bones.h`, `port/simulation/object_list_links.h`, `port/simulation/resting_objects.h`, `port/simulation/moving_relink.h`, `port/simulation/moving_lamps.h`, `port/simulation/still_scenery.h`, `source/objects/objects.c`, `source/objects/object_lights.c` |
 | Bodies | `port/simulation/kept_angles.h`, `port/simulation/unpack_rotations.h`, `source/units/biped_limp_noodle.c`, `source/units/bipeds.c`, `source/models/model_animations.c` |
 | Aiming | `port/simulation/aim_targets.h`, `source/game/aim_assist.c` |
-| Scripts | `source/hs/hs_runtime.c` |
+| Scripts | `source/hs/hs_runtime.c`, `source/hs/hs.c` |
 | Loading and dropping of remembered values | `source/memory/data.c`, `source/saved games/game_state.c` |

@@ -412,11 +412,27 @@ void __attribute__((thiscall)) port_SetStateVB(u32 *dev, u32 base)
 /* D3DDevice_DrawIndexedVertices: lists of up to 1022 corners here, longer ones by the original. The list is asked for from memory before the state is sent, so both waits overlap.
    The original cuts lists of more than 61 corners into two to four commands, to have its copy in step with the lines of memory; here each is one command with the same corners. */
 __attribute__((naked)) static void __stdcall old_draw(u32 type, u32 count, u16 const *list) { __asm__("pushl %ebp; movl %esp, %ebp; subl $8, %esp; movl $0x1842d6, %eax; jmp *%eax"); }
+/* option long_lists: the original asks for its list past the second cache, so each of the five or six passes over the walls fetched the long ones from memory again. Here they are fetched into it first */
+static __attribute__((noinline)) void __stdcall long_draw(u32 type, u32 count, u16 const *list)
+{
+	if (port_opt[O_long_lists])
+	{
+		char const *line = (char const *)((u32)list & ~31), *end = (char const *)(list + count);
+		while (line < end)
+		{
+			char const *stop = (char const *)(((u32)line | 4095) + 1);
+			(void)*(char volatile const *)line;		/* nothing is fetched ahead from a page that the processor has not looked up */
+			if (stop > end) stop = end;
+			for (line += 32; line < stop; line += 32) _mm_prefetch(line, _MM_HINT_T0);
+		}
+	}
+	old_draw(type, count, list);
+}
 void __stdcall port_DrawIndexedVertices(u32 type, u32 count, u16 const *list)
 {
 	u32 *p, n;
 	_mm_prefetch((char const *)list, _MM_HINT_NTA); _mm_prefetch((char const *)list + 32, _MM_HINT_NTA);
-	if (count >= 0x3e) { _mm_prefetch((char const *)list + 64, _MM_HINT_NTA); _mm_prefetch((char const *)list + 96, _MM_HINT_NTA); if (count > 0x3fe) { old_draw(type, count, list); return; } }
+	if (count >= 0x3e) { _mm_prefetch((char const *)list + 64, _MM_HINT_NTA); _mm_prefetch((char const *)list + 96, _MM_HINT_NTA); if (count > 0x3fe) { long_draw(type, count, list); return; } }
 	port_SetStateVB(DEV, D(0x478));
 	p = (u32 *)D(0); if (RARE((u32)(p + 0x209) >= D(4) + 0x200)) { old_draw(type, count, list); return; }
 	n = count >> 1; p[0] = 0x417fc; p[1] = type; p[2] = 0x40001800 + (n << 18); p += 3;

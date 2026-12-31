@@ -30,6 +30,14 @@ boolean sight_line(unsigned long flags, real_point3d const *point, real_vector3d
 #include "port/collision/packed_spheres.h"
 #include "port/simulation/scenery_tail.h"
 extern struct cluster_partition collideable_object_cluster_partition;
+/* the next block of a room from here on in which something can stop a line of sight, by the briefs (near_briefs.h): half of the blocks hold only characters and items. nearby_skip does not pay here: most lines are so
+   long that nearly every block is near by its measure */
+static __forceinline int sight_skip(int at)
+{
+	while (at >= 0 && !nearby_briefs[at].solid) at = nearby_briefs[at].older;
+	return at;
+}
+#define SIGHT_BRIEFS (port_opt[O_sight_briefs] && nearby_briefs_kept)
 enum { SIGHT_ROWS = 160, SIGHT_SEEN = 24, SIGHT_SOLID = FLAG(_object_type_vehicle) | FLAG(_object_type_scenery) | FLAG(_object_type_machine),
 	SIGHT_FLAGS = FLAG(_collision_test_objects_vehicles_bit) | FLAG(_collision_test_objects_scenery_bit) | FLAG(_collision_test_objects_machines_bit) };
 struct sight_row { float x[4], y[4], z[4], r[4]; long index[4]; };		/* free places: a sphere nothing can touch */
@@ -160,7 +168,7 @@ boolean sight_line(unsigned long flags, real_point3d const *point, real_vector3d
 	if (result.leaf_count <= 0) goto done;
 	if (SEARCH(O_packed_sight_spheres) && NEARBY_PACKS && nearby_packs_ready())
 	{	/* the spheres are there already, of all objects, kept right all the time: no lists of our own to be read each step */
-		struct object_header_datum const *headers = (struct object_header_datum const *)object_header_data->data; struct nearby_line line;
+		struct object_header_datum const *headers = (struct object_header_datum const *)object_header_data->data; struct nearby_line line; int const briefs = SIGHT_BRIEFS;
 
 		nearby_line_new(&line, point, vector);
 		structure_cluster_marker_begin();
@@ -170,11 +178,11 @@ boolean sight_line(unsigned long flags, real_point3d const *point, real_vector3d
 
 			if (cluster_index == last || !structure_cluster_mark(cluster_index)) continue;
 			last = cluster_index;
-			for (at = nearby_last[cluster_index]; at >= 0; )
+			for (at = briefs ? sight_skip(nearby_last[cluster_index]) : nearby_last[cluster_index]; at >= 0; )
 			{
 				struct nearby_block const *b = &nearby_blocks[at]; int mask;
 
-				at = b->older; nearby_fetch_block(at);
+				at = briefs ? sight_skip(b->older) : b->older; nearby_fetch_block(at);
 				for (mask = nearby_block_line(b, &line) & b->live; mask; )
 				{
 					int const j = 31 - __builtin_clz(mask); long const index = b->index[j]; int k;

@@ -32,13 +32,26 @@ static __attribute__((noinline)) void unit_spot_new(struct unit_spot *s, long de
 		}
 	}
 }
+/* where this kind of unit is noted, or is to be noted: by its number, and with O_many_bodies the next free place if another kind has that one (before, two kinds of units in one fight could throw each other out again and again) */
+static __attribute__((noinline)) struct unit_spot *unit_spot_at(long definition_index, int kind)
+{
+	int const first = definition_index & UNIT_SPOT_UNITS - 1; int i;
+
+	if (port_opt[O_many_bodies] & 8 && unit_spot_tags == port_tags_changed) for (i = 0; i < UNIT_SPOT_UNITS; i++)
+	{
+		struct unit_spot *s = &unit_spots[kind][(first + i) & UNIT_SPOT_UNITS - 1];
+
+		if (!s->kind || s->definition_index == definition_index) return s;
+	}
+	return &unit_spots[kind][first];
+}
 static __attribute__((noinline)) void unit_spot(long unit_index, int kind, real_point3d *position)
 {
 	struct object_marker marker;
 
 	if (SPOTS_ON)
 	{
-		struct object_datum const *object = object_get(unit_index); struct unit_spot *s = &unit_spots[kind][object->definition_index & UNIT_SPOT_UNITS - 1]; int i;
+		struct object_datum const *object = object_get(unit_index); struct unit_spot *s = unit_spot_at(object->definition_index, kind); int i;
 
 		if (unit_spot_tags != port_tags_changed) { memset(unit_spots, 0, sizeof unit_spots); unit_spot_tags = port_tags_changed; }
 		if (!s->kind || s->definition_index != object->definition_index) unit_spot_new(s, object->definition_index, kind);

@@ -78,14 +78,44 @@ index 77d4760a2cd546f7d49dc9ef05ed862a60da7c94..7c8fc841858cdf58c1a81a8fa3e8590f
 +	else if (!has_ranged_weapon)
  	{
 diff --git a/source/ai/actor_firing_position.c b/source/ai/actor_firing_position.c
-index 8ba75e3295f8fa42e2cdd3c82265d67394e34df1..039a21172504ad191331d0ff19afbd270924b03a 100644
+index 8ba75e3295f8fa42e2cdd3c82265d67394e34df1..6b98e4648e6f4b22237b7d76c9f827331735d6f6 100644
 --- a/source/ai/actor_firing_position.c
 +++ b/source/ai/actor_firing_position.c
-@@ -1680,2 +1680,4 @@ short actor_select_firing_position(
+@@ -20,2 +20,4 @@ ACTOR_FIRING_POSITION.C
+ 
++#include "port/system/port.h"
++
+ /* ---------- constants */
+@@ -1286,2 +1288,4 @@ unsigned long actor_get_firing_position_group(
+ 
++#include "port/simulation/lazy_firing_positions.h"
++
+ boolean actor_nearby_firing_positions(
+@@ -1313,2 +1317,7 @@ boolean actor_nearby_firing_positions(
+ 
++		if (port_opt[O_lazy_positions] && !actor->state.flying)
++		{
++			return lazy_nearby_firing_positions(test_point, test_surface_index, firing_position_group, encounter_definition, actor_definition->moving.pathfinding_radius);
++		}
++
+ 		if (!actor->state.flying)
+@@ -1680,2 +1689,4 @@ short actor_select_firing_position(
  
 +				PORT_FETCH(firing_position_definition + 4);
 +
  				if (debug)
+@@ -1856,2 +1867,7 @@ short actor_select_firing_position(
+ 
++			if (port_opt[O_lazy_positions] && lazy_firing_position(actor_index, evaluation_context, firing_position_count, firing_positions, area_path_state, &best_firing_position_index))
++			{
++				goto chosen;
++			}
++
+ 			{
+@@ -2048,2 +2064,3 @@ short actor_select_firing_position(
+ 
++	chosen:
+ 		if (best_firing_position_index != NONE)
 diff --git a/source/ai/actor_looking.c b/source/ai/actor_looking.c
 index 16f667e327d9638e4de2c289888a45cf869468e6..b05888bb8f4e6d7b088f2fc0108f2e95102b4ce6 100644
 --- a/source/ai/actor_looking.c
@@ -198,36 +228,64 @@ index 16f667e327d9638e4de2c289888a45cf869468e6..b05888bb8f4e6d7b088f2fc0108f2e95
 +					look_delta_angles,
  					&actor->input.facing_vector,
 diff --git a/source/ai/actor_perception.c b/source/ai/actor_perception.c
-index c5ab3dfb564881ebb57ccafb7ab980d7b5eb6538..96e82185b67366d9086fc17694a6390274ae35be 100644
+index c5ab3dfb564881ebb57ccafb7ab980d7b5eb6538..37e48807c478853c1c299c169f49af19c58dcd27 100644
 --- a/source/ai/actor_perception.c
 +++ b/source/ai/actor_perception.c
-@@ -26,2 +26,5 @@ ACTOR_PERCEPTION.C
+@@ -26,2 +26,7 @@ ACTOR_PERCEPTION.C
  #include "projectile_definitions.h"
 +#include "port/system/port.h"
 +#define SEARCH_TAIL_CODE
 +#include "port/simulation/scenery_tail.h"
++short port_line_of_sight(real_point3d const *p0, short p0_cluster_index, real_point3d const *p1, short p1_cluster_index, short mode, long ignore_object_index, boolean ignore_vehicles, short before);	/* port/simulation/sight_bundle.h */
++
  
-@@ -115,2 +118,4 @@ void actor_perception_update(
+@@ -115,2 +120,4 @@ void actor_perception_update(
  
 +	port_fetch_prop(actor->meta.first_prop_index);
 +
  	if (!actor->meta.dormant)
-@@ -228,2 +233,4 @@ void actor_perception_update(
+@@ -228,2 +235,4 @@ void actor_perception_update(
  
 +		port_fetch_prop(iterator.next_index);
 +
  		if (prop->unit_effect_decay_ticks>0 && !--prop->unit_effect_decay_ticks)
-@@ -248,3 +255,3 @@ void actor_perception_update(
+@@ -248,3 +257,3 @@ void actor_perception_update(
  		}
 -		else
 +		else if (prop->dead_ticks)
  		{
-@@ -285,3 +292,3 @@ void actor_perception_update(
+@@ -285,3 +294,3 @@ void actor_perception_update(
  		}
 -		else
 +		else if (prop->visible_ticks)
  		{
-@@ -2236,2 +2243,97 @@ static int __cdecl actor_perception_qsort_compare_optional_props(
+@@ -1816,3 +1825,3 @@ void prop_status_refresh(
+ 		{
+-			prop->line_of_sight = ai_test_line_of_sight(
++			prop->line_of_sight = port_line_of_sight(
+ 				&sense_position->head_position,
+@@ -1822,5 +1831,5 @@ void prop_status_refresh(
+ 				prop->player && prop->enemy ? 2 : 0,
+-				FALSE,
+ 				prop->vehicle_index,
+-				actor->input.vehicle_index!=NONE);
++				actor->input.vehicle_index!=NONE,
++				prop->line_of_sight);
+ 
+@@ -1860,3 +1869,3 @@ void prop_status_refresh(
+ 
+-			prop->line_of_sight = ai_test_line_of_sight(
++			prop->line_of_sight = port_line_of_sight(
+ 				&sense_position->head_position,
+@@ -1866,5 +1875,5 @@ void prop_status_refresh(
+ 				prop->player && prop->enemy ? 2 : 0,
+-				FALSE,
+ 				prop->vehicle_index,
+-				actor->input.vehicle_index!=NONE);
++				actor->input.vehicle_index!=NONE,
++				prop->line_of_sight);
+ 			prop->lighting = _prop_lighting_bright;
+@@ -2236,2 +2245,97 @@ static int __cdecl actor_perception_qsort_compare_optional_props(
  
 +/* The objects of a cluster, a few at a time: first one word of each is read (all of them on their way at once, and their pages known from then on), then they are tested, in the order of the list.
 +   Testing changes props and actors only, never which objects a cluster holds. */
@@ -325,7 +383,7 @@ index c5ab3dfb564881ebb57ccafb7ab980d7b5eb6538..96e82185b67366d9086fc17694a63902
 +}
 +
  static void actor_perception_refresh(
-@@ -2412,3 +2514,18 @@ static void actor_perception_refresh(
+@@ -2412,3 +2516,18 @@ static void actor_perception_refresh(
  
 -	if (pvs)
 +	if (pvs && SEARCH(O_scenery_tail))
@@ -345,12 +403,12 @@ index c5ab3dfb564881ebb57ccafb7ab980d7b5eb6538..96e82185b67366d9086fc17694a63902
 +	}
 +	else if (pvs)
  	{
-@@ -2422,2 +2539,4 @@ static void actor_perception_refresh(
+@@ -2422,2 +2541,4 @@ static void actor_perception_refresh(
  				long object_index;
 +				long object_indices[PORT_OBJECTS_AT_ONCE];
 +				long object_count = 0;
  
-@@ -2427,5 +2546,14 @@ static void actor_perception_refresh(
+@@ -2427,5 +2548,14 @@ static void actor_perception_refresh(
  				{
 -					actor_perception_refresh_test_object(actor_index, object_index, &enemies, &friends);
 +					object_indices[object_count++] = object_index;
@@ -366,7 +424,7 @@ index c5ab3dfb564881ebb57ccafb7ab980d7b5eb6538..96e82185b67366d9086fc17694a63902
 +				object_count = 0;
 +
  				for (object_index = cluster_get_first_noncollideable_object(&object_iterator, cluster_index);
-@@ -2434,4 +2562,12 @@ static void actor_perception_refresh(
+@@ -2434,4 +2564,12 @@ static void actor_perception_refresh(
  				{
 -					actor_perception_refresh_test_object(actor_index, object_index, &enemies, &friends);
 +					object_indices[object_count++] = object_index;
@@ -380,7 +438,7 @@ index c5ab3dfb564881ebb57ccafb7ab980d7b5eb6538..96e82185b67366d9086fc17694a63902
 +
 +				port_test_objects(actor_index, object_indices, object_count, &enemies, &friends);
  			}
-@@ -4813,3 +4949,6 @@ void actor_emotion_update(
+@@ -4813,3 +4951,6 @@ void actor_emotion_update(
  						real_vector3d vector_to_line_of_fire;
 -						short blockage = actor_perception_aiming_vector_test_blockage(&prop->body_position, &friend_attack_vector, &actor->input.position.body_position, &vector_to_line_of_fire);
 +						short blockage;
@@ -423,14 +481,15 @@ index eb543b2b8c4f16f30d209cd779bf7c03f03ab84c..8f4e426d20799f87bb594e62c67c53ea
 +
  #ifdef DEBUG
 diff --git a/source/ai/ai.c b/source/ai/ai.c
-index 526abde3729eece6b90c066096d3533d4a9a30a9..fd453aa4b79f4d4bfa9fa5d33b729aabe6016689 100644
+index 526abde3729eece6b90c066096d3533d4a9a30a9..c4c2443af94f9317d0a9d62347bc7254cc80b972 100644
 --- a/source/ai/ai.c
 +++ b/source/ai/ai.c
-@@ -25,2 +25,14 @@ AI.C
+@@ -25,2 +25,15 @@ AI.C
  #include "damage_effect_definitions.h"
 +#include "port/system/port.h"
 +#define SIGHT_SOLID_CODE
 +#include "port/simulation/line_of_sight.h"
++#include "port/simulation/sight_bundle.h"
 +/* in ai_test_line_of_sight: only the answer is wanted */
 +static __forceinline boolean sight_sight(unsigned long flags, real_point3d const *point0, real_point3d const *point1, long ignore_object_index, struct collision_result *collision)
 +{
@@ -441,15 +500,15 @@ index 526abde3729eece6b90c066096d3533d4a9a30a9..fd453aa4b79f4d4bfa9fa5d33b729aab
 +	return sight_line(flags, point0, &vector, ignore_object_index, 0.f, &t);
 +}
  
-@@ -209,2 +221,3 @@ void ai_update(
+@@ -209,2 +222,3 @@ void ai_update(
  	profile_enter(ai_update_section);
 +	sight_begin();
  
-@@ -237,2 +250,3 @@ void ai_update(
+@@ -237,2 +251,3 @@ void ai_update(
  
 +	sight_end();
  	profile_exit(ai_update_section);
-@@ -826,2 +840,13 @@ short ai_test_line_of_sight(
+@@ -826,2 +841,13 @@ short ai_test_line_of_sight(
  
 +		if (SIGHT(O_line_of_sight))
 +		{
@@ -463,47 +522,47 @@ index 526abde3729eece6b90c066096d3533d4a9a30a9..fd453aa4b79f4d4bfa9fa5d33b729aab
 +			goto known;
 +		}
  		if (!collision_test_line(flags, p0, p1, ignore_object_index, &collision))
-@@ -837,2 +862,3 @@ short ai_test_line_of_sight(
+@@ -837,2 +863,3 @@ short ai_test_line_of_sight(
  		fog = scenario_fog_at_point(&collision.start_location, p0, &collision.point);
 +	known:
  
-@@ -875,3 +901,3 @@ short ai_test_line_of_sight(
+@@ -875,3 +902,3 @@ short ai_test_line_of_sight(
  #endif
 -						occluded = collision_test_line(flags, &p0a, p1, ignore_object_index, &collision);
 +						occluded = sight_sight(flags, &p0a, p1, ignore_object_index, &collision);
  					}
-@@ -883,3 +909,3 @@ short ai_test_line_of_sight(
+@@ -883,3 +910,3 @@ short ai_test_line_of_sight(
  #endif
 -						occluded = collision_test_line(flags, &p0b, p1, ignore_object_index, &collision);
 +						occluded = sight_sight(flags, &p0b, p1, ignore_object_index, &collision);
  					}
-@@ -893,3 +919,3 @@ short ai_test_line_of_sight(
+@@ -893,3 +920,3 @@ short ai_test_line_of_sight(
  #endif
 -						occluded = !collision_test_line(flags, &p0a, p1, ignore_object_index, &collision);
 +						occluded = !sight_sight(flags, &p0a, p1, ignore_object_index, &collision);
  					}
-@@ -901,3 +927,3 @@ short ai_test_line_of_sight(
+@@ -901,3 +928,3 @@ short ai_test_line_of_sight(
  #endif
 -						occluded = !collision_test_line(flags, &p0b, p1, ignore_object_index, &collision);
 +						occluded = !sight_sight(flags, &p0b, p1, ignore_object_index, &collision);
  					}
-@@ -920,3 +946,3 @@ short ai_test_line_of_sight(
+@@ -920,3 +947,3 @@ short ai_test_line_of_sight(
  #endif
 -					occluded = collision_test_line(flags, &p1a, p0, ignore_object_index, &collision);
 +					occluded = sight_sight(flags, &p1a, p0, ignore_object_index, &collision);
  				}
-@@ -928,3 +954,3 @@ short ai_test_line_of_sight(
+@@ -928,3 +955,3 @@ short ai_test_line_of_sight(
  #endif
 -					occluded = collision_test_line(flags, &p1b, p0, ignore_object_index, &collision);
 +					occluded = sight_sight(flags, &p1b, p0, ignore_object_index, &collision);
  				}
-@@ -936,3 +962,3 @@ short ai_test_line_of_sight(
+@@ -936,3 +963,3 @@ short ai_test_line_of_sight(
  #endif
 -					occluded = collision_test_line(flags, &p1c, p0, ignore_object_index, &collision);
 +					occluded = sight_sight(flags, &p1c, p0, ignore_object_index, &collision);
  				}
 diff --git a/source/ai/path.c b/source/ai/path.c
-index 20ae610c2ce6e4c3f2078a1d3676ccc0b84a7df7..2a926e49764c59cea01d4a68e21843fbc04122ff 100644
+index 20ae610c2ce6e4c3f2078a1d3676ccc0b84a7df7..15c7f008e2e8fb6c6eb89c8522b98c9dc38f57f9 100644
 --- a/source/ai/path.c
 +++ b/source/ai/path.c
 @@ -30,4 +30,11 @@ enum
@@ -587,7 +646,7 @@ index 20ae610c2ce6e4c3f2078a1d3676ccc0b84a7df7..2a926e49764c59cea01d4a68e21843fb
 @@ -783,23 +811,6 @@ static boolean path_state_traverse(
  			struct path_edge const *edge = &edges[edge_index];
 -			boolean valid = TRUE;
--
+ 
 -			if (edge->adjacent_surface_index == cheapest_node->parent_node_surface_index)
 -			{
 -				valid = FALSE;
@@ -604,7 +663,7 @@ index 20ae610c2ce6e4c3f2078a1d3676ccc0b84a7df7..2a926e49764c59cea01d4a68e21843fb
 -			{
 -				valid = FALSE;
 -			}
- 
+-
 -			if (valid)
  			{
 +				real_point3d const *base_point = &((struct collision_vertex const *)bsp->vertices.address)[COL_EDGE_VERTEX(edge->edge, 0)].point;
@@ -724,7 +783,12 @@ index 20ae610c2ce6e4c3f2078a1d3676ccc0b84a7df7..2a926e49764c59cea01d4a68e21843fb
 -			match_assert("c:\\halo\\SOURCE\\ai\\path.c", 1518, (edge->adjacent_surface_index >= 0) && (edge->adjacent_surface_index < bsp->surfaces.count));
 -		}
 +			byte flags = pathfinding_surfaces[adjacent_surface_index];
-+
+ 
+-		edge->adjacent_pathfinding_surface = pathfinding_surfaces[edge->adjacent_surface_index];
+-		vertex0 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, collision_edge->vertex_indices[0], struct collision_vertex);
+-		vertex1 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, collision_edge->vertex_indices[1], struct collision_vertex);
+-		edge->base_point = vertex0->point;
+-		vector_from_points3d(&vertex0->point, &vertex1->point, &edge->edge_vector);
 +			if (TEST_FLAG(flags, PATHFINDING_SURFACE_WALKABLE_BIT) &&
 +				(ignore_broken_surfaces || !TEST_FLAG(flags, PATHFINDING_SURFACE_BREAKABLE_BIT) || !surface_is_broken(state->structure, adjacent_surface_index)))
 +			{
@@ -732,11 +796,10 @@ index 20ae610c2ce6e4c3f2078a1d3676ccc0b84a7df7..2a926e49764c59cea01d4a68e21843fb
 +				boolean closed = FALSE;
 +				short node_index;
  
--		edge->adjacent_pathfinding_surface = pathfinding_surfaces[edge->adjacent_surface_index];
--		vertex0 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, collision_edge->vertex_indices[0], struct collision_vertex);
--		vertex1 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, collision_edge->vertex_indices[1], struct collision_vertex);
--		edge->base_point = vertex0->point;
--		vector_from_points3d(&vertex0->point, &vertex1->point, &edge->edge_vector);
+-		if (edge_count == MAXIMUM_PATH_EDGES_PER_COLLISION_SURFACE)
+-		{
+-			break;
+-		}
 +				while ((node_index = state->hash_table[hash_index]) != NONE)
 +				{
 +					if (state->node_list[node_index].surface_index == adjacent_surface_index)
@@ -744,11 +807,7 @@ index 20ae610c2ce6e4c3f2078a1d3676ccc0b84a7df7..2a926e49764c59cea01d4a68e21843fb
 +						closed = state->node_list[node_index].heap_location == NONE;
 +						break;
 +					}
- 
--		if (edge_count == MAXIMUM_PATH_EDGES_PER_COLLISION_SURFACE)
--		{
--			break;
--		}
++
 +					hash_index = (hash_index + 1) & PATH_HASH_TABLE_MASK;
 +				}
  
@@ -769,7 +828,7 @@ index 20ae610c2ce6e4c3f2078a1d3676ccc0b84a7df7..2a926e49764c59cea01d4a68e21843fb
 -	while (collision_edge_index != surface->first_edge_index);
 +	while (++seen_count != MAXIMUM_PATH_EDGES_PER_COLLISION_SURFACE && collision_edge_index != first_edge_index);
  
-@@ -1296,2 +1333,36 @@ struct path_node *path_get_node(
+@@ -1296,2 +1333,113 @@ struct path_node *path_get_node(
  
 +/* the search begun by path_state_find, until the surface has been visited or all are */
 +static void path_state_go_on(
@@ -805,8 +864,85 @@ index 20ae610c2ce6e4c3f2078a1d3676ccc0b84a7df7..2a926e49764c59cea01d4a68e21843fb
 +	return;
 +}
 +
++/* lazy_firing_positions.h: goes on with a search without destination until the surface has been visited, or until no way to this point on it can be shorter than `limit`: then FALSE, and it is at least *at_least long.
++   The nodes are visited in the order of their costs, in steps of PATH_COST_ESTIMATE_GRANULARITY, and without an attractor the cost is the length of the way: so all ways not yet found are longer than what is visited
++   now. And each of them leads through one of the nodes that wait in the heap, and from there it is no shorter than the straight line; looked at every now and then. One node at a time, by path_state_traverse as always */
++boolean port_path_reach(
++	struct path_state *state,
++	real_point3d const *end_point,
++	long surface_index,
++	real limit,
++	real *at_least)
++{
++	boolean pending = state->pending;
++	short node_index;
++	short visited;
++
++	if (!pending)
++	{
++		return TRUE;
++	}
++	if (pending == 1)
++	{
++		path_state_reset(state);
++		path_state_begin(state);
++		pending = 2;
++	}
++	state->pending = 0;
++	node_index = path_node_from_hash_table(state, surface_index);
++	state->pending = pending;
++
++	if (node_index != NONE && state->node_list[node_index].heap_location == NONE)
++	{
++		return TRUE;
++	}
++	for (visited = 0; state->pending && state->heap_count > 1; visited++)
++	{
++		long next_surface_index = state->node_list[state->heap[1].node_index].surface_index;
++		real reached = (state->heap[1].quantized_cost_estimate - 1) * PATH_COST_ESTIMATE_GRANULARITY;
++
++		if (!(visited & 31))
++		{
++			real nearest = REAL_MAX;
++			short heap_location;
++
++			for (heap_location = 1; heap_location < state->heap_count; heap_location++)
++			{
++				struct path_node const *node = &state->node_list[state->heap[heap_location].node_index];
++				real i = end_point->x - node->entry_point.x;
++				real j = end_point->y - node->entry_point.y;
++				real k = end_point->z - node->entry_point.z;
++				real left = nearest - node->path_distance_from_origin;
++
++				/* (the root only when it is a new nearest one) */
++				if (left > 0.f && i * i + j * j + k * k < left * left)
++				{
++					nearest = node->path_distance_from_origin + square_root(i * i + j * j + k * k);
++				}
++			}
++			nearest *= .999f;		/* however the sums are rounded */
++			if (nearest > reached)
++			{
++				reached = nearest;
++			}
++		}
++		if (reached >= limit)
++		{
++			*at_least = reached;
++			return FALSE;
++		}
++		path_state_traverse(state, next_surface_index);
++		if (next_surface_index == surface_index)
++		{
++			break;
++		}
++	}
++
++	return TRUE;
++}
++
  short path_node_from_hash_table(
-@@ -1301,3 +1372,10 @@ short path_node_from_hash_table(
+@@ -1301,3 +1449,10 @@ short path_node_from_hash_table(
  	short node_index;
 -	short hash_index = (short)((surface_index & PATH_HASH_KEY_MASK) * PATH_HASH_TABLE_SIZE_PER_KEY);
 +	short hash_index;

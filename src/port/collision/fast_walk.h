@@ -258,6 +258,9 @@ static __forceinline int port_walk_front(__m128 both)
 	__asm__("cmpleps %2, %1\n\tmovmskps %1, %0" : "=r"(front), "+x"(zero) : "x"(both));
 	return front;
 }
+#ifndef PORT_WALK_COUNT
+#define PORT_WALK_COUNT		/* for a test */
+#endif
 struct port_walk_later { long child; long plane; float t, end; };
 
 static boolean port_walk_leaf(struct test_vector_data *data, long leaf_index, byte contents, real t0);
@@ -282,6 +285,7 @@ static __forceinline boolean port_walk_line(struct test_vector_data *data, unsig
 		while (table ? !(child & PORT_TREE_LEAF) : (long)child >= 0)
 		{
 			struct bsp3d_node const *node; struct port_tree_node const *own; float const *p; unsigned long const *children; __m128 i, j, k; int front;
+			PORT_WALK_COUNT
 
 			if (table == 1) { own = (struct port_tree_node const *)(tree + child * 8); p = &own->i; children = own->child; port_tree_fetch(own); }
 			else { node = (struct bsp3d_node const *)(nodes + child * (table ? 8 : 12)); p = &planes[COL_WALK_PLANE].n.i; children = (unsigned long const *)node + 1; }

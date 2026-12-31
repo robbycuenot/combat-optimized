@@ -49,12 +49,15 @@ Collision with the level and with objects.
 | `port/collision/flat_rays.h` | Rays along the ground for ways around things, four edges at once |
 | `port/collision/kept_ground_answers.h` | The answer kept for bipeds that hardly move |
 | `port/collision/kept_ground_tree.h` | The ground around a biped kept from step to step |
+| `port/collision/crowd_ground.h` | The same for a crowd: 64 characters, in one ring |
+| `port/collision/limp_packs.h` | What a falling body can touch, tested four at a time |
 | `port/collision/model_boxes.h` | Boxes around the solid parts of object models |
 | `port/collision/near_objects.h` | Which objects of a cluster are near enough to test |
 | `port/collision/packed_bsp_load.h` | Packs it when a level loads |
 | `port/collision/packed_bsp_nodes.h` | Collision data with 16-bit numbers: nodes and how to read them |
 | `port/collision/packed_bsp_surfaces.h` | The same: leaves, references, surfaces, edges |
 | `port/collision/packed_spheres.h` | Bounding spheres of each cluster's objects, four at a time |
+| `port/collision/near_briefs.h` | The same spheres in few bytes, to find the near ones |
 | `port/collision/point_starts.h` | The switch for points and particles that start deeper in the tree |
 | `port/collision/start_node.h` | Where to start in the level's tree for a small cube |
 | `port/collision/surface_spheres.h` | Spheres around level surfaces, to pass over far ones |
@@ -191,15 +194,20 @@ Faster ways through the 30 steps per second.
 | `port/simulation/aim_targets.h` | Targets of the aim assist |
 | `port/simulation/bones_on_demand.h` | Bones placed only when somebody asks |
 | `port/simulation/kept_angles.h` | Last answers of direction to angles |
+| `port/simulation/lazy_firing_positions.h` | Which place to fight from, without searching the way to all of them |
 | `port/simulation/line_of_sight.h` | Is something between two points, for soldiers' eyes and sounds |
+| `port/simulation/sight_bundle.h`, `port/collision/sight_bundle.h` | Four lines of sight to the player answered by one walk |
 | `port/simulation/moving_lamps.h` | Where the light of a moving object is |
 | `port/simulation/moving_relink.h` | Lights of moving objects put back into the same clusters directly |
+| `port/simulation/object_ahead.h` | Fetches what the update of an object reads next |
 | `port/simulation/object_bits.h` | Which objects a step has to look at, one bit each |
 | `port/simulation/object_bones.h` | Placing the bones of an object |
 | `port/simulation/object_list_links.h` | Taking an object out of a cluster's list without walking it |
+| `port/simulation/object_relink.h` | Characters and projectiles put back on the map in place |
 | `port/simulation/resting_objects.h` | Bones of things that lie still are not placed again |
 | `port/simulation/scenery_tail.h` | Skips the scenery at the end of a cluster's list when soldiers look around |
 | `port/simulation/still_scenery.h` | Scenery that has not changed is not updated |
+| `port/simulation/trickle.h` | Fetches a line of memory at a time from loops that calculate |
 | `port/simulation/unit_spots.h` | Where the head and the middle of a character are |
 | `port/simulation/unpack_rotations.h` | Unpacks whole rotations of animations at once |
 
@@ -258,9 +266,11 @@ Drawing the level, lights, shadows and fog.
 | `port/world/light_shape.h` | The shape of a light or shadow, given to light_triangles.h |
 | `port/world/light_triangles.h` | Which triangles a moving light or a shadow really changes |
 | `port/world/light_lists.h` | The same for many moving lights at once, with little work for the processor |
+| `port/world/quick_lists.h` | The same in half the room and with less waiting for memory |
 | `port/world/marked_surfaces.h` | List of the words that mark visible surfaces |
 | `port/world/scene_savings.h` | The switch for four savings in visibility, fog, displays and page tables |
 | `port/world/shadow_surfaces.h` | Surfaces near a moving shadow kept from picture to picture |
+| `port/world/shadow_boxes.h` | Surfaces near small shadows, from boxes that all shadows share |
 | `port/world/unseen_dots.h` | The switch for dots and draws that change nothing: HUD, sky, decals, masks, flares |
 | `port/world/unseen_dots_code.h` | The functions for it |
 

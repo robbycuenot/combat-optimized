@@ -39,6 +39,18 @@ static __declspec(noinline) void port_wall_mean(struct surface_run const *run, s
 	w->r = b[0] > 1e-9f ? a[0] / b[0] : 1e6f;		/* the harmonic mean of the distances */
 }
 
+/* option calm_wall_order: is it time to look at this material again? The place and the direction of the view when it was looked at are kept as one point, 4 units ahead of the eye */
+static __declspec(noinline) boolean port_wall_again(struct wall_near *w, unsigned long turn)
+{
+	real_vector3d const *f = &render.camera.forward; real_point3d const *p = &render.camera.position; float c[3], x, y, z; long most = port_opt[O_calm_wall_order];
+
+	c[0] = p->x + f->i * 4.f; c[1] = p->y + f->j * 4.f; c[2] = p->z + f->k * 4.f;
+	x = c[0] - w->c[0]; y = c[1] - w->c[1]; z = c[2] - w->c[2];
+	if (most && ((turn >> 3) & (most - 1)) && w->r < 1e5f && x*x + y*y + z*z < w->r * w->r * .015f) return FALSE;
+	memcpy(w->c, c, sizeof c);
+	return TRUE;
+}
+
 static __declspec(noinline) boolean port_walls_by_mean(void)
 {
 	float away[WALL_RUNS]; short order[WALL_RUNS]; static unsigned long turn; struct surface_run const *run = surface_runs; long i, g, n = surface_run_count; int most = 24; struct bitmap_data const *lightmap = NULL;
@@ -48,7 +60,7 @@ static __declspec(noinline) boolean port_walls_by_mean(void)
 	for (i = 0; i < n; i++)
 	{
 		struct wall_near *w = &wall_near[(unsigned long)run[i].material / sizeof(struct structure_material) & WALL_RUNS - 1]; float t;
-		if (!run[i].transparent && (w->material != run[i].material ? most-- > 0 : !((i + turn) & 7))) port_wall_mean(&run[i], w, turn >> 3);
+		if (!run[i].transparent && (w->material != run[i].material ? most-- > 0 : !((i + turn) & 7) && port_wall_again(w, i + turn))) port_wall_mean(&run[i], w, turn >> 3);
 		t = w->material != run[i].material ? 1e6f : w->r;
 		for (g = i; g > 0 && away[g - 1] > t; g--) { away[g] = away[g - 1]; order[g] = order[g - 1]; }
 		away[g] = t; order[g] = (short)i;

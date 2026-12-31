@@ -67,3 +67,12 @@ index e9f2df64fa9a21d713db1d26d7b61690c2437adf..7ecc1fdfc930507825ef842055b176c0
 -							surface->plane_designator,
 +							COL_SURF_PLANE(surface),
  							&collision_plane);
+diff --git a/source/items/projectiles.c b/source/items/projectiles.c
+index 994677231914206d48d860538a342b86b015563f..1cd0a7d79cf7d5a62d75ae027884bb6c74e85231 100644
+--- a/source/items/projectiles.c
++++ b/source/items/projectiles.c
+@@ -38,2 +38,4 @@ PROJECTILES.C
+ #include "units.h"
++extern void port_object_translate(long object_index, real_point3d const *new_position, struct location const *new_location);		/* port/simulation/object_relink.h */
++#define object_translate port_object_translate
+ 

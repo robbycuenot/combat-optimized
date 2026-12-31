@@ -118,7 +118,8 @@ static __forceinline __m128 lamp_unpack(unsigned long q)
 }
 /* What is kept of a surface of the level, for as long as the level stays: its plane and the ball around it, in a table of 2048 places (68 KB, made when first needed). A look at these four at a time
    settles most surfaces, without a look at their corners. Level data never changes while it is loaded; the mark is in the level itself, so another one, or the same loaded again, does not have it. */
-enum { LAMP_PLACES = 2048 };
+enum { LAMP_PLACES = 2048, LAMP_FEW_PLACES = 512 };
+static unsigned long lamp_place_mask = LAMP_PLACES - 1, lamp_table_turn;		/* option quick_lists asks the table for little: it takes the places from LAMP_FEW_PLACES on for its lists; turn: how often that has changed */
 struct lamp_kept_surface { float n[3], d, c[3], r; };		/* n * place = d; no plane: n is 0. r is huge if nothing is known about it */
 static struct { struct lamp_kept_surface *surface; unsigned short *tag; long mark; } lamp_table;
 static long lamp_level(void);
@@ -158,10 +159,10 @@ static __forceinline boolean lamp_corners(struct lamp_walk *walk, long surface, 
 }
 static __attribute__((noinline)) void lamp_table_add(struct lamp_walk *walk, long surface)
 {
-	struct lamp_kept_surface *s = &lamp_table.surface[surface & LAMP_PLACES - 1]; struct lamp_corner const *c[3]; float a[3], b[3], n[3], f, most = 0.f; int i, k;
+	struct lamp_kept_surface *s = &lamp_table.surface[surface & lamp_place_mask]; struct lamp_corner const *c[3]; float a[3], b[3], n[3], f, most = 0.f; int i, k;
 
-	if (!lamp_corners(walk, surface, c)) { memset(s, 0, sizeof(*s)); s->r = 1e30f; lamp_table.tag[surface & LAMP_PLACES - 1] = 0xffff; return; }		/* asked again next time */
-	lamp_table.tag[surface & LAMP_PLACES - 1] = surface / LAMP_PLACES;
+	if (!lamp_corners(walk, surface, c)) { memset(s, 0, sizeof(*s)); s->r = 1e30f; lamp_table.tag[surface & lamp_place_mask] = 0xffff; return; }		/* asked again next time */
+	lamp_table.tag[surface & lamp_place_mask] = surface / LAMP_FEW_PLACES;
 	for (i = 0; i < 3; i++)
 	{
 		float p = (&c[0]->position.x)[i], q = (&c[1]->position.x)[i], r = (&c[2]->position.x)[i];
@@ -178,7 +179,7 @@ static boolean lamp_table_ready(void)
 {
 	struct structure_bsp *bsp = global_structure_bsp_get(); static boolean failed; long mark = lamp_level();
 
-	if (surface_run_count == NONE || failed || bsp->surfaces.count > LAMP_PLACES * 0xfffe) return FALSE;
+	if (surface_run_count == NONE || failed || bsp->surfaces.count > LAMP_FEW_PLACES * 0xfffe) return FALSE;
 	if (!lamp_table.surface)
 	{
 		char *p;
@@ -190,8 +191,9 @@ static boolean lamp_table_ready(void)
 		if (!p) { failed = TRUE; return FALSE; }
 		lamp_table.surface = (struct lamp_kept_surface *)p; lamp_table.tag = (unsigned short *)(p + LAMP_PLACES * sizeof(struct lamp_kept_surface));
 	}
-	if (lamp_table.mark != mark)
+	if (lamp_table.mark != mark || (port_opt[O_quick_lists] != 0) != (lamp_place_mask != LAMP_PLACES - 1))
 	{
+		if ((port_opt[O_quick_lists] != 0) != (lamp_place_mask != LAMP_PLACES - 1)) { lamp_place_mask = (port_opt[O_quick_lists] ? LAMP_FEW_PLACES : LAMP_PLACES) - 1; lamp_table_turn++; }
 		lamp_table.mark = mark;
 		memset(lamp_table.tag, 0xff, LAMP_PLACES * 2);
 	}
@@ -201,18 +203,18 @@ struct lamp_four { __m128 n[3], d, c[3], r; };
 /* the next four; the last ones stand there more than once. Returns which count, 0: no more */
 static __forceinline int lamp_fill(struct lamp_walk *walk, long const *list, long index, long count, struct lamp_four *four)
 {
-	float const *s[4]; int k, n = count - index; __m128 x, y, z, w; struct lamp_kept_surface const *table = lamp_table.surface; unsigned short const *tag = lamp_table.tag;
+	float const *s[4]; int k, n = count - index; __m128 x, y, z, w; struct lamp_kept_surface const *table = lamp_table.surface; unsigned short const *tag = lamp_table.tag; unsigned long mask = lamp_place_mask;
 
 	if (n <= 0) return 0;
 	if (n > 4) n = 4;
 	for (k = 0; k < n; k++)
 	{
-		unsigned long surface = list[index + k], place = surface & LAMP_PLACES - 1;
-		if (tag[place] != surface / LAMP_PLACES) lamp_table_add(walk, surface);
+		unsigned long surface = list[index + k], place = surface & mask;
+		if (tag[place] != surface / LAMP_FEW_PLACES) lamp_table_add(walk, surface);
 		s[k] = (float const *)&table[place];
 	}
 	for (; k < 4; k++) s[k] = s[0];
-	if (index + 11 < count) for (k = 0; k < 4; k++) _mm_prefetch((char const *)&table[list[index + 8 + k] & LAMP_PLACES - 1], _MM_HINT_T0);
+	if (index + 11 < count) for (k = 0; k < 4; k++) _mm_prefetch((char const *)&table[list[index + 8 + k] & mask], _MM_HINT_T0);
 	x = _mm_load_ps(s[0]); y = _mm_load_ps(s[1]); z = _mm_load_ps(s[2]); w = _mm_load_ps(s[3]); _MM_TRANSPOSE4_PS(x, y, z, w); four->n[0] = x; four->n[1] = y; four->n[2] = z; four->d = w;
 	x = _mm_load_ps(s[0] + 4); y = _mm_load_ps(s[1] + 4); z = _mm_load_ps(s[2] + 4); w = _mm_load_ps(s[3] + 4); _MM_TRANSPOSE4_PS(x, y, z, w); four->c[0] = x; four->c[1] = y; four->c[2] = z; four->r = w;
 	return (1 << n) - 1;
@@ -274,6 +276,7 @@ static void lamp_begin(boolean slices) { lamp_rect[0] = lamp_rect[1] = 1e9f; lam
 #endif
 #define LAMP_SMALL (4.f * LAMP_POINTS / (854.f * 480.f))		/* the picture is 2 x 2 */
 
+#include "port/world/light_parts.h"
 #include "port/world/light_lists.h"
 static long lamp_lit_list(long light, boolean specular, long *surfaces, long count)
 {
@@ -457,19 +460,21 @@ static long lamp_level(void)		/* another number for every level, or part of one,
 }
 struct lamp_box { __m128 back[3], way[3][3], low[3], high[3]; float from[3], to[3]; };
 #include "port/world/shadow_surfaces.h"
+#include "port/world/shadow_boxes.h"
 /* a shadow begins. TRUE: the surfaces near it are known */
 boolean lamp_shadow_of(long object, real_matrix4x3 const *matrix, real radius)
 {
 	struct lamp_still *s = &lamp_still[object & LAMP_STILL - 1]; long mark = lamp_level();
 
-	lamp_matrix = matrix; lamp_radius = radius; lamp_kept_count = -1; lamp_large = TRUE; lamp_shadow_still = NULL; shadow_near_now = NULL;
+	lamp_matrix = matrix; lamp_radius = radius; lamp_kept_count = -1; lamp_large = TRUE; lamp_shadow_still = NULL; shadow_near_now = NULL; shadow_box_now = NONE;
 	if (!(lamp_shade & 16)) return FALSE;
+	if (port_opt[O_shadow_boxes] && port_opt[O_quick_lists]) return shadow_box_of(s, object, matrix, radius, mark);
 	if (s->object == object && s->bsp_mark == mark && !memcmp(&s->radius, &radius, sizeof radius) && !memcmp(&s->matrix, matrix, sizeof *matrix)) { if (s->count != NONE) lamp_shadow_still = s; return s->count > 0; }
 	s->object = object; s->bsp_mark = mark; s->matrix = *matrix; s->radius = radius; s->count = 0;
 	return port_opt[O_shadow_surfaces] & 1 && shadow_near_begin(object, matrix, radius, mark);
 }
 /* no longer the shadow that lamp_shadow_of was told about */
-void lamp_shadow_over(void) { lamp_matrix = NULL; lamp_kept_count = -1; lamp_shadow_still = NULL; shadow_near_now = NULL; }
+void lamp_shadow_over(void) { lamp_matrix = NULL; lamp_kept_count = -1; lamp_shadow_still = NULL; shadow_near_now = NULL; shadow_box_now = NONE; }
 boolean lamp_shadow_listed(void) { return lamp_kept_count >= 0; }
 
 static void lamp_still_make(struct lamp_still *s, long const *surfaces, long count)
@@ -537,7 +542,7 @@ boolean lamp_shadow_seen(real_point3d const *centre, real radius, real_rectangle
 {
 	struct lamp_job job; struct lamp_walk walk; long count = 0, i; boolean look = lamp_shadow_view(&job) && surface_run_count != NONE, seen = !look || !(lamp_shade & 4); struct lamp_still *s = lamp_shadow_still; struct lamp_box box5;
 
-	if (look || shadow_near_now) lamp_box_set(&box5);
+	if (look || shadow_near_now || shadow_box_now != NONE) lamp_box_set(&box5);
 	if (look)
 	{
 		 lamp_begin(FALSE);
@@ -570,7 +575,8 @@ boolean lamp_shadow_seen(real_point3d const *centre, real radius, real_rectangle
 		lamp_kept_count = count;
 		return seen;
 	}
-	if (shadow_near_now) { count = shadow_near_list(shadow_near_now, &box5, lamp_kept, LAMP_KEPT); if (!count) return FALSE; }
+	if (shadow_box_now != NONE) { if (!look) return TRUE; count = shadow_box_surfaces(&job, &box5, lamp_kept, LAMP_KEPT); if (!count) return FALSE; }
+	else if (shadow_near_now) { count = shadow_near_list(shadow_near_now, &box5, lamp_kept, LAMP_KEPT); if (!count) return FALSE; }
 	else count = structure_visibility_build_surfaces(lamp_kept, LAMP_KEPT, centre, radius, box, plane_count, planes, 0, NULL);
 	if (count >= LAMP_KEPT) return TRUE;
 	lamp_kept_count = count;

@@ -73,7 +73,7 @@ FLAGS = [
     '-fms-extensions', '-fms-compatibility', '-fms-compatibility-version=19.00', '-fcommon',
     '-fno-strict-aliasing', '-fwrapv', '-fno-delete-null-pointer-checks', '-fno-omit-frame-pointer',
     '-ffp-contract=off', '-fno-math-errno', '-Xclang', '-disable-lifetime-markers',
-    '-ffunction-sections', '-fdata-sections', '-w', '-ferror-limit=20', '-nostdinc',
+    '-ffunction-sections', '-fdata-sections', '-Wno-everything', '-Wbackend-plugin', '-ferror-limit=20', '-nostdinc',
     *isystem(['xdk', 'gen']), '-D__STDC__=1', *isystem(nxdk_folders),
     '-Wno-error', '-Wno-implicit-function-declaration', '-Wno-int-conversion', '-Wno-incompatible-function-pointer-types',
     '-Wno-incompatible-pointer-types', '-Wno-implicit-int', '-Wno-return-type',
@@ -145,6 +145,10 @@ if '-SMALL' in sys.argv:
 STEP = re.compile(r'halo/source/(ai|units|objects|items|game|physics|effects|hs|structures|devices|scenario|camera)/(?!collision_bsp)')
 
 
+# a function whose branches changed loses its counts in the profile, and the compiler then guesses. Named after the build: time for a new profile
+changed = {}
+
+
 def without(flags, *words):
     return [f for f in flags if not f.startswith(words)]
 
@@ -175,6 +179,9 @@ def compile_file(source):
     if 'shell_xbox' in source:
         more.append('-Dmain=halo_main')
     done = run(*flags, *INCLUDE, *more, '-c', source, '-o', object_file)
+    for name, count in re.findall(r'hash mismatch\) (\S+) Hash = \d+ up to (\d+) count', done.stderr):
+        if int(count):
+            changed[name] = int(count)
     if SMALL and not done.returncode and '-flto=thin' in flags:
         done = run(LLVM + '/opt', '-passes=forceattrs', '-forceattrs-csv-path=' + SMALL, HOT, '-module-summary', '-module-hash',
                    object_file, '-o', object_file)
@@ -189,6 +196,9 @@ for source, _, errors, _ in failed:
 if failed:
     sys.exit('error: %d files do not compile' % len(failed))
 objects = [r[3] for r in results]
+if changed:
+    print('%d busy functions changed since the profile was recorded and lost their counts:' % len(changed),
+          ', '.join(sorted(changed, key=lambda name: -changed[name])[:12]))
 
 # ---- the updater and its libraries: in sections of their own, .upd*, which are in memory only while its page is open
 UPDATER = ['port/update/' + f for f in ('work.c', 'network.c', 'patch.c')]

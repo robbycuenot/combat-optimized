@@ -1,5 +1,5 @@
 diff --git a/source/structures/cluster_partitions.c b/source/structures/cluster_partitions.c
-index f9ff6ec9048c2e73afb69dbac5255723eb0eb1fd..8f690b4b5dff56e3b2a85388520a13c945d87edd 100644
+index f9ff6ec9048c2e73afb69dbac5255723eb0eb1fd..ed6c2f1c0a2ae5e6431f5efcc971bc957164ffde 100644
 --- a/source/structures/cluster_partitions.c
 +++ b/source/structures/cluster_partitions.c
 @@ -14,2 +14,5 @@ CLUSTER_PARTITIONS.C
@@ -21,15 +21,15 @@ index f9ff6ec9048c2e73afb69dbac5255723eb0eb1fd..8f690b4b5dff56e3b2a85388520a13c9
  /* ---------- public code */
 @@ -65,2 +76,3 @@ void cluster_partition_make_valid(
  {
-+	nearby_pack_void(partition); search_lists++;
++	nearby_pack_void(partition); search_lists++; moving_full_void();
  	memset(
 @@ -78,2 +90,3 @@ void cluster_partition_make_invalid(
  {
-+	nearby_pack_void(partition); search_lists++;
++	nearby_pack_void(partition); search_lists++; moving_full_void();
  	if (partition->cluster_reference_data->valid)
 @@ -94,2 +107,3 @@ void cluster_partition_delete(
  {
-+	nearby_pack_void(partition); search_lists++;
++	nearby_pack_void(partition); search_lists++; moving_full_void();
  	if (partition->cluster_first_data_references)
 @@ -122,3 +136,4 @@ void cluster_partition_reconnect(
  	short spanning_cluster_count;
@@ -73,7 +73,7 @@ index f9ff6ec9048c2e73afb69dbac5255723eb0eb1fd..8f690b4b5dff56e3b2a85388520a13c9
  		reference_index = reference->next_reference_index;
 @@ -222,2 +256,3 @@ void cluster_partition_copy(
  {
-+	nearby_pack_void(destination); search_lists++;
++	nearby_pack_void(destination); search_lists++; moving_full_void();
  	memcpy(
 diff --git a/source/structures/leaf_map.c b/source/structures/leaf_map.c
 index 815bd9401eaf9851fd9d1dc89883436b9b65ccd8..8b7d2bdbbc29529d11fd2cfa48fdae142fca5d84 100644
@@ -204,7 +204,7 @@ index f88c54a8f1174fabad267bfcd6b0e386b74de1cc..899a08bf31527bfe3b7b280ac9a9590e
 +	port_state_loads++;
  	get_local_player_datum(0)->last_cell_coord.initialized = FALSE;
 diff --git a/source/structures/structure_render.c b/source/structures/structure_render.c
-index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..a27d5c28440859c1ab33a431a3f7ae4e52008324 100644
+index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..97fef991bbfabaa661fb67b3e30c0ad4e8cddbdf 100644
 --- a/source/structures/structure_render.c
 +++ b/source/structures/structure_render.c
 @@ -6,2 +6,5 @@ STRUCTURE_RENDER.C
@@ -776,7 +776,7 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..a27d5c28440859c1ab33a431a3f7ae4e
 +static void structure_render_copy_marked_triangles(
 +	unsigned long const *surface_flags,
  	struct rasterizer_triangle *triangles)
-@@ -548,30 +814,353 @@ static void structure_render_dynamic_triangles_from_bitvector(
+@@ -548,30 +814,231 @@ static void structure_render_dynamic_triangles_from_bitvector(
  	struct structure_bsp *structure_bsp = global_structure_bsp_get();
 -	short surface_index_index = 0;
 -	long surface_index;
@@ -1023,9 +1023,9 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..a27d5c28440859c1ab33a431a3f7ae4e
 +		{
 +			error(_error_silent, "unable to allocate dynamic structure triangles.");
 +			once = FALSE;
-+		}
-+	}
-+
+ 		}
+@@ -579,2 +1046,126 @@ static void structure_render_dynamic_triangles_from_bitvector(
+ 
 +	return dynamic_triangle_buffer_index;
 +}
 +
@@ -1144,9 +1144,14 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..a27d5c28440859c1ab33a431a3f7ae4e
 +			}
 +			while (surface_index < last_surface_index && *surface_index < run->end_surface_index);
 +
++			if (lamp_part_count) lamp_part_use(run);
 +			structure_render_run(run, dynamic_triangles_index, first_surface_index - surface_indices, surface_index - first_surface_index, draw_triangles, NULL);
- 		}
-@@ -590,3 +1179,10 @@ static void structure_render_dynamic_triangles_from_indices(
++		}
++	}
++	if (lamp_part_count) lamp_part_use(NULL);
++
+ 	return;
+@@ -590,3 +1181,10 @@ static void structure_render_dynamic_triangles_from_indices(
  
 -	qsort_4byte(surface_indices, surface_count, compare_surface_indices);
 +	for (surface_index_index = 1; surface_index_index < surface_count; surface_index_index++)	/* mostly in order already */
@@ -1158,7 +1163,7 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..a27d5c28440859c1ab33a431a3f7ae4e
 +		}
 +	}
  
-@@ -596,2 +1192,7 @@ static void structure_render_dynamic_triangles_from_indices(
+@@ -596,2 +1194,7 @@ static void structure_render_dynamic_triangles_from_indices(
  
 +		if (surface_index_index + 8 < surface_count)
 +		{
@@ -1166,13 +1171,13 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..a27d5c28440859c1ab33a431a3f7ae4e
 +		}
 +
  		triangles->vertex_indices[0] = surface->vertex_indices[0];
-@@ -608,4 +1209,3 @@ static long structure_render_build_dynamic_triangles(
+@@ -608,4 +1211,3 @@ static long structure_render_build_dynamic_triangles(
  	long *surface_indices,
 -	short surface_count,
 -	unsigned long *surface_flags)
 +	short surface_count)
  {
-@@ -625,14 +1225,3 @@ static long structure_render_build_dynamic_triangles(
+@@ -625,14 +1227,3 @@ static long structure_render_build_dynamic_triangles(
  
 -			if (surface_flags)
 -			{
@@ -1188,7 +1193,7 @@ index b5f5c247f8f40e74b3a92f1baf1cd131530ee0a6..a27d5c28440859c1ab33a431a3f7ae4e
 -			}
 +			structure_render_dynamic_triangles_from_indices(surface_count, surface_indices, triangles);
  
-@@ -758 +1347,77 @@ static void structure_render_pass(
+@@ -758 +1349,77 @@ static void structure_render_pass(
  }
 +
 +#include "port/world/scene_savings.h"

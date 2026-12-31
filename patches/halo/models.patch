@@ -12,16 +12,17 @@ index d6510ec3527a1eaf75e01880012a1cba527c7c78..e72cfedc88e53322782616d7bc5b2c8c
 +	port_probe_use(1, (unsigned long)animation);
  	match_assert("c:\\halo\\SOURCE\\models\\model_animation_definitions.c", MATCH_LINE_NTSC(1146, 1147), frame_index>=0 && frame_index<animation->frame_count);
 diff --git a/source/models/model_animations.c b/source/models/model_animations.c
-index 5d4e330837707e6ea84eace12ec68e2c2c5777b0..5831cc53137b84c6b4cf5f33ae17126e845ab4cc 100644
+index 5d4e330837707e6ea84eace12ec68e2c2c5777b0..3d2f64df4e1268b0bc1dee75e75954f072bc84ab 100644
 --- a/source/models/model_animations.c
 +++ b/source/models/model_animations.c
-@@ -30,2 +30,40 @@ struct animation_compressed_data_header /* fake name */
+@@ -30,2 +30,41 @@ struct animation_compressed_data_header /* fake name */
  
 +#define PORT_FETCH(p) __builtin_prefetch((char const *)(p), 0, 3)
 +
 +/* quaternions_interpolate_and_normalize with the four numbers at once: the same operations in the same order, so the same results to the last bit */
 +typedef float port_v4 __attribute__((vector_size(16))); typedef float port_u4 __attribute__((vector_size(16), aligned(4), may_alias));
 +#include "port/simulation/unpack_rotations.h"
++#include "port/simulation/trickle.h"
 +static __inline port_v4 port_blend_vectors(port_v4 a, port_v4 b, real t)
 +{
 +	port_v4 d = a * b, r;
@@ -56,21 +57,24 @@ index 5d4e330837707e6ea84eace12ec68e2c2c5777b0..5831cc53137b84c6b4cf5f33ae17126e
 +}
 +
  /* ---------- prototypes */
-@@ -295,2 +333,3 @@ void animation_get_node_orientations(
+@@ -295,2 +334,3 @@ void animation_get_node_orientations(
  
 +			PORT_FETCH(orientation + 5); if (!compressed) { PORT_FETCH(data + 96); PORT_FETCH(default_data + 96); }
  			if (!(node_index&MASK(LONG_BITS_BITS)))
-@@ -514,3 +553,3 @@ void overlay_animation_apply(
+@@ -514,5 +554,6 @@ void overlay_animation_apply(
  				{
 -					quaternion_decompress_8byte((struct compressed_quaternion_8byte *)data, &rotation);
 +					*(port_u4 *)&rotation = unit_unpack1(data);
  					data += sizeof(struct compressed_quaternion_8byte);
-@@ -604,3 +643,3 @@ void overlay_animation_apply_scaled(
+ 				}
++				PORT_TRICKLE(port_trickle_bones); PORT_TRICKLE(port_trickle_bones);
+ 				quaternions_multiply(&rotation, &orientation->rotation, &orientation->rotation);
+@@ -604,3 +645,3 @@ void overlay_animation_apply_scaled(
  				{
 -					quaternion_decompress_8byte((struct compressed_quaternion_8byte *)data, &rotation);
 +					*(port_u4 *)&rotation = unit_unpack1(data);
  					data += sizeof(struct compressed_quaternion_8byte);
-@@ -709,10 +748,16 @@ void overlay_animation_apply_continuous(
+@@ -709,10 +750,16 @@ void overlay_animation_apply_continuous(
  				{
 -					real_quaternion this_rotation;
 -					real_quaternion next_rotation;
@@ -92,7 +96,7 @@ index 5d4e330837707e6ea84eace12ec68e2c2c5777b0..5831cc53137b84c6b4cf5f33ae17126e
  					next_data += sizeof(struct compressed_quaternion_8byte);
 -					quaternions_interpolate_and_normalize(&this_rotation, &next_rotation, fraction, &rotation);
  				}
-@@ -841,5 +886,5 @@ void overlay_animation_apply_continuous_scaled(
+@@ -841,5 +888,5 @@ void overlay_animation_apply_continuous_scaled(
  					next_data += sizeof(struct compressed_quaternion_8byte);
 -					quaternions_interpolate_and_normalize(&this_rotation, &next_rotation, fraction, &rotation);
 +					port_blend_rotations(&this_rotation, &next_rotation, fraction, &rotation);
@@ -100,7 +104,7 @@ index 5d4e330837707e6ea84eace12ec68e2c2c5777b0..5831cc53137b84c6b4cf5f33ae17126e
 -				quaternions_interpolate_and_normalize(global_identity_quaternion, &rotation, animation_scale, &rotation);
 +				port_blend_rotations(global_identity_quaternion, &rotation, animation_scale, &rotation);
  				quaternions_multiply(&rotation, &orientation->rotation, &orientation->rotation);
-@@ -1003,2 +1048,32 @@ void aiming_screen_apply(
+@@ -1003,2 +1050,32 @@ void aiming_screen_apply(
  
 +					/* exactly on a row or a column of the screen (looking where one aims is both): the frames that count for nothing are not read */
 +					if (!compressed && (d_fraction==0.f || (e_fraction==0.f && d_fraction<1.f)))
@@ -133,7 +137,7 @@ index 5d4e330837707e6ea84eace12ec68e2c2c5777b0..5831cc53137b84c6b4cf5f33ae17126e
 +						goto port_blended;
 +					}
  					if (compressed)
-@@ -1013,15 +1088,20 @@ void aiming_screen_apply(
+@@ -1013,15 +1090,21 @@ void aiming_screen_apply(
  					{
 -						quaternion_decompress_8byte((struct compressed_quaternion_8byte *)d0_e0_data, &d0_e0_quaternion);
 +						PORT_FETCH(d0_e0_data + 40); PORT_FETCH(d1_e0_data + 40); PORT_FETCH(d0_e1_data + 40); PORT_FETCH(d1_e1_data + 40);
@@ -160,13 +164,14 @@ index 5d4e330837707e6ea84eace12ec68e2c2c5777b0..5831cc53137b84c6b4cf5f33ae17126e
 +					port_blend_rotations(&d0_e1_quaternion, &d1_e1_quaternion, d_fraction, &e1_quaternion);
 +					port_blend_rotations(&e0_quaternion, &e1_quaternion, e_fraction, &interpolated_quaternion);
 +				port_blended:
++					PORT_TRICKLE(port_trickle_next); PORT_TRICKLE(port_trickle_next);
  					quaternions_multiply(&interpolated_quaternion, &orientation->rotation, &orientation->rotation);
-@@ -1319,3 +1399,3 @@ void interpolate_node_orientations(
+@@ -1319,3 +1402,3 @@ void interpolate_node_orientations(
  		target->scale = inverse_fraction*original->scale + fraction*target->scale;
 -		quaternions_interpolate_and_normalize(&original->rotation, &target->rotation, fraction, &target->rotation);
 +		port_blend_rotations(&original->rotation, &target->rotation, fraction, &target->rotation);
  		target->translation.x = inverse_fraction*original->translation.x + fraction*target->translation.x;
-@@ -1465,3 +1545,3 @@ static void animation_get_keyframe_rotation(
+@@ -1465,3 +1548,3 @@ static void animation_get_keyframe_rotation(
  			quaternion_decompress_6byte(next_data, &next_rotation);
 -			quaternions_interpolate_and_normalize(&this_rotation, &next_rotation, fraction, result);
 +			port_blend_rotations(&this_rotation, &next_rotation, fraction, result);

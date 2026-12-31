@@ -1,12 +1,13 @@
 diff --git a/source/units/biped_limp_noodle.c b/source/units/biped_limp_noodle.c
-index e1ec78531fd9a74548eef3b5bc9cf3a6282adb77..8ffa35d733d857830566ca0aa6d530548c61b61b 100644
+index e1ec78531fd9a74548eef3b5bc9cf3a6282adb77..5e24c3e3d04092b580f30963ae580781f83a9b94 100644
 --- a/source/units/biped_limp_noodle.c
 +++ b/source/units/biped_limp_noodle.c
-@@ -17,2 +17,3 @@ BIPED_LIMP_NOODLE.C
+@@ -17,2 +17,4 @@ BIPED_LIMP_NOODLE.C
  #include "collision_usage.h"
 +#include "port/memory/idle_pages.h"
++#include "port/system/port.h"
  
-@@ -41,2 +42,7 @@ static void biped_limp_noodle_adjust_orientations(long biped_index, real_matrix4
+@@ -41,2 +43,7 @@ static void biped_limp_noodle_adjust_orientations(long biped_index, real_matrix4
  
 +/* What a limp body can touch, 44 KB, filled by collision_get_features_in_sphere before every use. When these pages are given back (idle_pages.h) it is on the stack */
 +static union { struct collision_feature_list features; __declspec(align(4096)) char pages[(sizeof(struct collision_feature_list) + IDLE_PAGES_SIZE - 1) & ~(IDLE_PAGES_SIZE - 1)]; } port_limp;
@@ -14,32 +15,33 @@ index e1ec78531fd9a74548eef3b5bc9cf3a6282adb77..8ffa35d733d857830566ca0aa6d53054
 +struct idle_pages port_idle_limp = { &port_limp, sizeof(port_limp) };
 +
  /* ---------- public code */
-@@ -113,4 +119,2 @@ static boolean biped_limp_noodle_valid_joint_rotation(
+@@ -113,4 +120,2 @@ static boolean biped_limp_noodle_valid_joint_rotation(
  		normalize3d(&new_vector);
 -		cross_product3d(&old_vector, &new_vector, &rotation_axis);
 -		normalize3d(&rotation_axis);
  		cosine = dot_product3d(&old_vector, &new_vector);
-@@ -125,2 +129,4 @@ static boolean biped_limp_noodle_valid_joint_rotation(
+@@ -125,2 +130,4 @@ static boolean biped_limp_noodle_valid_joint_rotation(
  
 +			cross_product3d(&old_vector, &new_vector, &rotation_axis);
 +			normalize3d(&rotation_axis);
  			matrix4x3_inverse(&node_matrices[node->parent_node_index], &parent_inverse);
-@@ -188,3 +194,3 @@ static void biped_limp_noodle_move_relax_and_constrain_positions(
+@@ -188,3 +195,3 @@ static void biped_limp_noodle_move_relax_and_constrain_positions(
  {
 -	static struct collision_feature_list features;
 +	struct collision_feature_list *features = port_limp_at;
  	struct biped_datum *biped = biped_get(biped_index);
-@@ -216,3 +222,3 @@ static void biped_limp_noodle_move_relax_and_constrain_positions(
+@@ -216,3 +223,4 @@ static void biped_limp_noodle_move_relax_and_constrain_positions(
  
 -				collision_get_features_in_sphere(LIMP_NOODLE_COLLISION_FLAGS, &biped->object.position, biped->object.bounding_sphere_radius + 0.0625f, 0.f, node_radius, biped_index, &features);
 +				collision_get_features_in_sphere(LIMP_NOODLE_COLLISION_FLAGS, &biped->object.position, biped->object.bounding_sphere_radius + 0.0625f, 0.f, node_radius, biped_index, features);
++				port_limp_packs_make(features);
  				memset(moved_nodes_flags, 0, sizeof(moved_nodes_flags));
-@@ -252,3 +258,3 @@ static void biped_limp_noodle_move_relax_and_constrain_positions(
+@@ -252,3 +260,3 @@ static void biped_limp_noodle_move_relax_and_constrain_positions(
  
 -								collision_move_point(node_position, &vel, &features, &new_pos, &new_pos_vec, 3, collision);
 +								collision_move_point(node_position, &vel, features, &new_pos, &new_pos_vec, 3, collision);
  								if (realcmp(new_pos_vec.i, 0.f) && realcmp(new_pos_vec.j, 0.f))
-@@ -338,5 +344,5 @@ static void biped_limp_noodle_move_relax_and_constrain_positions(
+@@ -338,5 +346,5 @@ static void biped_limp_noodle_move_relax_and_constrain_positions(
  										scale_vector3d(&to_node, -half_scale, &vel);
 -										collision_move_point(parent_position, &vel, &features, parent_position, &vel, 3, collision);
 +										collision_move_point(parent_position, &vel, features, parent_position, &vel, 3, collision);
@@ -47,12 +49,12 @@ index e1ec78531fd9a74548eef3b5bc9cf3a6282adb77..8ffa35d733d857830566ca0aa6d53054
 -										collision_move_point(node_position, &vel, &features, node_position, &vel, 3, collision);
 +										collision_move_point(node_position, &vel, features, node_position, &vel, 3, collision);
  									}
-@@ -347,3 +353,3 @@ static void biped_limp_noodle_move_relax_and_constrain_positions(
+@@ -347,3 +355,3 @@ static void biped_limp_noodle_move_relax_and_constrain_positions(
  										{
 -											collision_move_point(node_position, &vel, &features, node_position, &vel, 3, collision);
 +											collision_move_point(node_position, &vel, features, node_position, &vel, 3, collision);
  										}
-@@ -453,6 +459,11 @@ static void biped_limp_noodle_adjust_orientations(
+@@ -453,6 +461,11 @@ static void biped_limp_noodle_adjust_orientations(
  				vector_from_points3d(&node_matrices[node->parent_node_index].position, &node_matrices[node_index].position, &new_vector);
 +
 +				/* the bone did not turn: the cosine below would be 1 (or 0, for a bone of no length), and either way nothing is done */
@@ -66,12 +68,12 @@ index e1ec78531fd9a74548eef3b5bc9cf3a6282adb77..8ffa35d733d857830566ca0aa6d53054
 -				cross_product3d(&old_vector, &new_vector, &rotation_axis);
 -				normalize3d(&rotation_axis);
  				cosine = dot_product3d(&old_vector, &new_vector);
-@@ -465,2 +476,4 @@ static void biped_limp_noodle_adjust_orientations(
+@@ -465,2 +478,4 @@ static void biped_limp_noodle_adjust_orientations(
  					{
 +						cross_product3d(&old_vector, &new_vector, &rotation_axis);
 +						normalize3d(&rotation_axis);
  						if (!valid_real_vector3d_axes3(&node_matrices[node->parent_node_index].forward, &node_matrices[node->parent_node_index].left, &node_matrices[node->parent_node_index].up))
-@@ -492 +505,21 @@ static void biped_limp_noodle_adjust_orientations(
+@@ -492 +507,40 @@ static void biped_limp_noodle_adjust_orientations(
  /* ---------- private code */
 +
 +/* the caller comes through here: a change inside the functions above would cost them their profile */
@@ -88,10 +90,29 @@ index e1ec78531fd9a74548eef3b5bc9cf3a6282adb77..8ffa35d733d857830566ca0aa6d53054
 +	return result;
 +}
 +
-+boolean port_limp_relax(
++__declspec(noinline) static boolean port_limp_in_room(
 +	long biped_index)
 +{
 +	return port_idle_limp.gone ? port_limp_on_the_stack(biped_index) : biped_limp_noodle_relax_nodes_onto_environment(biped_index);
++}
++
++__declspec(noinline) static boolean port_limp_with_packs(
++	long biped_index)
++{
++	__declspec(align(16)) char packs[PORT_LIMP_PACKS_SIZE];
++	boolean result;
++
++	port_limp_packs_use(packs);
++	result = port_limp_in_room(biped_index);
++	port_limp_packs_use(NULL);
++
++	return result;
++}
++
++boolean port_limp_relax(
++	long biped_index)
++{
++	return port_opt[O_limp_packs] ? port_limp_with_packs(biped_index) : port_limp_in_room(biped_index);
 +}
 diff --git a/source/units/biped_limp_noodle.h b/source/units/biped_limp_noodle.h
 index 332f34033ae023e74a261e8c985e19289aac86f9..109436e0004d464543ce35a89871ef6f83e4a579 100644
@@ -102,10 +123,15 @@ index 332f34033ae023e74a261e8c985e19289aac86f9..109436e0004d464543ce35a89871ef6f
 +boolean port_limp_relax(long biped_index);		/* the same, with room on the stack when its own is given back */
  int biped_limp_noodle_get_max_relaxation_iterations(long biped_index);
 diff --git a/source/units/bipeds.c b/source/units/bipeds.c
-index acdab82c8e1620ee953ce8adfad6e263f57cf335..2de0d5fafbf9a7d43c88ed95f32cfea465f5e720 100644
+index acdab82c8e1620ee953ce8adfad6e263f57cf335..60d1b5539902f6edc7e92008c46ec2d64874f8c3 100644
 --- a/source/units/bipeds.c
 +++ b/source/units/bipeds.c
-@@ -260,2 +260,11 @@ boolean biped_update(
+@@ -42,2 +42,4 @@ BIPEDS.C
+ #include "collision_debug.h"
++extern void port_object_translate(long object_index, real_point3d const *new_position, struct location const *new_location);		/* port/simulation/object_relink.h */
++#define object_translate port_object_translate
+ 
+@@ -260,2 +262,11 @@ boolean biped_update(
  
 +		/* biped_update_moving reads how far this animation moves the biped: two lines nothing else has touched yet */
 +		if (biped->object.animation.state.index != NONE && biped->object.animation.animation_graph_index != NONE)
@@ -117,12 +143,12 @@ index acdab82c8e1620ee953ce8adfad6e263f57cf335..2de0d5fafbf9a7d43c88ed95f32cfea4
 +		}
 +
  #ifdef DEBUG
-@@ -2121,3 +2130,3 @@ static void biped_update_dead(
+@@ -2121,3 +2132,3 @@ static void biped_update_dead(
  		{
 -			biped_limp_noodle_relax_nodes_onto_environment(biped_index);
 +			port_limp_relax(biped_index);
  		}
-@@ -2749,7 +2758,7 @@ static void biped_update_physics(
+@@ -2749,7 +2760,7 @@ static void biped_update_physics(
  			{
 -				struct collision_surface *surface = TAG_BLOCK_GET_ELEMENT(&bsp->surfaces, physics->existing_support_surface_index, struct collision_surface);
 -				long edge_index = surface->first_edge_index;
@@ -133,7 +159,7 @@ index acdab82c8e1620ee953ce8adfad6e263f57cf335..2de0d5fafbf9a7d43c88ed95f32cfea4
 -				bsp3d_get_plane_from_designator(&bsp->bsp3d, surface->plane_designator, &original_plane);
 +				bsp3d_get_plane_from_designator(&bsp->bsp3d, COL_SURF_PLANE(surface), &original_plane);
  				distance = dot_product3d((real_vector3d *)&new_position, &original_plane.n) - original_plane.d;
-@@ -2758,5 +2767,5 @@ static void biped_update_physics(
+@@ -2758,5 +2769,5 @@ static void biped_update_physics(
  				{
 -					struct collision_edge *edge = TAG_BLOCK_GET_ELEMENT(&bsp->edges, edge_index, struct collision_edge);
 -					boolean reverse = physics->existing_support_surface_index == edge->surface_indices[1];
@@ -142,7 +168,7 @@ index acdab82c8e1620ee953ce8adfad6e263f57cf335..2de0d5fafbf9a7d43c88ed95f32cfea4
 +					boolean reverse = physics->existing_support_surface_index == COL_EDGE_SURFACE(edge, 1);
 +					long adjacent_surface_index = COL_EDGE_SURFACE_OR_NONE(edge, !reverse);
  
-@@ -2764,5 +2773,5 @@ static void biped_update_physics(
+@@ -2764,5 +2775,5 @@ static void biped_update_physics(
  					{
 -						struct collision_surface *adjacent_surface = TAG_BLOCK_GET_ELEMENT(&bsp->surfaces, adjacent_surface_index, struct collision_surface);
 +						struct collision_surface *adjacent_surface = COL_SURF(&bsp->surfaces, adjacent_surface_index);
@@ -150,19 +176,19 @@ index acdab82c8e1620ee953ce8adfad6e263f57cf335..2de0d5fafbf9a7d43c88ed95f32cfea4
 -						if (TEST_FLAG(physics->in_flags, _biped_physics_in_climb_anything_bit) || TEST_FLAG(adjacent_surface->flags, _collision_surface_climbable_bit))
 +						if (TEST_FLAG(physics->in_flags, _biped_physics_in_climb_anything_bit) || TEST_FLAG(COL_SURF_FLAGS(adjacent_surface), _collision_surface_climbable_bit))
  						{
-@@ -2772,3 +2781,3 @@ static void biped_update_physics(
+@@ -2772,3 +2783,3 @@ static void biped_update_physics(
  
 -							bsp3d_get_plane_from_designator(&bsp->bsp3d, adjacent_surface->plane_designator, &adjacent_plane);
 +							bsp3d_get_plane_from_designator(&bsp->bsp3d, COL_SURF_PLANE(adjacent_surface), &adjacent_plane);
  							adjacent_velocity = dot_product3d(&new_velocity, &adjacent_plane.n);
-@@ -2777,4 +2786,4 @@ static void biped_update_physics(
+@@ -2777,4 +2788,4 @@ static void biped_update_physics(
  							{
 -								struct collision_vertex *vertex0 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, edge->vertex_indices[0], struct collision_vertex);
 -								struct collision_vertex *vertex1 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, edge->vertex_indices[1], struct collision_vertex);
 +								struct collision_vertex *vertex0 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, 0), struct collision_vertex);
 +								struct collision_vertex *vertex1 = TAG_BLOCK_GET_ELEMENT(&bsp->vertices, COL_EDGE_VERTEX(edge, 1), struct collision_vertex);
  								real_vector3d p0_p1;
-@@ -2814,5 +2823,5 @@ static void biped_update_physics(
+@@ -2814,5 +2825,5 @@ static void biped_update_physics(
  
 -					edge_index = edge->edge_indices[reverse];
 +					edge_index = COL_EDGE_EDGE(edge, reverse);
@@ -170,12 +196,12 @@ index acdab82c8e1620ee953ce8adfad6e263f57cf335..2de0d5fafbf9a7d43c88ed95f32cfea4
 -				while (edge_index != surface->first_edge_index);
 +				while (edge_index != COL_SURF_EDGE(surface));
  			}
-@@ -3244,3 +3253,3 @@ static void biped_find_nearby_support_surface(
+@@ -3244,3 +3255,3 @@ static void biped_find_nearby_support_surface(
  		{
 -			struct collision_surface *surface = TAG_BLOCK_GET_ELEMENT(&bsp->surfaces, sphere_test_result.surface_indices[i], struct collision_surface);
 +			struct collision_surface *surface = COL_SURF(&bsp->surfaces, sphere_test_result.surface_indices[i]);
  			real_plane3d plane;
-@@ -3248,3 +3257,3 @@ static void biped_find_nearby_support_surface(
+@@ -3248,3 +3259,3 @@ static void biped_find_nearby_support_surface(
  
 -			bsp3d_get_plane_from_designator(&bsp->bsp3d, surface->plane_designator, &plane);
 +			bsp3d_get_plane_from_designator(&bsp->bsp3d, COL_SURF_PLANE(surface), &plane);

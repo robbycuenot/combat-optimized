@@ -84,12 +84,16 @@ Nobody needs to change these. Set to 0 in a test build they show the old way, fo
 | `O_program_reuse` | 7 | 1 programs jumped to, 2 places from a table, 4 no light sent once |
 | `O_kept_ground_tree` | 1 | ground around bipeds kept |
 | `O_packed_spheres` | 1 | objects' spheres packed by cluster |
+| `O_near_briefs` | 0 | the packed spheres once more in few bytes, to pass over those far away. Needs `O_packed_spheres`. Not tried on a console yet |
 | `O_batched_particles` | 1 | particles of a kind in one go |
 | `O_effect_runs` | 1 | effects after effects share state |
 | `O_particle_update` | 1 | faster moving of particles |
 | `O_model_sending` | 7 | 1 constants, 2 texture state, 4 reading ahead without waiting |
 | `O_scenery_tail` | 1 | soldiers skip plain scenery |
 | `O_packed_sight_spheres` | 1 | sight lines use the packed spheres |
+| `O_sight_bundle` | 0 | does a character see the player: four lines answered by one walk |
+| `O_sight_briefs` | 0 | lines of sight use the briefs of `O_near_briefs` (needs it) and pass over groups that cannot stop them |
+| `O_lazy_positions` | 0 | where to go in a fight: the way to a place is only searched while that place can still be the best |
 | `O_short_path_search` | 1 | a path search without destination goes only as far as asked |
 | `O_aim_targets` | 1 | faster search for aim targets |
 | `O_kept_ground_answers` | 3 | 1 answers kept, 2 models' trees read ahead |
@@ -112,6 +116,14 @@ Nobody needs to change these. Set to 0 in a test build they show the old way, fo
 | `O_wall_order` | 2 | near materials of the level first. 1 by their nearest triangle, 2 by how far they are on the whole |
 | `O_scope_blur` | 3 | the blur around a scope. Bits: 1 split screen: darkened (and night vision) in place, 2 above 540 lines worked out at half and a quarter of the size, 4 up to 540 lines too (at half) |
 | `O_light_lists` | 3 | lists for moving lights that cost the processor little. Bits: 1 light, 2 highlights |
+| `O_script_sweep` | 0 | every 16th step: the sweep over the script nodes of the level only when one was made or freed since the last. Same game |
+| `O_late_poses` | 0 | the bones an object had before the step are copied when the step writes over them, not for every object before it. Same picture |
+| `O_crowd_lights` | 0 | room for 384 lights on moving objects in the table of near surfaces instead of 160; a light still in use keeps its place. Same game |
+| `O_limp_packs` | 0 | what a falling body can touch is tested four at a time (17 KB of stack while it falls). Same game |
+| `O_quick_lists` | 0 | the lists of `O_light_lists` in half the room and with less waiting for memory |
+| `O_shadow_boxes` | 0 | surfaces near small shadows come from boxes that all shadows share; needs `O_quick_lists` |
+| `O_long_lists` | 0 | long lists of corner numbers stay in the processor's second cache for the next pass over the walls |
+| `O_calm_wall_order` | 0 | `O_wall_order` 2 looks at a material again only when the view has changed, or after so many times 8 pictures (a power of two; 8 to try) |
 | `O_merged_unlit_masks` | 1 | the reflection mask is joined also on walls no highlight reaches |
 | `O_idle_pages` | 3 | start only; bits: 1 our menus' tables only in memory while a menu can open, 2 the list for limp bodies on the stack, 4 textures get what that saves (off) |
 | `O_hidden_search` | 1 | the search for hidden models has an entry of its own for each object |
@@ -119,6 +131,7 @@ Nobody needs to change these. Set to 0 in a test build they show the old way, fo
 | `O_decal_room` | 1 | a new decal finds its place without asking all others |
 | `O_flat_rays` | 1 | rays along the ground: four edges at once, the last answers kept |
 | `O_lean_ground` | 1 | kept ground packed closer, so that it always fits |
+| `O_crowd_ground` | 0 | kept ground for 64 characters instead of 32, and none made that is thrown out in the next step. Needs `O_lean_ground`. Not tried on a console yet |
 | `O_black_dots` | 1 | dots of added effects that add nothing are dropped |
 | `O_contrails_out_of_view` | 1 | trails out of the picture are not built |
 | `O_list_rings` | 1 | the copy of a corner list used longest ago is tried first |
@@ -178,12 +191,17 @@ In the program but not in use. Do not switch one on without testing it: some cha
 | `O_far_mirrors` | 0 | the same for walls that are further away, where the chip reads a smaller and flatter detail level of the bump map. The number is the same limit; 520 is meant. Not the same picture. Saves little: large triangles count as near by their nearest point |
 | `O_snow_pieces` | 400 | falling snow drawn as small rectangles around the flakes, where that saves at least so many dots for each further rectangle; the empty rest of each square is left out. 0 whole squares |
 | `O_plain_mirrors` | 0 | the same limit for the way flat materials are drawn: the bumps change the brightness, not the direction. For bump maps that are as good as flat; 600 is meant. Not the same picture |
+| `O_light_parts` | 0 | moving lights: materials with large surfaces are cut to the light exactly and get up to eight rectangles of their own; surfaces it does not reach leave the list. At most 500 surfaces are looked at in a picture, and only where it saved enough the last time. 1 on (same picture), 3 also cuts to the place where a highlight can be, on flat walls (same picture), 5 the same on bumpy walls, by the slope that 95 of 100 dots stay under (single steep dots can lose their glint). Not tried on a console yet |
 | `O_lean_mirrors` | 0 | the reflections that are still worked out in every dot do without the second picture of directions; the corners say how far a dot faces the view. The direction is the same, the brightness is not to the last step |
 | `O_covered_effects` | 0 | squares of soft smoke that one triangle of the level hides are left out |
+| `O_smoke_at_eye` | 0 | smoke the player stands in is not drawn with its depth replaced. 1: same picture, 2: gathered in the small picture too |
+| `O_short_tint` | 0 | shield sparks in two stages of the pixel program instead of four, a few steps of 255 off |
+| `O_black_corners` | 0 | the black border of sparks and flashes is cut off |
 | `O_sound_turns` | 0 | the sound manager works in every second picture: 1 in the step's own, 2 in the one after it |
 | `O_sound_list_turns` | 0 | with `O_sound_turns` 2: the list of playing sounds too |
 | `O_sound_own_random` | 0 | chance in the sound code has random numbers of its own |
 | `O_all_scenery` | 0 | up to 24,576 surfaces of the level in one picture, not 16,384 |
+| `O_many_bodies` | 0 | the update of objects in a step with many characters; the same results. Bits: 1 the order of the bones is kept for every model in use, 2 definitions are fetched ahead, 4 the next character is fetched a line at a time, 8 where the head is, is kept for every kind of character, 16 two objects are fetched ahead, not four, 32 characters and projectiles are put back on the map in place, 64 the search for free entries on the way is not repeated |
 
 ## For tests
 

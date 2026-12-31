@@ -120,6 +120,23 @@ If the next transparent group uses the same effect, only what differs is sent. F
 
 Dust close to the player is a few small pictures drawn very large, many on top of each other. With this option they are gathered in a picture of 320x240 and laid over the scene once, but only in squares where the scene lies behind all of them. In dust this saved 5 to 7 ms of chip time on the console. The picture differs by up to about 10 of 255. `O_covered_effects` leaves out squares of soft smoke that the level hides. It is off.
 
+### Smoke the player stands in
+
+**Files:** `source/render/render_sprite.c`, `port/effects/smoke_depth.h`. Option `O_smoke_at_eye`, off by default.
+
+- **Before:** a puff nearer than .08 to the eye, or behind it, counted as "touches everything". One such puff made the whole group be drawn with the depth replaced, over the whole screen: up to 2.6 million dots.
+- **Change:** the part of the puff in front of the eye gives its rectangle and its farthest corner, like for any other puff. A puff that lies wholly behind the near plane is left out of the count, because the chip draws nothing of it.
+- **1:** only the way of drawing changes. The pause after a picture without gain also ends as soon as much more smoke comes, so `O_cloud_layers` can start some pictures earlier; there the picture differs as it does with that option (3 of 255 seen). Elsewhere no dot and no depth is different in the software chip.
+- **2:** such puffs are also gathered in the small picture of `O_cloud_layers`, by the same rules. That is not exact: a few steps of 255.
+
+### Sparks in two stages
+
+**File:** `port/effects/short_tint.h`. Option `O_short_tint`, off by default. Shield sparks turn white where their picture is bright. The original needs three stages of the pixel program for that and one for the fog. The same formula fits in two and the final combiner, and the chip makes twice as many dots per cycle with two. It is rounded in other places: 1 of 255 in most dots that differ, up to 4 where many sparks lie over each other.
+
+### The black border of sparks
+
+**File:** `source/render/render_sprite.c`. Option `O_black_corners`, off by default. `O_trimmed_sprites` cuts the empty border off smoke. This does the same for pictures that are added to the scene, where black adds nothing (DXT1 only, one texel is kept around the rest). Most dots that differ do so by 1 of 255. Where a picture ends in a hard edge the edge can move by a sixteenth of a dot: some thirty dots along it are then drawn or not drawn, with a large difference in each.
+
 ### Smoke groups in parts
 
 **File:** `port/effects/sprite_depths.h`. Option `O_sprite_depths`.
@@ -297,6 +314,8 @@ Every player's window is a picture of its own, so most work is done two to four 
 
 - Each surface is tested against the light with its plane and a ball. Surfaces that face away or lie out of reach are left out of the list.
 - `O_light_lists`: with many lights that test cost the processor more than it saved the chip, since the table of 2048 surfaces was too small and most entries were made anew for every light. With it, words of 32 surfaces are looked at once and kept until the eye has moved far enough that a surface could have turned to it. Only surfaces that could make the rectangle larger, or that are large, are cut to the light. Highlights are listed roughly. The lists hold a few more surfaces than before, never fewer that matter (`port/world/light_lists.h`).
+- `O_quick_lists` (`port/world/quick_lists.h`): with 3000 and more surfaces lit, the room of these lists was too small, and all was looked at anew in every picture. Now four surfaces take 40 bytes instead of 80: their places are counted from the middle of their word, and what is lost by that is added to the size of their balls. Three quarters of the table of 2048 surfaces, which is hardly asked any more, are room for them too.
+- `O_light_parts` (off): few large surfaces hold most of the dots that a light works out, and a light had one rectangle for everything it reaches. With it, the materials with large surfaces are cut to the light's ball one triangle at a time after the list is made. Those lit from behind or out of reach leave the list, and what is left gets its own rectangles, up to eight (`port/world/light_parts.h`). For highlights it can also use that they lie around the place where a mirror would show the light, wider by twice the steepest slope of the bump map. All this costs the processor, so a material is looked at only if the light can cover enough dots for each of its surfaces and if the last look (one every sixteen pictures) saved enough, and never more than 500 surfaces in one picture.
 - Lamp light that only grazes a flat wall is left out as well. A dot could lose one step of 255 by this.
 - Objects are drawn into their shadow picture with a coarser model where the shadow picture could not show the difference. A further part of this acts only while the chip is short of time.
 - If no visible surface can receive an object's shadow, the shadow picture is not drawn at all.
@@ -309,6 +328,8 @@ Not measured separately for the current form. The tables take about 100 KB.
 **Files:** `port/world/shadow_surfaces.h`, `port/simulation/moving_relink.h`, `port/simulation/moving_lamps.h`, `source/objects/object_lights.c`. Options `O_shadow_surfaces`, `O_moving_lights`.
 
 Surfaces near a moving shadow are kept while its object stays in the same place. Lights are listed per cluster once per picture, so an object looks only at lights near it. Not measured separately.
+
+`O_shadow_boxes` (`port/world/shadow_boxes.h`): a list for each object is of little use for those that run, jump or fall. Here the lists belong to boxes in the level, and every small shadow that lies inside of one uses it. The surfaces are then asked for by the balls of `O_quick_lists`, without those that are seen from behind or see-through, on which a shadow never draws. A shadow gets a list of its own only after it has stood still for 10 pictures; until then a few shadow pictures are drawn that nothing receives. The time was only worked out with a model of the processor, not measured on a console.
 
 ### Smaller shadow program
 

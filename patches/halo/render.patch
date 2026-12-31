@@ -1151,7 +1151,7 @@ index 5fc1457600ba0ee84de557c7a3e2e0dc30dcc3bd..42d60c957193d34a598ac27d8980e970
 +		if (port_opt[O_sky_last] && port_player_window()) { port_sky_model = sky->model.index; port_sky_matrices = node_matrices; port_sky_values = shader_values; return; }
  		rasterizer_models_begin(TRUE);
 diff --git a/source/render/render_sprite.c b/source/render/render_sprite.c
-index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..8b25ef8446942b789a3afa0683f1399c587a37e0 100644
+index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..39630da8c841d91f51f84ae182d493db8b8baa60 100644
 --- a/source/render/render_sprite.c
 +++ b/source/render/render_sprite.c
 @@ -14,2 +14,7 @@ RENDER_SPRITE.C
@@ -1162,13 +1162,18 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..8b25ef8446942b789a3afa0683f1399c
 +#include "particle_definitions.h"
 +#include "first_person_weapons.h"
  
-@@ -40,2 +45,38 @@ enum
+@@ -40,2 +45,63 @@ enum
  
 +struct smoke_sprite smoke_sprites[SMOKE_SPRITES]; int smoke_count, smoke_ready, smoke_new_map, smoke_on; struct smoke_run smoke_runs[SMOKE_BUFFERS];
 +static __inline boolean smoke_wanted(struct build_sprite_data const *data)
 +{
 +	return smoke_on && data->shader && data->shader->effect.secondary_map.index != NONE && data->shader->effect.secondary_map_anchor == _shader_effect_secondary_map_zsprite &&
 +		!(data->flags & (FLAG(_build_sprites_first_person_bit) | FLAG(_build_sprites_screen_space_bit)));
++}
++/* option black_corners: this effect is added to the scene, so black dots of its picture do nothing */
++static __inline __attribute__((always_inline)) boolean port_trims_black(struct shader_effect const *shader)
++{
++	return port_opt[O_black_corners] && shader->effect.framebuffer_blend_function == _shader_framebuffer_blend_function_add;
 +}
 +/* which squares of the picture a sprite touches and how far away it is. sides: what port_view_fraction found, x0 y0 x1 y1 of the box around it, from -1 to 1; low: its farthest corner */
 +static struct { __m128 scale, shift, low, high; int nx, ny; } smoke_grid;
@@ -1180,16 +1185,36 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..8b25ef8446942b789a3afa0683f1399c
 +	blend = data->shader->effect.framebuffer_blend_function;
 +	return blend == _shader_framebuffer_blend_function_alpha_blend || blend == _shader_framebuffer_blend_function_add || blend == _shader_framebuffer_blend_function_alpha_multiply_add;
 +}
++static __inline __attribute__((always_inline)) real port_view_fraction(struct render_frustum const *frustum, __m128 low, __m128 high, __m128 *sides);
++/* A sprite that comes nearer than .08 or reaches behind the eye. What lies in front of the plane at z_near is not drawn, so only the rest counts: the box around it, cut there. The replaced
++   depth is no farther than its farthest corner or z_near + .01 (effect_zsprite.vsh: the picture of heights moves it by no more than what is left up to there) and never nearer than z_near.
++   0: nothing of it is drawn */
++static __attribute__((noinline)) int smoke_at_eye(__m128 low, __m128 high, __m128 *sides)
++{
++	real const near_z = render.camera.z_near * .99f; __m128 cut;
++	if (-_mm_cvtss_f32(_mm_movehl_ps(low, low)) <= near_z) return 0;
++	if (-_mm_cvtss_f32(_mm_movehl_ps(high, high)) >= near_z) return 1;		/* all of it is behind the plane: the box is known already (and smoke_particles gives only the depth in high) */
++	cut = _mm_movelh_ps(high, _mm_min_ss(_mm_movehl_ps(high, high), _mm_set_ss(-near_z)));
++	return port_view_fraction(&render.frustum, low, cut, sides) > 0.f;
++}
 +/* pixel: how many pixels a point of its picture covers. quads: it is drawn as so many */
-+static __inline __attribute__((always_inline)) void smoke_record(long buffer, short sprite, short quads, real pixel, __m128 low, __m128 high, __m128 sides)
++static __inline __attribute__((always_inline)) void smoke_record(long buffer, short sprite, short quads, boolean soft, real pixel, __m128 low, __m128 high, __m128 sides)
 +{
 +	struct smoke_run *r; int n = smoke_count; struct smoke_sprite *s = &smoke_sprites[n]; union { __m128 v; signed char c[16]; } b; real w = -_mm_cvtss_f32(_mm_movehl_ps(low, low));
 +	if ((unsigned long)buffer >= SMOKE_BUFFERS) return;
 +	r = &smoke_runs[buffer]; if (!sprite) { r->first = n; r->count = r->squares = r->small = 0; }
 +	if (n >= (pixel < 0.f ? SMOKE_SPRITES * 3 / 4 : SMOKE_SPRITES) || r->count != sprite) { r->count = -1; return; }		/* one is missing: this group is drawn as ever */
 +	r->last = n; r->count = sprite + quads; smoke_count = n + 1; s->buffer = buffer; s->pixel = pixel < 127.f ? (signed char)pixel : 127; s->near = 0;
++	if (_mm_cvtss_f32(_mm_movehl_ps(high, high)) >= -.08f && w < 1000.f && port_opt[O_smoke_at_eye] > !soft)
++	{
++		if (port_opt[O_smoke_at_eye] < 2) s->pixel = 0;		/* not to be gathered */
++		if (!smoke_at_eye(low, high, &sides)) { s->x0 = s->y0 = 1; s->x1 = s->y1 = 0; s->w = MAX(w, .01f); return; }
++		high = _mm_movelh_ps(high, _mm_set_ss(-.001f));		/* never taken for hidden */
++		goto known;
++	}
 +	if (_mm_cvtss_f32(_mm_movehl_ps(high, high)) < -.08f && w < 1000.f)
-+	{	/* two pixels larger on every side. The whole numbers are in the lowest bytes: x0 y1 x1 y0; out of view it ends before it begins */
++	{
++known:	;	/* two pixels larger on every side. The whole numbers are in the lowest bytes: x0 y1 x1 y0; out of view it ends before it begins */
 +		int x, y; __m128 const at = _mm_add_ps(_mm_mul_ps(sides, smoke_grid.scale), smoke_grid.shift), size = _mm_sub_ps(_mm_shuffle_ps(at, at, _MM_SHUFFLE(1, 2, 1, 2)), _mm_shuffle_ps(at, at, _MM_SHUFFLE(3, 0, 3, 0)));
 +		b.v = _mm_add_ps(_mm_min_ps(_mm_max_ps(at, smoke_grid.low), smoke_grid.high), _mm_set1_ps(12582912.f));
 +		s->x0 = b.c[0]; s->y0 = b.c[12]; s->x1 = b.c[8]; s->y1 = b.c[4]; s->w = w; w = -_mm_cvtss_f32(_mm_movehl_ps(high, high)) * 254.f / w; s->near = w > 0.f ? w < 254.f ? (unsigned char)w : 254 : 0;
@@ -1201,20 +1226,20 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..8b25ef8446942b789a3afa0683f1399c
 +}
 +
  static void build_sprite_transform_origin_and_direction(struct build_sprite_data const *data, unsigned long flags, real_point3d const *untransformed_origin, real_vector3d const *untransformed_direction, real_point3d *transformed_origin, real_vector3d *transformed_direction);
-@@ -45,2 +86,3 @@ __inline real build_sprite_compute_vertex_fade(short fade_mode, real_point3d con
+@@ -45,2 +111,3 @@ __inline real build_sprite_compute_vertex_fade(short fade_mode, real_point3d con
  static short build_sprite_get_group(struct build_sprite_data *data, struct bitmap_data *bitmap);
 +static short sparse_room(struct build_sprite_data const *data);
  
-@@ -60,2 +102,3 @@ struct
+@@ -60,2 +127,3 @@ struct
  } build_sprite_globals;
 +static struct build_sprite_data const *port_room_data; static short port_room[MAXIMUM_NUMBER_OF_BUILD_SPRITE_BITMAPS];
  
-@@ -76,2 +119,4 @@ real const one_over_full_circle = 1.f / (2.f * _pi);
+@@ -76,2 +144,4 @@ real const one_over_full_circle = 1.f / (2.f * _pi);
  
 +static signed char port_usual;	/* port_usual_projection */
 +
  /* ---------- public code */
-@@ -226,2 +271,16 @@ __inline real build_sprite_compute_vertex_fade(
+@@ -226,2 +296,16 @@ __inline real build_sprite_compute_vertex_fade(
  
 +/* groups.py: this picture's sprites by how opaque they are (0, 1, 2-3, 4-7, ... 128-255): how many, and how many screens they cover */
 +__attribute__((used)) struct { long count; real area, largest; } port_sprites[9], port_sprites_last[9];
@@ -1231,7 +1256,7 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..8b25ef8446942b789a3afa0683f1399c
 +
 +static void port_trims_forget(void);
  void build_sprite_prepare_for_window(
-@@ -243,4 +302,22 @@ void build_sprite_prepare_for_window(
+@@ -243,4 +327,22 @@ void build_sprite_prepare_for_window(
  
 +	if (port_opt[O_test_effect_groups]) { memcpy(port_sprites_last, port_sprites, sizeof port_sprites); memset(port_sprites, 0, sizeof port_sprites); }
 +	{	/* late: on for the next two seconds, then slowly back to all of the smoke for as long as pictures stay on time */
@@ -1254,19 +1279,19 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..8b25ef8446942b789a3afa0683f1399c
  	build_sprite_globals.big_sprite_count = 0;
 +	{ extern int layer_pair_count; layer_pair_count = 0; }
  	matrix4x3_transform_normal(&render.frustum.world_to_view, global_up3d, &build_sprite_globals.viewer_space_world_up);
-@@ -248,2 +325,4 @@ void build_sprite_prepare_for_window(
+@@ -248,2 +350,4 @@ void build_sprite_prepare_for_window(
  
 +	port_trims_forget();
 +
  	return;
-@@ -273,2 +352,4 @@ static short build_sprite_get_group(
+@@ -273,2 +377,4 @@ static short build_sprite_get_group(
  			struct build_sprite_group *group = &data->groups[group_index];
 +			extern long port_dynamic_vertices_spare(short type);
 +			short port_more = 0;
  
-@@ -279,2 +360,9 @@ static short build_sprite_get_group(
+@@ -279,2 +385,9 @@ static short build_sprite_get_group(
  			{
-+				if (port_opt[O_sprite_outlines] && port_opt[O_trimmed_sprites] && data->shader && data->shader->effect.framebuffer_blend_function == _shader_framebuffer_blend_function_alpha_blend && !TEST_FLAG(data->flags, _build_sprites_screen_space_bit))
++				if (port_opt[O_sprite_outlines] && port_opt[O_trimmed_sprites] && data->shader && (data->shader->effect.framebuffer_blend_function == _shader_framebuffer_blend_function_alpha_blend || port_trims_black(data->shader)) && !TEST_FLAG(data->flags, _build_sprites_screen_space_bit))
 +				{
 +					port_more = 2 * MIN(data->maximum_sprite_count, 16);
 +					if (port_dynamic_vertices_spare(_rasterizer_vertex_type_dynamic_unlit) < NUMBER_OF_VERTICES_PER_SPRITE * (data->maximum_sprite_count + port_more)) port_more = 0;
@@ -1274,25 +1299,25 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..8b25ef8446942b789a3afa0683f1399c
 +
 +				if (port_opt[O_snow_pieces]) port_more = MAX(port_more, sparse_room(data));
  				rasterizer_globals.current_lock_operation = _rasterizer_lock_sprite;
-@@ -284,3 +372,3 @@ static short build_sprite_get_group(
+@@ -284,3 +397,3 @@ static short build_sprite_get_group(
  						_rasterizer_vertex_type_dynamic_unlit,
 -					NUMBER_OF_VERTICES_PER_SPRITE * data->maximum_sprite_count);
 +					NUMBER_OF_VERTICES_PER_SPRITE * (data->maximum_sprite_count + port_more));
  
-@@ -288,2 +376,3 @@ static short build_sprite_get_group(
+@@ -288,2 +401,3 @@ static short build_sprite_get_group(
  				{
 +					if ((unsigned long)group->vertex_buffer_index < SMOKE_BUFFERS) smoke_runs[group->vertex_buffer_index].count = 0;		/* the number may have been used before */
  					group->vertices = rasterizer_dynamic_vertices_lock(group->vertex_buffer_index);
-@@ -310,2 +399,4 @@ static short build_sprite_get_group(
+@@ -310,2 +424,4 @@ static short build_sprite_get_group(
  			group->sprite_count = 0;
 +			if (port_room_data != data || !group_index) { port_room_data = data; memset(port_room, 0, sizeof port_room); }
 +			if (group->vertices) port_room[group_index] = port_more;
  		}
-@@ -342,2 +433,3 @@ void build_sprites_begin(
+@@ -342,2 +458,3 @@ void build_sprites_begin(
  	data->centroid = *global_origin3d;
 +	port_usual = NONE;
  	SET_FLAG(data->flags, _build_sprites_valid_bit, TRUE);
-@@ -395,2 +487,7 @@ void build_sprites_end(
+@@ -395,2 +512,7 @@ void build_sprites_end(
  		}
 +		else if (port_opt[O_sprites_out_of_view] && group->vertices)
 +		{
@@ -1300,7 +1325,7 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..8b25ef8446942b789a3afa0683f1399c
 +			rasterizer_dynamic_vertices_delete(group->vertex_buffer_index);
 +		}
  	}
-@@ -402,2 +499,233 @@ void build_sprites_end(
+@@ -402,2 +524,247 @@ void build_sprites_end(
  
 +/* Most smoke and dirt pictures are half empty, and an empty pixel costs the graphics chip as much as a full one. This finds, once per sprite, the
 +   smallest box that holds everything with any opacity; build_sprite then draws only that part. Only for alpha blending (additive effects ignore opacity). */
@@ -1309,6 +1334,20 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..8b25ef8446942b789a3afa0683f1399c
 +static struct { short s0, s1, d0, d1; } port_trim_slants[256];		/* the same for x + y and x - y */
 +static unsigned short port_trim_legs[4]; static long port_trim_frame, port_trim_work;
 +/* one block of 4x4 texels: which are not empty (dxt3: opacity 0; dxt5: the codes that stand for 0), bit 0 the one at the top left */
++/* the same for a picture that is added to the scene (dxt1, black_corners): which texels are not black. Black is only what surely stays black: an end colour of 0, or the fourth code of a block with three colours */
++static __attribute__((noinline)) unsigned long port_trim_black(unsigned long const *q)
++{
++	unsigned long m = 0, codes = q[1], first = q[0] & 0xffff, second = q[0] >> 16, full; int i;
++	full = (first != 0) | (second != 0) << 1 | (first | second ? 4 : 0) | (first > second ? 8 : 0);
++	if (!codes) return full & 1 ? 0xffff : 0;
++	for (i = 0; i < 16; i++, codes >>= 2) m |= (full >> (codes & 3) & 1) << i;
++	return m;
++}
++/* adds: for a picture that is added */
++static __inline __attribute__((always_inline)) boolean port_trim_fits(struct bitmap_data const *bitmap, boolean adds)
++{
++	return adds ? bitmap->format == _bitmap_format_dxt1 : bitmap->format == _bitmap_format_dxt3 || bitmap->format == _bitmap_format_dxt5;
++}
 +static __inline unsigned long port_trim_block(unsigned long const *q, boolean dxt3)
 +{
 +	unsigned long m = 0, a = q[0], b = q[1], codes, full; int i;
@@ -1332,7 +1371,7 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..8b25ef8446942b789a3afa0683f1399c
 +{
 +	int bx0 = MAX(x, l), bx1 = MIN(x + 4, r), by0 = MAX(y, u), by1 = MIN(y + 4, d), ty; unsigned long m;
 +	if (e->x0 <= bx0 && e->x1 >= bx1 && e->y0 <= by0 && e->y1 >= by1 && e->s0 <= bx0 + by0 && e->s1 >= bx1 + by1 && e->d0 <= bx0 - by1 && e->d1 >= bx1 - by0) return;
-+	m = port_trim_block((unsigned long const *)(data + 16 * (y / 4 * pitch + x / 4)), dxt3);
++	m = dxt3 == 2 ? port_trim_black((unsigned long const *)(data + 8 * (y / 4 * pitch + x / 4))) : port_trim_block((unsigned long const *)(data + 16 * (y / 4 * pitch + x / 4)), dxt3);
 +	if (!m) return;
 +	for (ty = by0; ty < by1; ty++)
 +	{
@@ -1343,13 +1382,13 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..8b25ef8446942b789a3afa0683f1399c
 +		if (a + ty < e->s0) e->s0 = a + ty; if (b + ty + 2 > e->s1) e->s1 = b + ty + 2; if (a - ty - 1 < e->d0) e->d0 = a - ty - 1; if (b - ty + 1 > e->d1) e->d1 = b - ty + 1;
 +	}
 +}
-+static boolean port_trim(struct bitmap_data const *bitmap, struct bitmap_group_sprite const *sprite, real_rectangle2d *box)
++static boolean port_trim(struct bitmap_data const *bitmap, struct bitmap_group_sprite const *sprite, real_rectangle2d *box, boolean adds)
 +{
 +	int k = ((unsigned long)sprite >> 5) % NUMBEROF(port_trims), w = bitmap->width, h = bitmap->height, x, y, i;
-+	if (bitmap->format != _bitmap_format_dxt3 && bitmap->format != _bitmap_format_dxt5) return FALSE;
++	if (!port_trim_fits(bitmap, adds)) return FALSE;
 +	if (port_trims[k].sprite != sprite || port_trims[k].pixels != bitmap->pixels_offset)
 +	{
-+		struct port_extent e = { w, 0, h, 0, 9999, -9999, 9999, -9999 }; boolean dxt3 = bitmap->format == _bitmap_format_dxt3; int l = (int)(sprite->bounds.x0 * w + .5f), r = (int)(sprite->bounds.x1 * w + .5f), u = (int)(sprite->bounds.y0 * h + .5f), d = (int)(sprite->bounds.y1 * h + .5f);
++		struct port_extent e = { w, 0, h, 0, 9999, -9999, 9999, -9999 }; boolean dxt3 = adds ? 2 : bitmap->format == _bitmap_format_dxt3; int l = (int)(sprite->bounds.x0 * w + .5f), r = (int)(sprite->bounds.x1 * w + .5f), u = (int)(sprite->bounds.y0 * h + .5f), d = (int)(sprite->bounds.y1 * h + .5f);
 +		IDirect3DBaseTexture8 const *texture; byte const *data;
 +		if (port_trim_frame != render.frame_index) { port_trim_frame = render.frame_index; port_trim_work = 0; }
 +		if (port_trim_work >= 4096) return FALSE;                                /* not too many in one picture */
@@ -1401,11 +1440,11 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..8b25ef8446942b789a3afa0683f1399c
 +
 +	return;
 +}
-+static __inline __attribute__((always_inline)) boolean port_trim_known(struct bitmap_data const *bitmap, struct bitmap_group_sprite const *sprite, real_rectangle2d *box)
++static __inline __attribute__((always_inline)) boolean port_trim_known(struct bitmap_data const *bitmap, struct bitmap_group_sprite const *sprite, real_rectangle2d *box, boolean adds)
 +{
 +	int k = ((unsigned long)sprite >> 5) % NUMBEROF(port_boxes);
-+	if (port_boxes[k].sprite == sprite && port_boxes[k].pixels == bitmap->pixels_offset && (bitmap->format == _bitmap_format_dxt3 || bitmap->format == _bitmap_format_dxt5)) { _mm_storeu_ps((float *)box, _mm_loadu_ps((float const *)&port_boxes[k].box)); return box->x1 > box->x0 || port_opt[O_test_faded_sprites] || port_opt[O_sprites_out_of_view]; }
-+	if (!port_trim(bitmap, sprite, box) || (box->x1 <= box->x0 && !port_opt[O_test_faded_sprites] && !port_opt[O_sprites_out_of_view])) return FALSE;
++	if (port_boxes[k].sprite == sprite && port_boxes[k].pixels == bitmap->pixels_offset && port_trim_fits(bitmap, adds)) { _mm_storeu_ps((float *)box, _mm_loadu_ps((float const *)&port_boxes[k].box)); return box->x1 > box->x0 || port_opt[O_test_faded_sprites] || port_opt[O_sprites_out_of_view]; }
++	if (!port_trim(bitmap, sprite, box, adds) || (box->x1 <= box->x0 && !port_opt[O_test_faded_sprites] && !port_opt[O_sprites_out_of_view])) return FALSE;
 +	port_boxes[k].sprite = sprite; port_boxes[k].pixels = bitmap->pixels_offset; port_boxes[k].box = *box; memcpy(port_boxes[k].legs, port_trim_legs, sizeof port_trim_legs);
 +	return TRUE;
 +}
@@ -1534,17 +1573,17 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..8b25ef8446942b789a3afa0683f1399c
 +}
 +
  void build_sprite(
-@@ -452,3 +780,3 @@ void build_sprite(
+@@ -452,3 +819,3 @@ void build_sprite(
  
 -					if (group->sprite_count < data->maximum_sprite_count)
 +					if (group->sprite_count < data->maximum_sprite_count + PORT_ROOM(data, group_index))
  					{
-@@ -460,2 +788,4 @@ void build_sprite(
+@@ -460,2 +827,4 @@ void build_sprite(
  						byte alpha;
 +						boolean port_trimmed;
 +						real_rectangle2d port_box;
  						short vertex;
-@@ -464,4 +794,6 @@ void build_sprite(
+@@ -464,4 +833,6 @@ void build_sprite(
  						real rotation_cosine = 1.f;
 -
 -						bounding_rectangle = *global_null_rectangle3d;
@@ -1553,7 +1592,7 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..8b25ef8446942b789a3afa0683f1399c
 +						real unscaled;
 +						__m128 origin4;
  
-@@ -469,16 +801,39 @@ void build_sprite(
+@@ -469,16 +840,39 @@ void build_sprite(
  						{
 -							rotation_sine = sine(rotation);
 -							rotation_cosine = cosine(rotation);
@@ -1603,26 +1642,26 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..8b25ef8446942b789a3afa0683f1399c
 +						}
 +
  						if (data->shader &&
-@@ -494,3 +849,8 @@ void build_sprite(
+@@ -494,3 +888,8 @@ void build_sprite(
  
 -						color_pixel = real_argb_color_to_pixel32(color);
-+						port_trimmed = !pair_waiting && port_opt[O_trimmed_sprites] && data->shader && data->shader->effect.framebuffer_blend_function == _shader_framebuffer_blend_function_alpha_blend &&
++						port_trimmed = !pair_waiting && port_opt[O_trimmed_sprites] && data->shader && (data->shader->effect.framebuffer_blend_function == _shader_framebuffer_blend_function_alpha_blend || port_trims_black(data->shader)) &&
 +							!TEST_FLAG(data->flags, _build_sprites_screen_space_bit) && data->shader->effect.secondary_map.index == NONE &&
 +							unscaled * render.frustum.projection_world_to_screen.i > -1.4f * origin.z &&	/* enlarged: the full size texture is used */
-+							port_trim_known(bitmap, sprite, &port_box);
++							port_trim_known(bitmap, sprite, &port_box, data->shader->effect.framebuffer_blend_function != _shader_framebuffer_blend_function_alpha_blend);
 +
 +						color_pixel = port_color(color, &color_alpha);
  
-@@ -504,5 +864,7 @@ void build_sprite(
+@@ -504,5 +903,7 @@ void build_sprite(
  						{
 -							alpha = (byte)(PIXEL32_ALPHA(color_pixel) * fade);
 +							alpha = (byte)(color_alpha * fade);
  						}
  
-+						if (port_trimmed && !alpha && port_opt[O_test_faded_sprites]) { port_box.x1 = port_box.x0; port_box.y1 = port_box.y0; }     /* faded out: draws nothing */
++						if (port_trimmed && !alpha && port_opt[O_test_faded_sprites] && data->shader->effect.framebuffer_blend_function == _shader_framebuffer_blend_function_alpha_blend) { port_box.x1 = port_box.x0; port_box.y1 = port_box.y0; }     /* faded out: draws nothing */
 +
  						color_pixel = PIXEL32_FROM_ARGB(
-@@ -513,2 +875,135 @@ void build_sprite(
+@@ -513,2 +914,135 @@ void build_sprite(
  
 +						if (fast)
 +						{
@@ -1734,7 +1773,7 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..8b25ef8446942b789a3afa0683f1399c
 +									}
 +
 +									if (!soft && !(pixel >= port_opt[O_cloud_layers] % 100)) pixel = -1.f;
-+									smoke_record(group->vertex_buffer_index, group->sprite_count, port_quads, pixel, low, high, sides);
++									smoke_record(group->vertex_buffer_index, group->sprite_count, port_quads, soft, pixel, low, high, sides);
 +								}
 +							}
 +							if (pair_waiting && port_quads) layer_pair_put(group->vertex_buffer_index);
@@ -1758,7 +1797,7 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..8b25ef8446942b789a3afa0683f1399c
 +						bounding_rectangle = *global_null_rectangle3d;
 +
  						for (vertex = 0; vertex < NUMBER_OF_VERTICES_PER_SPRITE; vertex++)
-@@ -583,2 +1078,18 @@ void build_sprite(
+@@ -583,2 +1117,18 @@ void build_sprite(
  
 +								if (port_trimmed)	/* the size checks above still see the whole sprite */
 +								{
@@ -1777,11 +1816,11 @@ index a0000ae075ec023fe0589a0e4c4cd2ab55fd3c0c..8b25ef8446942b789a3afa0683f1399c
 +								}
 +
  								unlit_vertex->position = point;
-@@ -603,2 +1114,3 @@ void build_sprite(
+@@ -603,2 +1153,3 @@ void build_sprite(
  							build_sprite_globals.screen_coverage += coverage;
 +							if (port_opt[O_test_effect_groups]) { int k = 0; while (k < 8 && alpha >> k) k++; port_sprites[k].count++; port_sprites[k].area += coverage; port_sprites[k].largest = MAX(port_sprites[k].largest, coverage); }
  
-@@ -754,2 +1266,5 @@ void build_sprite_rotational(
+@@ -754,2 +1305,5 @@ void build_sprite_rotational(
  
 +#include "port/effects/batched_particles.h"
 +#include "port/effects/sparse_sprites.h"

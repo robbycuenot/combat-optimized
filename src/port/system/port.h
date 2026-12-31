@@ -246,6 +246,26 @@ enum port_option {
 	O_light_curve, /* moving lights on walls read fewer pictures. Bits: 1 the fading is worked out (NOT identical), 2 highlights without a level bump map: port/world/light_curve.h */
 	O_light_lists, /* which surfaces a moving light reaches, found with little work for the processor. 1 light, 2 highlights: port/world/light_lists.h */
 	O_snow_pieces, /* squares of falling snow are drawn as a few small rectangles around the flakes: port/effects/sparse_sprites.h. How many dots a rectangle more has to save */
+	O_crowd_ground, /* the ground under characters with room for 64 of them, and never made only to be thrown out in the next step: port/collision/crowd_ground.h */
+	O_near_briefs, /* the objects of a room once more in few bytes, to find the few that are near: port/collision/near_briefs.h */
+	O_script_sweep, /* the sweep over the script nodes of the level, every 16th step, only if one was made since the last: hs.c */
+	O_late_poses, /* the bones an object had before the step are not copied for all of them before it, but when the step writes over them: interpolation.h */
+	O_crowd_lights, /* room for 384 lights on moving objects instead of 160, and none that is still used is thrown out: moving_relink.h */
+	O_limp_packs, /* what a falling body can touch is tested four at a time: port/collision/limp_packs.h */
+	O_many_bodies, /* the update of objects in a step with many characters. 1 the order of the bones is kept for every model in use (port/simulation/object_bones.h: before, two models could throw each other out
+	                  again and again), 2 definitions are fetched ahead, 4 the next unit is fetched a line at a time (port/simulation/object_ahead.h), 8 where the head is, is kept for every kind of unit (port/simulation/unit_spots.h), 16 two objects are fetched ahead, not four,
+	                  32 characters and projectiles that moved are put back on the map in place (port/simulation/object_relink.h), 64 the search for free entries on the way is not repeated (port/simulation/moving_relink.h) */
+	O_smoke_at_eye, /* smoke that the player stands in: puffs at the eye count for smoke_depth.h and cloud_layers.h too, so that they are not drawn with the depth replaced: render_sprite.c. 1: the same picture, except that cloud_layers.h may find its work a few pictures earlier, 2: gathered too, by the rules of cloud_layers.h and as exact as that */
+	O_short_tint, /* shield sparks and other effects whose colour turns white in the middle: two stages of the pixel program instead of four. Off by a few steps of 255 where many lie over each other: port/effects/short_tint.h */
+	O_black_corners, /* sparks and flashes that are added to the scene: the black border of their picture is cut off, as trimmed_sprites does with the empty border of smoke: render_sprite.c */
+	O_sight_bundle, /* does a character see the player: the four lines by one walk where all are free: port/simulation/sight_bundle.h */
+	O_sight_briefs, /* lines of sight use the briefs of O_near_briefs (needs it), and pass over rooms' groups in which nothing can stop them: port/simulation/line_of_sight.h */
+	O_lazy_positions, /* where to go to fight: the way to a place is only searched while that place can still be the best one: port/simulation/lazy_firing_positions.h */
+	O_quick_lists, /* the lists of light_lists in half the room and with less waiting for memory: port/world/quick_lists.h */
+	O_shadow_boxes, /* the surfaces near small shadows from boxes that all shadows share; needs quick_lists: port/world/shadow_boxes.h */
+	O_long_lists, /* long lists of corner numbers stay in the processor's second cache for the next pass over the walls: d3d_fast.c */
+	O_calm_wall_order, /* wall_order 2 looks at a material again only when the view has changed, or after so many times 8 pictures (a power of two): wall_order_mean.h */
+	O_light_parts, /* moving lights: a rectangle for each material with large surfaces, and those the light does not reach leave the list. 1 on, 2 (with 1) also the place of highlights on flat walls, 4 instead of 2: on bumpy walls too, NOT identical: port/world/light_parts.h */
 	NUMBER_OF_PORT_OPTIONS
 };
 /* pictures lie between two steps of the game: at 60, and at 20, where every second one falls halfway */

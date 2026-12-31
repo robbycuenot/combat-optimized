@@ -40,6 +40,19 @@ static __forceinline int nearby_block_line(struct nearby_block const *o, struct 
 	toward = NEARBY_AND(toward, NEARBY_IS("nle", disc, zero));
 	return NEARBY_BITS(NEARBY_OR(hit, NEARBY_AND(toward, NEARBY_OR(NEARBY_IS("lt", na, zero), NEARBY_IS("lt", _mm_mul_ps(na, na), disc)))));
 }
+/* the same with spheres `more` larger */
+static __forceinline int nearby_block_line_wide(struct nearby_block const *o, struct nearby_line const *l, float more)
+{
+	__m128 x = _mm_sub_ps(l->x, _mm_load_ps(o->x)), y = _mm_sub_ps(l->y, _mm_load_ps(o->y)), z = _mm_sub_ps(l->z, _mm_load_ps(o->z)), r = _mm_add_ps(_mm_load_ps(o->r), _mm_set1_ps(more)), zero = _mm_setzero_ps(), b, c, hit, toward, disc, na;
+
+	c = _mm_sub_ps(_mm_add_ps(_mm_add_ps(_mm_mul_ps(x, x), _mm_mul_ps(y, y)), _mm_mul_ps(z, z)), _mm_mul_ps(r, r));
+	b = _mm_add_ps(_mm_add_ps(_mm_mul_ps(x, l->i), _mm_mul_ps(y, l->j)), _mm_mul_ps(z, l->k));
+	hit = NEARBY_IS("lt", c, zero); toward = NEARBY_IS("nle", zero, b);
+	disc = _mm_add_ps(_mm_mul_ps(b, b), _mm_mul_ps(l->na, c));
+	na = _mm_sub_ps(l->na, b);
+	toward = NEARBY_AND(toward, NEARBY_IS("nle", disc, zero));
+	return NEARBY_BITS(NEARBY_OR(hit, NEARBY_AND(toward, NEARBY_OR(NEARBY_IS("lt", na, zero), NEARBY_IS("lt", _mm_mul_ps(na, na), disc)))));
+}
 /* port_near_sphere */
 static __forceinline int nearby_block_sphere(struct nearby_block const *o, struct nearby_line const *l, __m128 radius)
 {
@@ -56,6 +69,7 @@ static __forceinline void nearby_fetch_block(int at) { if (at >= 0) { char const
 #else
 #define NEARBY_PACK_CHECK(c)
 #endif
+#include "port/collision/near_briefs.h"
 #ifdef NEARBY_PACKS_CODE
 #ifndef NEARBY_FULL
 #define NEARBY_FULL
@@ -74,13 +88,14 @@ static void nearby_pack_put(long object_index, short cluster_index)
 		int old = n;
 
 		if ((n = nearby_free) < 0) { NEARBY_FULL nearby_state = (unsigned long)(game_time_get() - nearby_when) < 30 ? 2 : 0; return; }		/* full of holes: pack them anew, at most once a second */
-		b = &nearby_blocks[n]; nearby_free = b->older; b->older = old; b->newer = -1; b->cluster = cluster_index; b->count = b->live = 0;
+		b = &nearby_blocks[n]; nearby_free = b->older; b->older = old; b->newer = -1; b->cluster = cluster_index; b->count = b->live = 0; nearby_briefs[n].older = old; nearby_briefs[n].solid = 0;
 		if (old >= 0) nearby_blocks[old].newer = n;
 		nearby_last[cluster_index] = n;
 	}
 	b = &nearby_blocks[n]; k = b->count++; b->live |= 1 << k; b->index[k] = object_index; b->next[k] = nearby_first[object_index & 0xffff]; nearby_first[object_index & 0xffff] = n * 4 + k;
 	s = &((struct object_header_datum const *)object_header_data->data)[object_index & 0xffff].datum->object.bounding_sphere_center.x;
-	b->x[k] = s[0]; b->y[k] = s[1]; b->z[k] = s[2]; b->r[k] = s[3];
+	b->x[k] = s[0]; b->y[k] = s[1]; b->z[k] = s[2]; b->r[k] = s[3]; if (nearby_briefs_kept) nearby_brief_put(n, k, s);
+	if (TEST_FLAG(FLAG(_object_type_vehicle) | FLAG(_object_type_scenery) | FLAG(_object_type_machine), object_header_get(object_index)->type)) nearby_briefs[n].solid |= 1 << k;
 }
 static void nearby_pack_take(long object_index, short cluster_index)
 {
@@ -96,7 +111,7 @@ static void nearby_pack_take(long object_index, short cluster_index)
 			if (!b->live)
 			{
 				if (b->older >= 0) nearby_blocks[b->older].newer = b->newer;
-				if (b->newer >= 0) nearby_blocks[b->newer].older = b->older; else nearby_last[cluster_index] = b->older;
+				if (b->newer >= 0) nearby_briefs[b->newer].older = nearby_blocks[b->newer].older = b->older; else nearby_last[cluster_index] = b->older;
 				b->older = nearby_free; nearby_free = n;
 			}
 			return;
@@ -109,7 +124,7 @@ static __attribute__((noinline)) int nearby_packs_make(void)
 {
 	struct cluster_partition const *p = &collideable_object_cluster_partition; struct data_reference const *r = (struct data_reference const *)p->data_reference_data->data; int c, i, n; short order[2048];
 
-	memset(nearby_last, -1, sizeof nearby_last); memset(nearby_first, -1, sizeof nearby_first); nearby_state = 1; nearby_loaded = port_state_loaded; nearby_when = game_time_get();
+	memset(nearby_last, -1, sizeof nearby_last); memset(nearby_first, -1, sizeof nearby_first); nearby_state = 1; nearby_briefs_kept = NEAR_BRIEFS; nearby_loaded = port_state_loaded; nearby_when = game_time_get();
 	for (i = 0; i < NEARBY_BLOCKS; i++) nearby_blocks[i].older = i + 1; nearby_blocks[NEARBY_BLOCKS - 1].older = -1; nearby_free = 0;
 	for (c = 0; c < global_structure_bsp_get()->clusters.count; c++)
 	{
@@ -123,7 +138,7 @@ static __attribute__((noinline)) int nearby_packs_make(void)
 int nearby_packs_ready(void)
 {
 	if (port_pose_applied) return 0;
-	if (nearby_state == 1 && nearby_loaded == port_state_loaded) return 1;
+	if (nearby_state == 1 && nearby_loaded == port_state_loaded && nearby_briefs_kept == NEAR_BRIEFS) return 1;
 	if (nearby_state == 2 && nearby_loaded == port_state_loaded && (unsigned long)(game_time_get() - nearby_when) < 30) return 0;
 	return nearby_packs_make();
 }
@@ -137,7 +152,7 @@ void nearby_pack_moved(long object_index, float const *s)
 	{
 		struct nearby_block *b = &nearby_blocks[at >> 2]; int k = at & 3;
 
-		b->x[k] = s[0]; b->y[k] = s[1]; b->z[k] = s[2]; b->r[k] = s[3]; at = b->next[k];
+		b->x[k] = s[0]; b->y[k] = s[1]; b->z[k] = s[2]; b->r[k] = s[3]; if (nearby_briefs_kept) nearby_brief_put(at >> 2, k, s); at = b->next[k];
 	}
 }
 #endif

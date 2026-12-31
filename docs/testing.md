@@ -56,6 +56,8 @@ Much was checked on a PC. The memory of a running console was saved in the middl
 | Macro | What is compared | File |
 |---|---|---|
 | `NEARBY_CHECK` | kept ground and packed balls with a new search | `port/collision/kept_ground_tree.h`, `port/collision/packed_spheres.h`, `source/physics/collision_bsp.c` |
+| `CROWD_CHECK` | kept ground of a crowd (`O_crowd_ground`) with a new search | `port/collision/crowd_ground.h`, `source/physics/collision_bsp.c` |
+| `BRIEF_CHECK` | groups of objects passed over (`O_near_briefs`) with their real spheres | `port/collision/near_briefs.h` |
 | `STILL_TEST` | scenery that is passed over must not have changed | `port/simulation/still_scenery.h` |
 | `UNREAD_CHECK` | the same for scenery that is not even read (`O_unread_scenery`) | `port/simulation/still_scenery.h` |
 | `MOVING_TEST` | clusters kept for a moving light with a new look | `port/simulation/moving_relink.h` |

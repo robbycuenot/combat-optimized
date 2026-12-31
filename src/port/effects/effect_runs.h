@@ -76,7 +76,7 @@ boolean effect_run_again(struct transparent_geometry_group const *g)
 	if (pair) return layer_pair_again(g, pair);
 	if (effect_run_valid != 1 || !e || g->shader->base.type != _shader_type_effect || g->geometry_flags != effect_run_last.flags || g->effect.type != effect_run_last.effect_type || g->triangle_buffer ||
 		g->prev_group_presorted_index != NONE || g->next_group_presorted_index != NONE || !effect_run_plain(g, e) || !g->lightmap || (!g->vertex_buffers && g->dynamic_vertex_buffer_index == NONE) ||
-		(e->effect.flags & FLAG(_shader_effect_uses_nonlinear_tint_bit)) != effect_run_last.tint || (unsigned short)e->effect.framebuffer_blend_function > 7 ||
+		(e->effect.flags & FLAG(_shader_effect_uses_nonlinear_tint_bit)) != effect_run_last.tint || (effect_run_last.tint && port_opt[O_short_tint] && e->effect.framebuffer_blend_function != effect_run_last.blend) /* its last stage is another one */ || (unsigned short)e->effect.framebuffer_blend_function > 7 ||
 		rasterizer_transparent_geometry_get_primary_vertex_type(g) != effect_run_last.vertex_type) return FALSE;
 	rasterizer_set_texture_bitmap_data(0, g->lightmap);
 	if (e->effect.primary_map_flags != effect_run_last.map_flags)

@@ -453,10 +453,10 @@ index 62190297ece152a09cf468763c377f9a222ac0a0..dacee692a95bcdde9b5ee9d05f16b2b5
 +void light_again(long light_index);
  void lights_disconnect_from_structure_bsp(void);
 diff --git a/source/objects/objects.c b/source/objects/objects.c
-index f5ee0c18ec6ddf0d1b6f989f2c0df4241dc53571..3d129a66f21fd8b9843111dd2b3cefdbaa66378d 100644
+index f5ee0c18ec6ddf0d1b6f989f2c0df4241dc53571..5135c137ca8acd9393b255a78e09cf8e89aad046 100644
 --- a/source/objects/objects.c
 +++ b/source/objects/objects.c
-@@ -208,2 +208,69 @@ boolean debug_objects_collision_models = TRUE;
+@@ -208,2 +208,71 @@ boolean debug_objects_collision_models = TRUE;
  
 +extern void port_probe_created(int type, unsigned long definition, unsigned long graph);		/* port/test/level_data_probe.h */
 +extern void nearby_pack_moved(long object_index, float const *sphere);		/* port/collision/packed_spheres.h */
@@ -465,6 +465,7 @@ index f5ee0c18ec6ddf0d1b6f989f2c0df4241dc53571..3d129a66f21fd8b9843111dd2b3cefdb
 +struct port_pose_place { short identifier, size, piece; byte state, half; };          /* for interpolation.h */
 +static struct port_pose_place port_pose_place[512 + 1]; static short port_pose_slot[MAXIMUM_OBJECTS_PER_MAP];      /* object -> its place; 0: none */
 +#define PORT_POSE_PLACE(index) (&port_pose_place[port_pose_slot[(index) & 0xffff]])
++static void port_pose_moves(unsigned long object_index);		/* before its bones are written: what is remembered of them is not the present pose any more */
 +static void port_pose_clear(void) { memset(port_pose_slot, 0, sizeof port_pose_slot); memset(port_pose_place, 0, sizeof port_pose_place); }
 +/* walking the objects of a cluster: fetch the parts of the next object that every walker looks at first (flags and marker, bounding sphere) */
 +static __inline void port_fetch_following(struct cluster_partition const *partition, long reference_index)
@@ -517,6 +518,7 @@ index f5ee0c18ec6ddf0d1b6f989f2c0df4241dc53571..3d129a66f21fd8b9843111dd2b3cefdb
 +#include "port/simulation/still_scenery.h"
 +#include "port/simulation/object_bits.h"
 +#include "port/simulation/resting_objects.h"
++#include "port/simulation/object_ahead.h"
 +extern void lights_again(void);		/* object_lights.c */
 +/* the parts of an object its update looks at first */
 +static __inline void port_fetch_object(void const *datum)
@@ -526,17 +528,17 @@ index f5ee0c18ec6ddf0d1b6f989f2c0df4241dc53571..3d129a66f21fd8b9843111dd2b3cefdb
 +}
 +
  /* ---------- public code */
-@@ -214,3 +281,3 @@ long cluster_get_first_noncollideable_object(
+@@ -214,3 +283,3 @@ long cluster_get_first_noncollideable_object(
  {
 -	return cluster_partition_get_first_datum(
 +	long result = cluster_partition_get_first_datum(
  		&noncollideable_object_cluster_partition,
-@@ -218,2 +285,4 @@ long cluster_get_first_noncollideable_object(
+@@ -218,2 +287,4 @@ long cluster_get_first_noncollideable_object(
  		cluster_index);
 +	port_fetch_following(&noncollideable_object_cluster_partition, *reference_index);
 +	return result;
  }
-@@ -223,5 +292,7 @@ long cluster_get_next_noncollideable_object(
+@@ -223,5 +294,7 @@ long cluster_get_next_noncollideable_object(
  {
 -	return cluster_partition_get_next_datum(
 +	long result = cluster_partition_get_next_datum(
@@ -545,17 +547,17 @@ index f5ee0c18ec6ddf0d1b6f989f2c0df4241dc53571..3d129a66f21fd8b9843111dd2b3cefdb
 +	port_fetch_following(&noncollideable_object_cluster_partition, *reference_index);
 +	return result;
  }
-@@ -232,3 +303,3 @@ long cluster_get_first_collideable_object(
+@@ -232,3 +305,3 @@ long cluster_get_first_collideable_object(
  {
 -	return cluster_partition_get_first_datum(
 +	long result = cluster_partition_get_first_datum(
  		&collideable_object_cluster_partition,
-@@ -236,2 +307,4 @@ long cluster_get_first_collideable_object(
+@@ -236,2 +309,4 @@ long cluster_get_first_collideable_object(
  		cluster_index);
 +	port_fetch_following(&collideable_object_cluster_partition, *reference_index);
 +	return result;
  }
-@@ -241,5 +314,7 @@ long cluster_get_next_collideable_object(
+@@ -241,5 +316,7 @@ long cluster_get_next_collideable_object(
  {
 -	return cluster_partition_get_next_datum(
 +	long result = cluster_partition_get_next_datum(
@@ -564,60 +566,60 @@ index f5ee0c18ec6ddf0d1b6f989f2c0df4241dc53571..3d129a66f21fd8b9843111dd2b3cefdb
 +	port_fetch_following(&collideable_object_cluster_partition, *reference_index);
 +	return result;
  }
-@@ -395,3 +470,4 @@ void objects_fix_for_deleted_object(
+@@ -395,3 +472,4 @@ void objects_fix_for_deleted_object(
  	struct object_iterator iterator;
 -	object_iterator_new(&iterator, _object_mask_all, 0);
 +	/* only these types do something in object_type_handle_deleted_object, and nothing in the game ever sets umbrella_shield_object_index to an object */
 +	object_iterator_new(&iterator, _object_mask_unit | _object_mask_projectile, 0);
  
-@@ -438,2 +514,3 @@ void object_set_garbage(
+@@ -438,2 +516,3 @@ void object_set_garbage(
  			{
 +				still_touch(object_index);
  				object->object.next_garbage_object_index = object_globals->first_garbage_object_index;
-@@ -455,2 +532,3 @@ void object_set_garbage(
+@@ -455,2 +534,3 @@ void object_set_garbage(
  
 +			still_touch(object_index);
  			*garbage_object_index = object->object.next_garbage_object_index;
-@@ -678,2 +756,3 @@ static long object_header_new(
+@@ -678,2 +758,3 @@ static long object_header_new(
  {
 +	int known = objects_objects == objects_signature();
  	index = (index==NONE ? datum_new(data) : datum_new_at_index(data, index));
-@@ -682,2 +761,3 @@ static long object_header_new(
+@@ -682,2 +763,3 @@ static long object_header_new(
  	{
 +		objects_still_forget(index);
  		struct object_header_datum *header = DATUM_GET(data, index, struct object_header_datum);
-@@ -694,2 +774,3 @@ static long object_header_new(
+@@ -694,2 +776,3 @@ static long object_header_new(
  	}
 +	if (known) objects_objects = objects_signature();
  
-@@ -703,2 +784,3 @@ static void object_header_delete(
+@@ -703,2 +786,3 @@ static void object_header_delete(
  	struct object_header_datum *object_header = DATUM_GET(data, object_index, struct object_header_datum);
 +	int known = objects_objects == objects_signature();
  
-@@ -712,2 +794,3 @@ static void object_header_delete(
+@@ -712,2 +796,3 @@ static void object_header_delete(
  	object_header->flags = 0;
 +	objects_flags(object_index, object_header); if (known) objects_objects = objects_signature();
  
-@@ -1073,2 +1156,3 @@ void objects_initialize_for_new_map(
+@@ -1073,2 +1158,3 @@ void objects_initialize_for_new_map(
  	data_make_valid(object_header_data);
 +	port_resting_clear(); port_pose_clear(); objects_still_clear(); objects_time = -5; objects_checked = 0;
  	object_name_list_clear();
-@@ -1167,2 +1251,3 @@ void object_activate(
+@@ -1167,2 +1253,3 @@ void object_activate(
  		SET_FLAG(header->flags, _object_header_active_bit, TRUE);
 +		objects_flags(object_index, header);
  	}
-@@ -1181,2 +1266,3 @@ void object_deactivate(
+@@ -1181,2 +1268,3 @@ void object_deactivate(
  		SET_FLAG(header->flags, _object_header_active_bit, FALSE);
 +		objects_flags(object_index, header);
  	}
-@@ -1250,4 +1336,6 @@ void object_disconnect_from_map(
+@@ -1250,4 +1338,6 @@ void object_disconnect_from_map(
  
 +	still_touch(object_index);
  	if (object->object.parent_object_index!=NONE)
  	{
 +		still_touch(object->object.parent_object_index);
  		object_remove_from_list(&object_get(object->object.parent_object_index)->object.first_child_object_index, object_index);
-@@ -1296,3 +1384,7 @@ real_matrix4x3 *object_get_node_matrices(
+@@ -1296,3 +1386,7 @@ real_matrix4x3 *object_get_node_matrices(
  	struct object_datum *object = object_get(object_index);
 -	return (real_matrix4x3 *)object_header_block_get(object_index, &object->object.node_matrices);
 +	real_matrix4x3 *between = still_bones(object_index);
@@ -626,62 +628,62 @@ index f5ee0c18ec6ddf0d1b6f989f2c0df4241dc53571..3d129a66f21fd8b9843111dd2b3cefdb
 +#endif
 +	return between ? between : (real_matrix4x3 *)object_header_block_get(object_index, &object->object.node_matrices);
  }
-@@ -1436,2 +1528,3 @@ struct location *object_get_location(
+@@ -1436,2 +1530,3 @@ struct location *object_get_location(
  {
 +	PORT_FETCH(&object_get(object_index)->object.location);
  	*location = object_get(object_get_ultimate_parent(object_index))->object.location;
-@@ -1460,2 +1553,3 @@ void object_start_interpolation(
+@@ -1460,2 +1555,3 @@ void object_start_interpolation(
  	{
 +		still_touch(object_index);
  		object->object.animation.interpolation_frame_index = 0;
-@@ -1741,2 +1835,3 @@ void objects_scripting_set_scale(
+@@ -1741,2 +1837,3 @@ void objects_scripting_set_scale(
  		struct object_datum *object = object_get(object_index);
 +		still_touch(object_index);
  		object->object.scale = scale;
-@@ -1779,2 +1874,3 @@ static void object_delete_initial_recursive(
+@@ -1779,2 +1876,3 @@ static void object_delete_initial_recursive(
  	SET_FLAG(header->flags, _object_header_being_deleted_bit, TRUE);
 +	objects_flags(object_index, header);
  
-@@ -1804,2 +1900,3 @@ void object_reconnect_to_map(
+@@ -1804,2 +1902,3 @@ void object_reconnect_to_map(
  
 +	still_touch(object_index);
  	if (object->object.parent_object_index!=NONE)
-@@ -1807,2 +1904,4 @@ void object_reconnect_to_map(
+@@ -1807,2 +1906,4 @@ void object_reconnect_to_map(
  		struct object_datum *parent_object = object_get(object->object.parent_object_index);
 +		still_touch(object->object.parent_object_index);
 +		{ extern unsigned long search_lists; if (parent_object->object.type >= _object_type_scenery) search_lists++; }		/* port/simulation/scenery_tail.h */
  		object_add_to_list(&parent_object->object.first_child_object_index, object_index);
-@@ -1810,2 +1909,3 @@ void object_reconnect_to_map(
+@@ -1810,2 +1911,3 @@ void object_reconnect_to_map(
  		SET_FLAG(header->flags, _object_header_child_bit, TRUE);
 +		objects_flags(object_index, header);
  		object->object.location.cluster_index =NONE;
-@@ -1840,2 +1940,3 @@ void object_reconnect_to_map(
+@@ -1840,2 +1942,3 @@ void object_reconnect_to_map(
  		SET_FLAG(header->flags, _object_header_child_bit, FALSE);
 +		objects_flags(object_index, header);
  
-@@ -2322,3 +2423,2 @@ void object_compute_node_matrices(
+@@ -2322,3 +2425,2 @@ void object_compute_node_matrices(
  	real_orientation cannot_interpolate_node_orientations_storage[MAXIMUM_NODES_PER_MODEL];
 -	short node_stack[MAXIMUM_NODES_PER_MODEL];
  
-@@ -2326,2 +2426,3 @@ void object_compute_node_matrices(
+@@ -2326,2 +2428,3 @@ void object_compute_node_matrices(
  	struct object_definition *object_definition = object_definition_get(object->definition_index);
 +	int resting_slot = port_resting_slot[DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index)];
  	
-@@ -2333,2 +2434,7 @@ void object_compute_node_matrices(
+@@ -2333,2 +2436,7 @@ void object_compute_node_matrices(
  
 +	if (objects_still_same(object_index, object, object_definition)) return;
 +	still_write(object_index); still_touch(object_index);
-+	PORT_POSE_PLACE(object_index)->state = 0;
++	port_pose_moves(object_index);
 +	if (resting_slot) port_resting[resting_slot - 1].identifier = 0;                  /* noted again after the next full update */
 +
  	if (object_definition->object.model.index!=NONE)
-@@ -2338,5 +2444,2 @@ void object_compute_node_matrices(
+@@ -2338,5 +2446,2 @@ void object_compute_node_matrices(
  
 -		short node_count;
 -		short node_index;
 -
  		struct object_type_definition *object_type_definition = object_type_definition_get(object->object.type);
-@@ -2506,12 +2609,6 @@ void object_compute_node_matrices(
+@@ -2506,12 +2611,6 @@ void object_compute_node_matrices(
  
 -		node_index = 0;
 -		node_count = 1;
@@ -697,7 +699,7 @@ index f5ee0c18ec6ddf0d1b6f989f2c0df4241dc53571..3d129a66f21fd8b9843111dd2b3cefdb
 +
 +			if (world_relative || !objects_root(object_nodes, object, object_definition, object_node_matrix, node_orientations))
  			{
-@@ -2700,13 +2797,3 @@ void object_compute_node_matrices(
+@@ -2700,13 +2799,3 @@ void object_compute_node_matrices(
  			}
 -			else
 -			{
@@ -711,7 +713,7 @@ index f5ee0c18ec6ddf0d1b6f989f2c0df4241dc53571..3d129a66f21fd8b9843111dd2b3cefdb
  
 -			if (node_stack_index==0)
  			{
-@@ -2719,10 +2806,3 @@ void object_compute_node_matrices(
+@@ -2719,10 +2808,3 @@ void object_compute_node_matrices(
  
 -			if (node->next_sibling_node_index!=NONE)
 -			{
@@ -723,46 +725,51 @@ index f5ee0c18ec6ddf0d1b6f989f2c0df4241dc53571..3d129a66f21fd8b9843111dd2b3cefdb
 -			}
 +			objects_bones(object_nodes, node_orientations, model);
  		}
-@@ -2745,2 +2825,3 @@ void object_compute_node_matrices(
+@@ -2745,2 +2827,3 @@ void object_compute_node_matrices(
  	}
 +	nearby_pack_moved(object_index, &object->object.bounding_sphere_center.x);
  
-@@ -2761,2 +2842,4 @@ static void object_postprocess_node_matrices(
+@@ -2761,2 +2844,4 @@ static void object_postprocess_node_matrices(
  				&object->object.node_matrices);
 +		still_write(object_index);
-+		PORT_POSE_PLACE(object_index)->state = 0;      /* this moves nodes too, also of bodies whose matrices are not computed any more */
++		port_pose_moves(object_index);      /* this moves nodes too, also of bodies whose matrices are not computed any more */
  		object_type_postprocess_node_matrices(object_index, matrices);
-@@ -3112,2 +3195,3 @@ static void attachments_new(
+@@ -3112,2 +3197,3 @@ static void attachments_new(
  			{
 +				still_touch(object_index);
  				SET_FLAG(object->object.flags, _object_has_attached_lights_bit, TRUE);
-@@ -3243,2 +3327,3 @@ long object_new(
+@@ -3243,2 +3329,3 @@ long object_new(
  			SET_FLAG(object_header->flags, _object_header_automatically_deactivate_bit, TRUE);
 +			objects_flags(object_index, object_header); still_touch(object_index);
  
-@@ -3247,2 +3332,3 @@ long object_new(
+@@ -3247,2 +3334,3 @@ long object_new(
  			object->object.type = object_definition->object.type;
 +			port_probe_created(object_definition->object.type, definition_index, object_definition->object.animation_graph.index);
  			
-@@ -3476,2 +3562,3 @@ void object_attach_to_node(
+@@ -3476,2 +3564,3 @@ void object_attach_to_node(
  			SET_FLAG(header->flags, _object_header_do_not_update_bit, TRUE);
 +			objects_flags(child_object_index, header);
  		}
-@@ -3525,2 +3612,9 @@ static boolean object_update(
+@@ -3525,2 +3614,10 @@ static boolean object_update(
  	{
 +		if (TEST_FLAG(_object_mask_unit, header->type))                    /* most of a unit is looked at during its update */
 +		{
-+			char const *c = (char const *)object + 0xe0, *end = (char const *)object + 0x460;
++			char const *c = (char const *)object + OBJECT_AHEAD_UNIT, *end = (char const *)object + 0x460;
 +			for (; c < end; c += 32) PORT_FETCH(c);
 +		}
++		object_ahead_first(object_index, object);
 +		if (object->object.first_child_object_index != NONE) port_fetch_object(object_get(object->object.first_child_object_index));
 +		if (object->object.parent_object_index != NONE && object->object.next_object_index != NONE) port_fetch_object(object_get(object->object.next_object_index));
  		if (TEST_FLAG(object->object.flags, _object_garbage_bit))
-@@ -4060,2 +4154,3 @@ void objects_update(
+@@ -3546,2 +3643,3 @@ static boolean object_update(
+ 
++		object_ahead_bones(object_index, object, object_definition);
+ 		object_type_export_function_values(object_index);
+@@ -4060,2 +4158,3 @@ void objects_update(
  	struct object_header_datum *object_header;
 +	int ahead = 0, ahead_active = 0;
  
-@@ -4117,5 +4212,10 @@ void objects_update(
+@@ -4117,5 +4216,10 @@ void objects_update(
  
 -	object_header = (struct object_header_datum *)object_header_data->data;
 -	for (i = 0; i<object_header_data->count; ++object_header)
@@ -775,11 +782,11 @@ index f5ee0c18ec6ddf0d1b6f989f2c0df4241dc53571..3d129a66f21fd8b9843111dd2b3cefdb
  	{
 +		object_header = (struct object_header_datum *)object_header_data->data + i;
  		if (object_header->identifier)
-@@ -4126,2 +4226,22 @@ void objects_update(
+@@ -4126,2 +4230,22 @@ void objects_update(
  				long object_index = DATUM_INDEX_NEW(i, object_header->identifier);
 +
 +				if (ahead <= i) ahead = i + 1, ahead_active = 0; else ahead_active--;
-+				while (ahead_active < 4 && ahead < object_header_data->count)      /* fetch the next three active ones */
++				while (ahead_active < OBJECT_AHEAD_COUNT && ahead < object_header_data->count)      /* fetch the next three active ones */
 +				{
 +					struct object_header_datum const *h; if ((ahead = objects_first(objects_awake, ahead)) < 0) { ahead = object_header_data->count; break; }
 +					h = (struct object_header_datum const *)object_header_data->data + ahead++;
@@ -798,11 +805,11 @@ index f5ee0c18ec6ddf0d1b6f989f2c0df4241dc53571..3d129a66f21fd8b9843111dd2b3cefdb
 +				if (STILL_BIT(still_sways, i) && !dont_update_object && !TEST_FLAG(object_header->flags, _object_header_do_not_update_bit) && still_swaying(object_header->datum)) { object_compute_node_matrices(object_index); still_sways[i >> 5] |= 1ul << (i & 31); continue; }
 +
  				match_assert("c:\\halo\\SOURCE\\objects\\objects.c", 416, object_get(object_index)->object.parent_object_index==NONE);
-@@ -4134,2 +4254,3 @@ void objects_update(
+@@ -4134,2 +4258,3 @@ void objects_update(
  					object_update(object_index);
 +					if (object_header->type == _object_type_scenery || object_header->type == _object_type_sound_scenery) { port_resting_note(i, object_header); still_note(i, object_header); }
  				}
-@@ -4137,9 +4258,8 @@ void objects_update(
+@@ -4137,9 +4262,8 @@ void objects_update(
  		}
 -		++i;
  	}
@@ -815,7 +822,7 @@ index f5ee0c18ec6ddf0d1b6f989f2c0df4241dc53571..3d129a66f21fd8b9843111dd2b3cefdb
 +		object_header = (struct object_header_datum *)object_header_data->data + i;
 +		if (object_header->identifier && (object_header->flags & (FLAG(_object_header_do_not_update_bit) | FLAG(_object_header_being_created_bit) | FLAG(_object_header_being_deleted_bit))))
  		{
-@@ -4161,5 +4281,6 @@ void objects_update(
+@@ -4161,5 +4285,6 @@ void objects_update(
  		}
 -		++i;
 +		if (!object_header->identifier || !(object_header->flags & OBJECTS_MARKS)) OBJECTS_CLEAR(marked, i);
@@ -823,7 +830,7 @@ index f5ee0c18ec6ddf0d1b6f989f2c0df4241dc53571..3d129a66f21fd8b9843111dd2b3cefdb
  
 +	lights_again();
  	objects_garbage_collection();
-@@ -4197,2 +4318,7 @@ static void object_connect_lights(
+@@ -4197,2 +4322,7 @@ static void object_connect_lights(
  			{
 +				if (disconnect && reconnect)
 +				{
@@ -831,10 +838,11 @@ index f5ee0c18ec6ddf0d1b6f989f2c0df4241dc53571..3d129a66f21fd8b9843111dd2b3cefdb
 +					continue;
 +				}
  				if (disconnect)
-@@ -4864 +4990,3 @@ static void object_compute_change_colors(
+@@ -4864 +4994,4 @@ static void object_compute_change_colors(
  }
 +
 +#include "port/display/interpolation.h"
++#include "port/simulation/object_relink.h"
 diff --git a/source/objects/reference_lists.h b/source/objects/reference_lists.h
 index 579ec2c88c761dfcbd2fe9304b36e03d7b5ea036..3306a820e306af10af359c2e0fca202e3b9c25b4 100644
 --- a/source/objects/reference_lists.h

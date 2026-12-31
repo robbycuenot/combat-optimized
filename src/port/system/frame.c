@@ -120,6 +120,9 @@ int port_opt[256] = {
 	[O_merged_unlit_masks] = 1,
 	[O_short_full_model_shader] = 3,
 	[O_late_clear] = 1, [O_scope_blur] = 3, [O_light_curve] = 1, [O_light_lists] = 3, [O_snow_pieces] = 400,
+	[O_crowd_ground] = 1, [O_near_briefs] = 1, [O_script_sweep] = 1, [O_late_poses] = 1, [O_crowd_lights] = 1, [O_limp_packs] = 1,
+	[O_many_bodies] = 127, [O_smoke_at_eye] = 2, [O_short_tint] = 1, [O_sight_bundle] = 1, [O_sight_briefs] = 1, [O_lazy_positions] = 1,
+	[O_quick_lists] = 1, [O_shadow_boxes] = 1, [O_long_lists] = 1, [O_calm_wall_order] = 8,
 	[O_flashlight_walls] = 3,
 	[O_model_order] = 1,
 	[O_wall_order] = 2,
@@ -539,9 +542,15 @@ static void commands(void) {}
 static void commands(void)
 {
 	static int frozen; /* 'f 1': stand still between two pictures and only answer, to copy all memory at one moment */
+	static u32 heard;
 	while (g_cmd_out != g_cmd_in || frozen)
 	{
-		if (g_cmd_out == g_cmd_in) continue;
+		if (g_cmd_out == g_cmd_in)
+		{ /* the 'f 0' may get lost on the way: 20 seconds of silence let the game go on too */
+			if (GetTickCount() - heard > 20000) frozen = 0;
+			continue;
+		}
+		heard = GetTickCount();
 		char *c = g_cmd[g_cmd_out & 7], op = *c++;
 		u32 a = number(&c), b = number(&c);
 		if (op == 's' && a < 256)

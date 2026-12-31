@@ -14,7 +14,7 @@
 #endif
 enum { KEPT_GROUND_LIST = 34 };
 struct kept_ground_kept { float x, y, z, radius, slack; unsigned long level; long key; short leaves, surfaces, edges, vertices; long list[KEPT_GROUND_LIST]; long unused; };		/* 176 bytes */
-static struct kept_ground_kept kept_ground_keeps[NEARBY_PLACES] __attribute__((aligned(32)));
+#define kept_ground_keeps ((struct kept_ground_kept *)(ground_room + NEARBY_PLACES * sizeof(struct nearby_place)))
 #define KEPT_GROUND_LESS(a) { float a_ = (a); if (!(a_ >= slack)) slack = a_; }
 
 /* the smallest margin of collision_surface_test_sphere; below 0: do not keep */
@@ -23,7 +23,7 @@ static float kept_ground_surface_slack(struct test_sphere_data const *data, long
 	struct collision_bsp const *bsp = data->bsp; struct collision_surface const *surface = COL_SURF(&bsp->surfaces, surface_index); long e = COL_SURF_EDGE(surface); int found = 0, count = 0;
 	float const x = data->center->x, y = data->center->y, z = data->center->z, r = data->radius, r2 = r * r, per = 1.f / (3.f * r); float inside = 1e9f, outside = 0.f;
 
-	if (TEST_FLAG(COL_SURF_FLAGS(surface), _collision_surface_breakable_bit)) return -1.f;
+	if (TEST_FLAG(COL_SURF_FLAGS(surface), _collision_surface_breakable_bit) && !CROWD_GROUND) return -1.f;
 	do
 	{
 		struct collision_edge const *edge = COL_EDGE(&bsp->edges, e); int side = COL_EDGE_SURFACE(edge, 1) == surface_index;
@@ -65,9 +65,9 @@ static int kept_ground_open(unsigned long child, float x, float y, float z, floa
 	return child != PORT_TREE_SOLID;
 }
 /* nearby_walk once more, only for the margins */
-static __attribute__((noinline)) float kept_ground_slack(struct nearby_place const *p, struct test_sphere_data *data)
+static __attribute__((noinline)) float kept_ground_slack(struct nearby_place const *p, unsigned long const *base, struct test_sphere_data *data)
 {
-	short later[MAXIMUM_BSP3D_DEPTH + 1]; int top = 0, child = p->root; float const x = data->center->x, y = data->center->y, z = data->center->z, radius = data->radius; float slack; long seen[8]; int known = 0; unsigned long const *base = NEARBY_BASE(p); int const lean = LEAN_GROUND;
+	short later[MAXIMUM_BSP3D_DEPTH + 1]; int top = 0, child = p->root; float const x = data->center->x, y = data->center->y, z = data->center->z, radius = data->radius; float slack; long seen[8]; int known = 0; int const lean = LEAN_GROUND;
 
 	{	/* never further than the larger sphere the place was made for */
 		float a = x - p->x, b = y - p->y, c = z - p->z;
@@ -130,13 +130,13 @@ static __forceinline int kept_ground_known(struct kept_ground_kept const *k, lon
 	return 1;
 }
 /* after a walk */
-static __forceinline void kept_ground_keep(struct kept_ground_kept *k, struct nearby_place const *p, long key, struct test_sphere_data *data)
+static __forceinline void kept_ground_keep(struct kept_ground_kept *k, struct nearby_place const *p, unsigned long const *base, long key, struct test_sphere_data *data)
 {
 	struct collision_bsp_test_sphere_result const *result = data->result; float x = data->center->x - k->x, y = data->center->y - k->y, z = data->center->z - k->z; int slow = k->key == key && k->level == NEARBY_LEVEL && x * x + y * y + z * z < 1e-4f; long *l; int i;
 
 	k->x = data->center->x; k->y = data->center->y; k->z = data->center->z; k->radius = data->radius; k->key = key; k->level = NEARBY_LEVEL; k->slack = -1.f;
 	if (!slow || result->leaf_count + result->surface_count + result->edge_count + result->vertex_count > KEPT_GROUND_LIST) return;
-	k->slack = kept_ground_slack(p, data); if (!(k->slack >= 0.f)) { k->slack = -1.f; return; }
+	k->slack = kept_ground_slack(p, base, data); if (!(k->slack >= 0.f)) { k->slack = -1.f; return; }
 	k->slack -= k->slack * .005f + 2e-4f + 2e-6f * (__builtin_fabsf(k->x) + __builtin_fabsf(k->y) + __builtin_fabsf(k->z)); if (k->slack < 0.f) k->slack = 0.f;		/* rounding: some eight times what the sums for a plane can be off */
 	l = k->list; k->leaves = result->leaf_count; k->surfaces = result->surface_count; k->edges = result->edge_count; k->vertices = result->vertex_count;
 	for (i = 0; i < result->leaf_count; i++) *l++ = result->leaf_indices[i];

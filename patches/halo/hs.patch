@@ -1,3 +1,52 @@
+diff --git a/source/hs/hs.c b/source/hs/hs.c
+index 6cca1f1db0c8faaf3fe84f33aecfded5b25c1919..ba85d5aba6f4df5b1829f403972fbf88f6cdbb97 100644
+--- a/source/hs/hs.c
++++ b/source/hs/hs.c
+@@ -60,2 +60,5 @@ HS.C
+ #include "ai_script.h"
++#include "port/system/port.h"
++
++extern long port_state_loaded;		/* data.c */
+ #include "sound_cache.h"
+@@ -564,2 +567,30 @@ void hs_node_gc(
+ 
++/* The sweep reads all nodes of the level's scripts, some hundred KB, every 16th step, to delete those of commands that were typed in. A new node counts next_identifier up, and
++   nothing but the sweep deletes single ones: if the table is as the last sweep left it there is nothing to delete */
++void hs_node_gc_new(
++	void)
++{
++	static struct { struct data_array *data; long loaded; short count, actual_count, next_identifier; } swept;
++	struct data_array *data = hs_syntax_data;
++
++	if (port_opt[O_script_sweep] && data && swept.data==data && swept.loaded==port_state_loaded && swept.count==data->count && swept.actual_count==data->actual_count &&
++		swept.next_identifier==data->next_identifier)
++	{
++		return;
++	}
++
++	hs_node_gc();
++	swept.data = data;
++
++	if (data)
++	{
++		swept.loaded = port_state_loaded;
++		swept.count = data->count;
++		swept.actual_count = data->actual_count;
++		swept.next_identifier = data->next_identifier;
++	}
++
++	return;
++}
++
+ #ifdef DEBUG
+diff --git a/source/hs/hs.h b/source/hs/hs.h
+index 0c08ae581e1226c342d580c9fcf6c3b095614343..971f5c03362edb33a4467bd8b4df518a09ab76a5 100644
+--- a/source/hs/hs.h
++++ b/source/hs/hs.h
+@@ -192,2 +192,3 @@ void hs_update(void);
+ void hs_node_gc(void);
++void hs_node_gc_new(void);
+ #ifdef DEBUG
 diff --git a/source/hs/hs_library_external.c b/source/hs/hs_library_external.c
 index 8b915fc1f38e60322a94f56788c6383f7e1316d5..82c72a02ebf656d209f3f6e7322512931cdece26 100644
 --- a/source/hs/hs_library_external.c
@@ -16,7 +65,7 @@ index 1caeb5761ea277e1fb10005dfedb05ad992bc796..1d9e1236c3bca39b38f89f51f1df2b62
 +						PORT_HS_LOOK(sleep_thread_index);
  					}
 diff --git a/source/hs/hs_runtime.c b/source/hs/hs_runtime.c
-index b6d7d95c7e98008589f5251a12d262a39ae887c6..ea970b18483ebac97ef7034f9445f0493ada23a5 100644
+index b6d7d95c7e98008589f5251a12d262a39ae887c6..2764b5da4ea3c7df2b55efebf3f4f7e329e5cfd5 100644
 --- a/source/hs/hs_runtime.c
 +++ b/source/hs/hs_runtime.c
 @@ -145,2 +145,8 @@ struct data_array *hs_thread_data;
@@ -78,6 +127,11 @@ index b6d7d95c7e98008589f5251a12d262a39ae887c6..ea970b18483ebac97ef7034f9445f049
 +			{
 +				port_hs_wake[place] = thread->sleep_until>=0 ? thread->sleep_until : LONG_MAX;
 +			}
+ 		}
+@@ -325,3 +363,3 @@ void hs_runtime_update(
+ 		{
+-			hs_node_gc();
++			hs_node_gc_new();
  		}
 @@ -625,2 +663,3 @@ static long hs_thread_new(
  		thread->type = (byte)type;
