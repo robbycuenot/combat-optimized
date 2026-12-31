@@ -1,7 +1,7 @@
 /* the version players see under SETTINGS, ABOUT and UPDATE, 0.PORT_MINOR.PORT_REPAIR. The only place it is written: change it for every build
    that is given to anyone */
 #pragma once
-#define PORT_MINOR 95
+#define PORT_MINOR 96
 #define PORT_REPAIR 0
 #define PORT_WORDS_(x) #x
 #define PORT_WORDS(x) PORT_WORDS_(x)
